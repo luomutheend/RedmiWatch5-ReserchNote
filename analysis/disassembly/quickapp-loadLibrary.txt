@@ -1,0 +1,44 @@
+0x61894bce: get_var_ref0         
+0x61894bcf: get_arg0             
+0x61894bd0: get_array_el         
+0x61894bd1: if_false8            0x61894bd7
+0x61894bd3: get_var_ref0         
+0x61894bd4: get_arg0             
+0x61894bd5: get_array_el         
+0x61894bd6: return               
+0x61894bd7: push_atom_value      WECHAT_APP
+0x61894bdc: get_arg0             
+0x61894bdd: strict_neq           
+0x61894bde: if_false8            0x61894be2
+0x61894be0: null                 
+0x61894be1: return               
+0x61894be2: get_var              globalThis
+0x61894be7: get_field            aiot
+0x61894bec: get_field            features
+0x61894bf1: get_field            wechat
+0x61894bf6: set_loc0             
+0x61894bf7: if_false8            0x61894c20
+0x61894bf9: get_loc0             
+0x61894bfa: get_field            init
+0x61894bff: dup                  
+0x61894c00: if_false8            0x61894c18
+0x61894c02: drop                 
+0x61894c03: get_loc0             
+0x61894c04: get_field2           init
+0x61894c09: object               
+0x61894c0a: get_var_ref1         
+0x61894c0b: get_field            packageName
+0x61894c10: define_field         package
+0x61894c15: call_method          1
+0x61894c18: drop                 
+0x61894c19: get_var_ref0         
+0x61894c1a: get_arg0             
+0x61894c1b: to_propkey2          
+0x61894c1c: get_loc0             
+0x61894c1d: insert3              
+0x61894c1e: put_array_el         
+0x61894c1f: return               
+0x61894c20: get_var_ref2         
+0x61894c21: push_atom_value      wechat feature is not defined
+0x61894c26: call1                
+0x61894c27: return_undef         

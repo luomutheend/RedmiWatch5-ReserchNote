@@ -1,0 +1,49 @@
+echo "sysinit start..."
+set +e
+mount -t fatfs /dev/ppt /ppt
+set errcode $?
+if [ $errcode -ne 0 ]
+then
+    echo "/dev/ppt mount failed, errcode is" $errcode
+    mount -t fatfs -o forceformat /dev/ppt /ppt
+    set errcode $?
+    if [ $errcode -ne 0 ]
+    then
+        echo "/dev/ppt forceformat mount failed, errcode is" $errcode
+    fi
+fi
+fsckexfat -y -v /dev/user_data
+mount -t fatfs /dev/user_data /data
+set errcode $?
+if [ $errcode -ne 0 ]
+then
+    echo "/dev/user_data mount failed, errcode is" $errcode
+    mount -t fatfs -o forceformat /dev/user_data /data
+    set errcode $?
+    if [ $errcode -ne 0 ]
+    then
+        echo "/dev/user_data forceformat mount failed, errcode is" $errcode
+    fi
+fi
+fsckexfat -y -v /dev/factory_prop
+mount -t fatfs /dev/factory_prop /factory_prop
+set errcode $?
+if [ $errcode -ne 0 ]
+then
+    echo "/dev/factory_prop mount failed, errcode is" $errcode
+    mount -t fatfs -o forceformat /dev/factory_prop /factory_prop
+    set errcode $?
+    if [ $errcode -ne 0 ]
+    then
+        echo "/dev/factory_prop forceformat mount failed, errcode is" $errcode
+    fi
+fi
+fsckexfat -y -v /dev/coredump
+mount -t fatfs -o autoformat /dev/coredump /log
+mount -t tmpfs /tmp
+offline_log start &
+kvdbd &
+if [ -e /dev/vendor ]; then
+    mount -t romfs /dev/vendor /vendor
+fi
+echo "sysinit stop..."

@@ -1,0 +1,22 @@
+services:
+  hrv-server:
+    image: ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest
+    # 如需本地源码构建，取消下面 build 注释并从仓库根目录构建：
+    # build:
+    #   context: ../..
+    #   dockerfile: deploy/hrv-server/Dockerfile
+    container_name: hrv-server
+    network_mode: host
+    # 若部署在 macOS / Windows Docker Desktop，可注释 network_mode: host 并改用 ports 映射：
+    # ports:
+    #   - "8765:8765"
+    #   - "8766:8766"
+    restart: unless-stopped
+    volumes:
+      - ./exports:/data/exports
+    environment:
+      - TZ=CST-8
+      - EXPORTS_DIR=/data/exports
+      - HTML_PATH=/app/dashboard/index.html
+      - EXPORT_PORT=8765
+      - DASHBOARD_PORT=8766

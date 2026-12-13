@@ -1,0 +1,335 @@
+{
+  "date": "2026-12-09",
+  "scope": "offline bytes, public-key arithmetic and static disassembly only",
+  "emulator_run": false,
+  "watch_io": false,
+  "modified_image_written": false,
+  "archive": {
+    "sha256": "5ad781562380974ce79df192ae01f86af52cccc1d36c5d15fb1484bd7372c0ed",
+    "member_count": 33,
+    "members": [
+      "vela_dsp_f.bin",
+      "vela_watchface.bin",
+      "vela_i18n.bin",
+      "vela_misc.bin",
+      "vela_sensor_f.bin",
+      "vela_dsp.bin",
+      "vela_quickapp.bin",
+      "vela_ap_f.bin",
+      "vela_font.bin",
+      "vela_mg_nv.bin",
+      "vela_mg_nv_1.bin",
+      "vela_CP.bin",
+      "vela_dl_nv_d.bin",
+      "vela_sbl_bak.bin",
+      "vela_vendor.bin",
+      "vela_IPC_DB.bin",
+      "vela_dl_nv_d_bak.bin",
+      "vela_CRF.bin",
+      "vela_tee_f.bin",
+      "vela_CP_f.bin",
+      "vela_tee.bin",
+      "vela_CRF_f.bin",
+      "vela_system.bin",
+      "vela_sbl.bin",
+      "vela_mmap.bin",
+      "vela_ap.bin",
+      "vela_app.bin",
+      "vela_sensor.bin",
+      "vela_CP_boot.bin",
+      "vela_CPbootf.bin",
+      "ota.sh",
+      "vela_ota.bin",
+      "version.txt"
+    ],
+    "zip_comment_length": 0,
+    "matching_checked_images": [
+      "vela_ap.bin",
+      "vela_ap_f.bin",
+      "vela_sbl.bin",
+      "vela_ota.bin"
+    ]
+  },
+  "image_hashes": {
+    "vela_ap.bin": "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400",
+    "vela_ap_f.bin": "9acfb3aca986a9935faeff86d50b651ad9f117dd4fd3aea9ab7b3b2117ddf28d",
+    "vela_sbl.bin": "7900684471665921852aee8174f0e9f00651589c0c5d9fe2f5b4d17746c2224d",
+    "vela_ota.bin": "dffa69fa94dc57359fe8e5fcddc1c064fdec9094e99b522542903a49e56f51d5"
+  },
+  "sbl_and_backup_identical": true,
+  "stock_avb": {
+    "vela_ap.bin": {
+      "footer_version": "1.0",
+      "original_size": 21964096,
+      "vbmeta_offset": "0x14f4000",
+      "vbmeta_size": 1344,
+      "algorithm": "SHA256_RSA2048",
+      "flags": 0,
+      "rollback_index": 1,
+      "public_key_sha256": "f1b00f9e0c4d74798f64b401becb120ad1acf06ecc4e040ef3715fac34a79bac",
+      "matches_bootloader_public_key": true,
+      "vbmeta_hash_valid": true,
+      "rsa_signature_valid": true,
+      "descriptors": [
+        {
+          "partition": "/dev/ap",
+          "covered_size": 21964096,
+          "flags": 0,
+          "stored_digest": "566a0ff6294896d88a280d4dbf7d4b5a4c4abd21fe3f2b73dca92e4c78ce90d4",
+          "calculated_digest": "566a0ff6294896d88a280d4dbf7d4b5a4c4abd21fe3f2b73dca92e4c78ce90d4",
+          "digest_matches": true,
+          "digest_file_offset": 21971691
+        }
+      ],
+      "auth_hash_file_offset": 21971200,
+      "calculated_vbmeta_digest": "e9ee96ad734d55e9a0c19c83ebbe008f0dbf9cd8dbdae58ac12cb3280214bd65"
+    },
+    "vela_ap_f.bin": {
+      "footer_version": "1.0",
+      "original_size": 14525204,
+      "vbmeta_offset": "0xddc000",
+      "vbmeta_size": 1344,
+      "algorithm": "SHA256_RSA2048",
+      "flags": 0,
+      "rollback_index": 1,
+      "public_key_sha256": "f1b00f9e0c4d74798f64b401becb120ad1acf06ecc4e040ef3715fac34a79bac",
+      "matches_bootloader_public_key": true,
+      "vbmeta_hash_valid": true,
+      "rsa_signature_valid": true,
+      "descriptors": [
+        {
+          "partition": "/dev/ap_f",
+          "covered_size": 14525204,
+          "flags": 0,
+          "stored_digest": "27770bac54443bcecf3077a5a3836c80dfdb6ea27fc0d3e5b97fa1e24694e36c",
+          "calculated_digest": "27770bac54443bcecf3077a5a3836c80dfdb6ea27fc0d3e5b97fa1e24694e36c",
+          "digest_matches": true,
+          "digest_file_offset": 14533357
+        }
+      ],
+      "auth_hash_file_offset": 14532864,
+      "calculated_vbmeta_digest": "9b1fde612f13dd501476b39ef07668790d7d11867176986f108068a05b6b851d"
+    },
+    "vela_ota.bin": {
+      "footer_version": "1.0",
+      "original_size": 1314184,
+      "vbmeta_offset": "0x142000",
+      "vbmeta_size": 1344,
+      "algorithm": "SHA256_RSA2048",
+      "flags": 0,
+      "rollback_index": 0,
+      "public_key_sha256": "f1b00f9e0c4d74798f64b401becb120ad1acf06ecc4e040ef3715fac34a79bac",
+      "matches_bootloader_public_key": true,
+      "vbmeta_hash_valid": true,
+      "rsa_signature_valid": true,
+      "descriptors": [
+        {
+          "partition": "/ota/vela_ota.bin",
+          "covered_size": 1314184,
+          "flags": 0,
+          "stored_digest": "731e98f67bb3dab35532fff4845fe6b0ee14fac2740bd13db493010e188d132b",
+          "calculated_digest": "731e98f67bb3dab35532fff4845fe6b0ee14fac2740bd13db493010e188d132b",
+          "digest_matches": true,
+          "digest_file_offset": 1319669
+        }
+      ],
+      "auth_hash_file_offset": 1319168,
+      "calculated_vbmeta_digest": "7aa64de7796e590df4bd486c8abee70da0c92536adf2cf21c437ac6e1cb82074"
+    }
+  },
+  "candidate_payload_only": {
+    "footer_version": "1.0",
+    "original_size": 21964096,
+    "vbmeta_offset": "0x14f4000",
+    "vbmeta_size": 1344,
+    "algorithm": "SHA256_RSA2048",
+    "flags": 0,
+    "rollback_index": 1,
+    "public_key_sha256": "f1b00f9e0c4d74798f64b401becb120ad1acf06ecc4e040ef3715fac34a79bac",
+    "matches_bootloader_public_key": true,
+    "vbmeta_hash_valid": true,
+    "rsa_signature_valid": true,
+    "descriptors": [
+      {
+        "partition": "/dev/ap",
+        "covered_size": 21964096,
+        "flags": 0,
+        "stored_digest": "566a0ff6294896d88a280d4dbf7d4b5a4c4abd21fe3f2b73dca92e4c78ce90d4",
+        "calculated_digest": "d0d1cc7d9c05567ff43f75206c8e1cd6eab82aa62866c7d58f8a0b1fb316ad9b",
+        "digest_matches": false,
+        "digest_file_offset": 21971691
+      }
+    ],
+    "auth_hash_file_offset": 21971200,
+    "calculated_vbmeta_digest": "e9ee96ad734d55e9a0c19c83ebbe008f0dbf9cd8dbdae58ac12cb3280214bd65"
+  },
+  "candidate_with_unkeyed_hashes_recalculated_in_memory": {
+    "footer_version": "1.0",
+    "original_size": 21964096,
+    "vbmeta_offset": "0x14f4000",
+    "vbmeta_size": 1344,
+    "algorithm": "SHA256_RSA2048",
+    "flags": 0,
+    "rollback_index": 1,
+    "public_key_sha256": "f1b00f9e0c4d74798f64b401becb120ad1acf06ecc4e040ef3715fac34a79bac",
+    "matches_bootloader_public_key": true,
+    "vbmeta_hash_valid": true,
+    "rsa_signature_valid": false,
+    "descriptors": [
+      {
+        "partition": "/dev/ap",
+        "covered_size": 21964096,
+        "flags": 0,
+        "stored_digest": "d0d1cc7d9c05567ff43f75206c8e1cd6eab82aa62866c7d58f8a0b1fb316ad9b",
+        "calculated_digest": "d0d1cc7d9c05567ff43f75206c8e1cd6eab82aa62866c7d58f8a0b1fb316ad9b",
+        "digest_matches": true,
+        "digest_file_offset": 21971691
+      }
+    ],
+    "auth_hash_file_offset": 21971200,
+    "calculated_vbmeta_digest": "280b28c69cfb27034f4c3eacca152a74dfdf787705ef6012b5fbde2546fe6c70"
+  },
+  "extracted_files": [
+    {
+      "image": "vela_ap.bin",
+      "path": "ssl/curl/key.avb",
+      "file_offset": "0xf85948",
+      "size": 520,
+      "sha256": "f1b00f9e0c4d74798f64b401becb120ad1acf06ecc4e040ef3715fac34a79bac"
+    },
+    {
+      "image": "vela_ap.bin",
+      "path": "init.d/rc.sysinit.ap",
+      "file_offset": "0x112d9e8",
+      "size": 1837,
+      "sha256": "134d8b9353f0ab27dad88154c8442d159a5a767e9d5362e494aa218d4a551d11"
+    },
+    {
+      "image": "vela_ap.bin",
+      "path": "init.d/rc.sysinit",
+      "file_offset": "0x112e138",
+      "size": 1326,
+      "sha256": "92086431800019bdfcf0b667da19d784a666975ffe6674766ca84260b1f66fc6"
+    },
+    {
+      "image": "vela_ap.bin",
+      "path": "init.d/rcS",
+      "file_offset": "0x112e688",
+      "size": 2447,
+      "sha256": "42b4aac87a8c88a828d74ac0d182a0c3dad98702a8b54276172e54909412fde3"
+    },
+    {
+      "image": "vela_ap_f.bin",
+      "path": "ssl/curl/key.avb",
+      "file_offset": "0xab5710",
+      "size": 520,
+      "sha256": "f1b00f9e0c4d74798f64b401becb120ad1acf06ecc4e040ef3715fac34a79bac"
+    },
+    {
+      "image": "vela_ap_f.bin",
+      "path": "init.d/rc.sysinit.ap",
+      "file_offset": "0xb0ac30",
+      "size": 1837,
+      "sha256": "134d8b9353f0ab27dad88154c8442d159a5a767e9d5362e494aa218d4a551d11"
+    },
+    {
+      "image": "vela_ap_f.bin",
+      "path": "init.d/rc.sysinit",
+      "file_offset": "0xb0b380",
+      "size": 1347,
+      "sha256": "26ca073c0f64b88904722836868675cb823e2b80d44ad9f399c07249d0d21072"
+    },
+    {
+      "image": "vela_ap_f.bin",
+      "path": "init.d/rcS",
+      "file_offset": "0xb0b8f0",
+      "size": 1369,
+      "sha256": "8233c1a00c05f40a8360956d40dd1a4bf0b810f8a8a8576e6d9854be7abb76d6"
+    },
+    {
+      "image": "vela_sbl.bin",
+      "path": "ssl/curl/key.avb",
+      "file_offset": "0x8fa88",
+      "size": 520,
+      "sha256": "f1b00f9e0c4d74798f64b401becb120ad1acf06ecc4e040ef3715fac34a79bac"
+    },
+    {
+      "image": "vela_sbl.bin",
+      "path": "sh/fast_boot.sh",
+      "file_offset": "0x8fd18",
+      "size": 565,
+      "sha256": "4fcd11f94fb4adc8c798b1baeca1b943d3e3b47d0f57bee20e4e7968b19eb729"
+    },
+    {
+      "image": "vela_sbl.bin",
+      "path": "sh/ota_recovery.sh",
+      "file_offset": "0x8ff78",
+      "size": 1510,
+      "sha256": "3278f55539b84021db5db6c1820bb34b61105dd9e030a52612c7ff8a15c29c65"
+    },
+    {
+      "image": "vela_sbl.bin",
+      "path": "sh/start_boot.sh",
+      "file_offset": "0x90588",
+      "size": 2122,
+      "sha256": "a62b61752db9be9c039e3a1ce7b4cd7baa681d0c19fec1744e6f6fddfd9c54ef"
+    },
+    {
+      "image": "vela_sbl.bin",
+      "path": "init.d/rc.sysinit.ap",
+      "file_offset": "0x90eb8",
+      "size": 1837,
+      "sha256": "134d8b9353f0ab27dad88154c8442d159a5a767e9d5362e494aa218d4a551d11"
+    },
+    {
+      "image": "vela_sbl.bin",
+      "path": "init.d/rc.sysinit",
+      "file_offset": "0x91608",
+      "size": 1296,
+      "sha256": "d65724fdbdb87a2c725a7f3a90cec3e70e466c00bab7d25db9ddaf8bfd93b059"
+    },
+    {
+      "image": "vela_sbl.bin",
+      "path": "init.d/rcS",
+      "file_offset": "0x91ff8",
+      "size": 1719,
+      "sha256": "c64c39069888953b3323f03b9c8dc42c26f22b34c97c365d45c79c749b7b0765"
+    },
+    {
+      "image": "vela_ota.bin",
+      "path": "ssl/curl/key.avb",
+      "file_offset": "0x12c7e8",
+      "size": 520,
+      "sha256": "f1b00f9e0c4d74798f64b401becb120ad1acf06ecc4e040ef3715fac34a79bac"
+    },
+    {
+      "image": "vela_ota.bin",
+      "path": "init.d/rc.sysinit.ap",
+      "file_offset": "0x12d7a8",
+      "size": 1837,
+      "sha256": "134d8b9353f0ab27dad88154c8442d159a5a767e9d5362e494aa218d4a551d11"
+    },
+    {
+      "image": "vela_ota.bin",
+      "path": "init.d/rc.sysinit",
+      "file_offset": "0x12def8",
+      "size": 1316,
+      "sha256": "0096019f6bec08c8d1457e49ffd9c425db133e173f1b5047ba1314ac0b4121f8"
+    },
+    {
+      "image": "vela_ota.bin",
+      "path": "init.d/rcS",
+      "file_offset": "0x12e448",
+      "size": 3849,
+      "sha256": "24e7eb247a795b77ea1378271344335a225bffbcb9669b12b65957136fa1635d"
+    }
+  ],
+  "conclusions": {
+    "candidate_breaks_signed_payload_hash": true,
+    "checksum_recalculation_preserves_signature": false,
+    "live_verification_policy_known": false,
+    "verification_enabled_failure_can_halt_boot": true,
+    "factory_fallback_static_lead": "xr_bl changes resetcause_flag after >5 qualifying abnormal resets; not device-verified",
+    "verified_user_recovery_procedure": false
+  }
+}

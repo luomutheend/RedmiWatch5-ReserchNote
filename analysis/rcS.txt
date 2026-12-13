@@ -1,0 +1,105 @@
+echo "rc init start..."
+set +e
+uname -a > /dev/log
+mount -t procfs "/proc"
+mount -t binfs /bin
+mount -t romfs /dev/system /resource/system
+if [ $? -ne 0 ]; then
+  mkdir /system
+fi
+mount -t romfs /dev/app /resource/app
+if [ $? -ne 0 ]; then
+  mkdir /resource/app
+fi
+mount -t romfs /dev/i18n /i18n
+if [ $? -ne 0 ]; then
+  mkdir /i18n
+fi
+mount -t romfs /dev/font /font
+if [ $? -ne 0 ]; then
+  mkdir /font
+fi
+mount -t romfs /dev/watchface /watchface
+if [ $? -ne 0 ]; then
+  mkdir /watchface
+fi
+mount -t romfs /dev/quickapp /quickapp
+if [ $? -ne 0 ]; then
+  mkdir /quickapp
+fi
+mount -t romfs /dev/misc /resource/misc
+if [ $? -ne 0 ]; then
+  mkdir /resource/misc
+fi
+if [ -e /dev/user_imgs ]; then
+  mount -t romfs /dev/user_imgs /user_romfs
+fi
+if [ -e /dev/factory_imgs ]; then
+  mount -t romfs /dev/factory_imgs /factory_romfs
+fi
+if [ -e /dev/xr_vendor ]; then
+  mount -t romfs /dev/xr_vendor /xr_vendor
+fi
+if [ -e /dev/factory ]; then
+  mount -t romfs /dev/factory /factory
+fi
+xr_lowpower_guard
+xr_display_img 0
+mediad &
+xr_version &
+dbusdaemon --system --nopidfile --nofork &
+reboot_server &
+bluetoothd &
+set run_modemservice `getprop persist.autorun.modemservice`
+set OFONO_RIL_DEVICE ril
+set OFONO_RIL_NUM_SIM_SLOTS 1
+set OFONO_RIL_RAT_LTE 1
+set OFONO_RIL_TRACE 1
+set OFONO_CALL_BARRING_INTERFACE_SUPPORT 0
+set OFONO_CELL_BROADCAST_INTERFACE_SUPPORT 0
+set OFONO_PHONEBOOK_INTERFACE_SUPPORT 0
+set OFONO_STK_INTERFACE_SUPPORT 0
+set OFONO_SUPPLEMENTARY_SERVICES_INTERFACE_SUPPORT 0
+set OFONO_PREFER_NETWORK_TYPE lte
+set OFONO_FIVE_SIGNAL_LEVEL_SUPPORT 0
+set OFONO_CALL_VOLUME_INTERFACE_SUPPORT 0
+set OFONO_GPRS_CONTEXT_TYPE_SUPPORT internet,ims
+if [ $run_modemservice == 1 ]; then
+  iwasm --disable-bounds-checks --max-threads=1 /etc/ofonod.aot &
+fi
+if [ $run_modemservice == 1 ]; then
+  run_xril -- -d serial:/dev/ttyRIL_SIM1 -d serial:/dev/ttyOneTrack &
+fi
+if [ $run_modemservice == 0 ]; then
+  miniap &
+fi
+nfc_stack_bridge &
+if [ ! -d /data/nobusiness ]; then
+miwear_bluetooth &
+fi
+if [ -d /data/nv ]; then
+cp /data/nv/lpa.json /factory_prop/
+rm /data/nv/lpa.json
+cp /data/nv/key.json /factory_prop/
+rm /data/nv/key.json
+rm -r /data/nv
+fi
+ln -s /factory_prop /nv
+if [ -d /data/nowatchdog ];then
+echo V > /dev/watchdog0
+fi
+miconnect &
+sleep 1
+if [ ! -d /data/nobusiness ]; then
+miwear &
+fi
+healthd &
+chargerd &
+charger_manage &
+power_log &
+onetrack &
+if [ -d /data/running ]; then
+rm -r /data/running
+fi
+miwear_algo_service &
+echo "rc init stop..."

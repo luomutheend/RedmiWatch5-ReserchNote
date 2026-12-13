@@ -1,0 +1,32 @@
+
+/var/folders/3k/xqjqzx350jv7g9c7fwml72bm0000gn/T/tmpib_dzqlo/slice.o:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+608d2e78 <snippet>:
+608d2e78: b5f0         	push	{r4, r5, r6, r7, lr}
+608d2e7a: 460c         	mov	r4, r1
+608d2e7c: b087         	sub	sp, #0x1c
+608d2e7e: af06         	add	r7, sp, #0x18
+608d2e80: 4606         	mov	r6, r0
+608d2e82: f000 fd3f    	bl	0x608d3904 <snippet+0xa8c> @ imm = #0xa7e
+608d2e86: ed94 7a02    	<unknown>
+608d2e8a: e9d4 5400    	ldrd	r5, r4, [r4]
+608d2e8e: 4603         	mov	r3, r0
+608d2e90: 460a         	mov	r2, r1
+608d2e92: eeb7 7ac7    	<unknown>
+608d2e96: 1b5b         	subs	r3, r3, r5
+608d2e98: 9302         	str	r3, [sp, #0x8]
+608d2e9a: eb62 0304    	sbc.w	r3, r2, r4
+608d2e9e: 2006         	movs	r0, #0x6
+608d2ea0: 6832         	ldr	r2, [r6]
+608d2ea2: 4905         	ldr	r1, [pc, #0x14]         @ 0x40 <snippet+0x40>
+608d2ea4: ed8d 7b04    	<unknown>
+608d2ea8: e9cd 5400    	strd	r5, r4, [sp]
+608d2eac: 9303         	str	r3, [sp, #0xc]
+608d2eae: f533 fb5b    	bl	0x60606568 <snippet+0xffffffffffd336f0> @ imm = #-0x2cc94a
+608d2eb2: 3704         	adds	r7, #0x4
+608d2eb4: 46bd         	mov	sp, r7
+608d2eb6: bdf0         	pop	{r4, r5, r6, r7, pc}
+608d2eb8: 2b84         	cmp	r3, #0x84
+608d2eba: 6121         	str	r1, [r4, #0x10]

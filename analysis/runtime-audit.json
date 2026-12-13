@@ -1,0 +1,350 @@
+{
+  "ap_sha256": "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400",
+  "ap_base": "0x605c0000",
+  "image_scans": [
+    {
+      "image": "vela_CP.bin",
+      "bytes": 4890624,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_CP_boot.bin",
+      "bytes": 260,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_CP_f.bin",
+      "bytes": 4890624,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_CPbootf.bin",
+      "bytes": 260,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_CRF.bin",
+      "bytes": 32768,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_CRF_f.bin",
+      "bytes": 32768,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_IPC_DB.bin",
+      "bytes": 441669,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_ap.bin",
+      "bytes": 21979136,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_ap_f.bin",
+      "bytes": 14540800,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_app.bin",
+      "bytes": 97461248,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_dl_nv_d.bin",
+      "bytes": 358058,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_dl_nv_d_bak.bin",
+      "bytes": 358058,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_dsp.bin",
+      "bytes": 2105344,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_dsp_f.bin",
+      "bytes": 2105344,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_font.bin",
+      "bytes": 32867328,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_i18n.bin",
+      "bytes": 692224,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_mg_nv.bin",
+      "bytes": 4868,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_mg_nv_1.bin",
+      "bytes": 96,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_misc.bin",
+      "bytes": 19022848,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_mmap.bin",
+      "bytes": 1536,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_ota.bin",
+      "bytes": 1327104,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_quickapp.bin",
+      "bytes": 9304064,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_sbl.bin",
+      "bytes": 722200,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_sbl_bak.bin",
+      "bytes": 722200,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_sensor.bin",
+      "bytes": 876544,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_sensor_f.bin",
+      "bytes": 352256,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_system.bin",
+      "bytes": 72324096,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_tee.bin",
+      "bytes": 786432,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_tee_f.bin",
+      "bytes": 770048,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_vendor.bin",
+      "bytes": 19594240,
+      "lua_signatures": {}
+    },
+    {
+      "image": "vela_watchface.bin",
+      "bytes": 81273856,
+      "lua_signatures": {}
+    }
+  ],
+  "nsh_commands": [
+    {
+      "table_address": "0x611f6f0c",
+      "name": "exec",
+      "callable": "0x60822fc5",
+      "argc_field": "0x302",
+      "usage": "<hex-address>"
+    },
+    {
+      "table_address": "0x611f6fcc",
+      "name": "insmod",
+      "callable": "0x60820129",
+      "argc_field": "0x303",
+      "usage": "<file-path> <module-name>"
+    },
+    {
+      "table_address": "0x611f701c",
+      "name": "lsmod",
+      "callable": "0x608201d1",
+      "argc_field": "0x101",
+      "usage": null
+    }
+  ],
+  "builtin_programs": [
+    {
+      "table_address": "0x611801e8",
+      "name": "adbd",
+      "priority": 100,
+      "stack": 8192,
+      "callable": "0x60824ef5"
+    },
+    {
+      "table_address": "0x611805d8",
+      "name": "iwasm",
+      "priority": 100,
+      "stack": 65535,
+      "callable": "0x607d0201"
+    },
+    {
+      "table_address": "0x61180728",
+      "name": "miwear_capture_service",
+      "priority": 100,
+      "stack": 8192,
+      "callable": "0x6091ea1d"
+    },
+    {
+      "table_address": "0x61180a70",
+      "name": "uorb_listener",
+      "priority": 100,
+      "stack": 4096,
+      "callable": "0x608d24e1"
+    }
+  ],
+  "sensor_topics": [
+    {
+      "metadata_address": "0x612130b0",
+      "name": "sensor_ppgq",
+      "record_bytes": 40,
+      "print_callback": "0x608d32bd"
+    },
+    {
+      "metadata_address": "0x61212bc8",
+      "name": "sensor_hbeat",
+      "record_bytes": 16,
+      "print_callback": "0x608d2e79"
+    }
+  ],
+  "string_observations": [
+    {
+      "address": "0x61173548",
+      "string": "/dev/adb0",
+      "literal_pointer_refs": [
+        "0x605e1f28",
+        "0x608266f4"
+      ]
+    },
+    {
+      "address": "0x611f8194",
+      "string": "shell",
+      "literal_pointer_refs": [
+        "0x60825790"
+      ]
+    },
+    {
+      "address": "0x61226498",
+      "string": "adbd &",
+      "literal_pointer_refs": [
+        "0x60904ca8"
+      ]
+    },
+    {
+      "address": "0x61225b00",
+      "string": "persist.system_mode",
+      "literal_pointer_refs": [
+        "0x609025ac",
+        "0x60904c9c",
+        "0x60910f74",
+        "0x60a84e48",
+        "0x60b4ff04"
+      ]
+    },
+    {
+      "address": "0x612dbf28",
+      "string": "lua",
+      "literal_pointer_refs": [
+        "0x60b49e94"
+      ]
+    },
+    {
+      "address": "0x618b2e88",
+      "string": "service.health",
+      "literal_pointer_refs": []
+    },
+    {
+      "address": "0x618afe38",
+      "string": "loadLibrary",
+      "literal_pointer_refs": []
+    },
+    {
+      "address": "0x61225b14",
+      "string": "miwear_capture_service &",
+      "literal_pointer_refs": [
+        "0x609025b8"
+      ]
+    },
+    {
+      "address": "0x6122f5cc",
+      "string": "capture_service/core/CaptureBTMsgClient.cxx",
+      "literal_pointer_refs": [
+        "0x609196a8"
+      ]
+    },
+    {
+      "address": "0x6122fcec",
+      "string": "/data/fitness/capture",
+      "literal_pointer_refs": [
+        "0x6091ae30",
+        "0x6091b4b8",
+        "0x6091b5a4",
+        "0x6091c5a4"
+      ]
+    },
+    {
+      "address": "0x612309ac",
+      "string": "CurrentTimestamp(ms),EventTimestamp(ms),ppg0,ppg1,ppg2,ppg3,current,gain0,gain1,gain2,gain3\n",
+      "literal_pointer_refs": [
+        "0x61231194",
+        "0x61231198",
+        "0x6123119c",
+        "0x612311a0",
+        "0x612311b8",
+        "0x612311bc",
+        "0x612311cc",
+        "0x612311d0"
+      ]
+    },
+    {
+      "address": "0x61230b58",
+      "string": "FrameId,localtime(ms),EventTimestamp(ms),frameid,accel_x,accel_y,accel_z,ppg0,ppg1,ppg2,ppg3,current,gain0,gain1,gain2,gain3,hba_out,hb_out_flag,valid_level,valid_score\n",
+      "literal_pointer_refs": [
+        "0x612312e0"
+      ]
+    },
+    {
+      "address": "0x612318f8",
+      "string": "[%s %s]: Decode pb msg error or not is Factory\n",
+      "literal_pointer_refs": [
+        "0x6091e47c"
+      ]
+    }
+  ],
+  "archive_comparison": "uncompressed contents compared with SHA-256 for every file",
+  "archive_changes": [
+    {
+      "name": "vela_quickapp.bin",
+      "stock_sha256": "67456d78cab3d1be04909436108a4bce8fd1fee42a09318e96f03abe438ae86d",
+      "modified_sha256": "ad74ee6e9071d6aecb246b343fd91cc27ca2ac3f53c8e981ebb5b1b12222da13"
+    }
+  ],
+  "interpretation": {
+    "lua": "No listed Lua runtime signatures found if all lua_signatures maps are empty. Not proof that stripped or dynamically supplied code is absent.",
+    "lua_directory": "The literal lua is referenced by a recursive directory walker at 0x60b49d90 which skips that name. It is not an interpreter entry.",
+    "insmod": "The command handler at 0x60820128 calls the native loader at 0x605c36a8 (separately inspected Thumb disassembly).",
+    "adb": "Registered binary and a property-linked adbd & launch path exist. Retail reachability, mode selection, authentication and connector wiring are unverified.",
+    "quickapp": "service.health and loadLibrary strings alone do not establish raw PPG access or arbitrary native-library loading.",
+    "capture": "Registered capture service and uorb_listener are present. Separately inspected routine 0x6090256c checks parsed persist.system_mode == 1 before launching miwear_capture_service. This is not permission or a procedure to change the mode; retail activation and Bluetooth protocol remain unverified.",
+    "hbeat": "16-byte topic metadata does not establish RR intervals, units, or a live publisher; do not substitute it for validated beat intervals."
+  },
+  "device_verified": false
+}

@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""
+patch_o65m_3110078.py — Strictly verified constant/table patcher for
+REDMI Watch 5 eSIM (o65m, FW 3.110.078) OTA zip (vela_ap.bin only).
+"""
+
+import argparse
+import hashlib
+import os
+import sys
+import zipfile
+from typing import Callable, List, Tuple
+
+EXPECTED_AP_SIZE = 21_979_136
+EXPECTED_AP_SHA256 = "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400"
+BASE_ADDR = 0x605C0000
+
+# Pre-verified constant/data table expectations (file offsets in vela_ap.bin)
+QA_LIMIT_OFF = 0x4882D4
+QA_LIMIT_EXPECT = bytes.fromhex("132826dc")
+QA_LIMIT_ORIG = bytes.fromhex("1328")
+QA_LIMIT_NEW = bytes.fromhex("ff28")
+
+WF_LIMIT_OFF = 0x55EC10
+WF_LIMIT_EXPECT = bytes.fromhex("132c01d9")
+WF_LIMIT_ORIG = bytes.fromhex("132c")
+WF_LIMIT_NEW = bytes.fromhex("ff2c")
+
+QA_SPACE_OFF = 0x4882F4
+WF_SPACE_OFF = 0x55EC2E
+SPACE_EXPECT = bytes.fromhex("b2f1af5f73f10003")
+SPACE_ORIG = bytes.fromhex("b2f1af5f")
+SPACE_NEW = bytes.fromhex("b2f1007f")  # cmp.w r2, #0x02000000 (32 MB)
+
+MENU_TABLE_OFF = 0x14AD49C
+MENU_ENTRY_SIZE = 28
+MENU_ENTRY_0_EXPECT = bytes.fromhex("b0622961502b296100000000350000000a0000002d69a76000000000")
+MENU_ENTRY_6_EXPECT = bytes.fromhex("f46329612464296100000000370000000a0000002d69a76000000000")
+
+PPG_TABLE_SLOT_OFF = 0x12BA458
+PPG_TABLE_SLOT_ORIG = bytes.fromhex("a82c2161")  # ORB_ID(sensor_humi) = 0x61212CA8
+PPG_TABLE_SLOT_NEW = bytes.fromhex("18302161")   # ORB_ID(sensor_ppgd) = 0x61213018
+
+HUMI_CB_OFF = 0x7A9608  # VA 0x60D69608 (120-byte batch loop unpacking all 24B sensor_ppgd samples)
+HUMI_CB_ORIG = bytes.fromhex(
+    "f0b587b004afd0b31546c2b3d0e93d23"
+    "014650f8046c0c1f304627f1c9fe18b3"
+    "d5ed027afdeee77a304617ee901a28f1"
+    "55fa9fed197b01238ded007b03970293"
+    "d4e93e23c7e90001304628f165fb0b46"
+    "0246304627f1ccfed7e90023304627f1"
+    "c7fe0c37bd46f0bd0d4a40f293130320"
+    "0c49009239f08eff"
+)
+HUMI_CB_NEW = bytes.fromhex(
+    "2de9f04188b006af98b392b3182b30d3"
+    "154602eb0308d0e93d2350f8046c041f"
+    "304627f1c5fe20b3d4e93e23032b20d0"
+    "a968304628f152fa9fed177b01238ded"
+    "007b03970293d4e93e23c7e900013046"
+    "28f162fb0b460246304627f1c9fed7e9"
+    "0023304627f1c4fe183505f118034345"
+    "dad908b0bde8f081"
+)
+HUMI_CB_LIT_OFF = 0x7A96A0  # VA 0x60D696A0 (JS_UNDEFINED literal loaded by vldr d7, [pc, #92])
+HUMI_CB_LIT_EXPECT = bytes.fromhex("0000000003000000")
+
+# Enforce 40 ms (25 Hz, unbatched batch=0) on jse_sensor Humidity slot (magic == 8)
+PPG_DEFAULT_INTERVAL_OFF = 0x7A9F72  # VA 0x60D69F72 ("get interval failed" log block)
+PPG_DEFAULT_INTERVAL_EXPECT = bytes.fromhex("40f20e3303208f4a9649009539f00dfb")
+PPG_DEFAULT_INTERVAL_NEW = bytes.fromhex("b9f1080f04d128237b6100f0dbb800bf")
+
+PPG_FIRST_SUB_BR_OFF = 0x7AA1A0  # VA 0x60D6A1A0 (1st-subscribe missing-interval branch)
+PPG_FIRST_SUB_BR_EXPECT = bytes.fromhex("e9e6")
+PPG_FIRST_SUB_BR_NEW = bytes.fromhex("e7e6")
+
+# Background QuickApp keep-alive: disable 60s music_timeout_cb kill (VA 0x60A49018)
+QAPP_BG_TIMEOUT_OFF = 0x489018
+QAPP_BG_TIMEOUT_EXPECT = bytes.fromhex("90b58fb0144c02af")
+QAPP_BG_TIMEOUT_NEW = bytes.fromhex("7047")  # bx lr
+
+# Watchface Compass widget (app_id 0x18) -> Heart Rate Broadcast (0x00160038)
+WF_CLICK_CMP_OFF = 0x96F878  # VA 0x60F2F878: cmp r5, #0x42 -> cmp r5, #0x18
+WF_CLICK_CMP_EXPECT = bytes.fromhex("422dc7e91386")
+WF_CLICK_CMP_NEW = bytes.fromhex("182d")
+
+WF_CLICK_BODY_OFF = 0x96F8EA  # VA 0x60F2F8EA: str r1, [r7, #8]; nop*2; ldr r3, [pc, #0x94]; nop; ldr r3, [r3, #4]; nop
+WF_CLICK_BODY_EXPECT = bytes.fromhex("c7e905132549254b79629b683a739847")
+WF_CLICK_BODY_NEW = bytes.fromhex("b96000bf00bf254b00bf5b6800bf")
+
+WF_CLICK_LIT_OFF = 0x96F97C  # VA 0x60F2F97C: "com.synapsor.watch.xiaomi" -> 0x00160038
+WF_CLICK_LIT_EXPECT = bytes.fromhex("207d9061")
+WF_CLICK_LIT_NEW = bytes.fromhex("38001600")
+
+# LVGL indev interaction responsiveness defaults (VA 0x60A0A49C)
+UI_INDEV_PARAMS_OFF = 0x44A49C
+UI_INDEV_PARAMS_EXPECT = bytes.fromhex("0a0a033290016400")
+UI_INDEV_PARAMS_NEW = bytes.fromhex("060703282c015000")
+
+# Keep QuickApps when connected to official iOS Mi Fitness (phone_type == 2)
+IOS_QA_STATE_OFF = 0x48ABB0  # VA 0x60A4ABB0 (system_state_change_cb)
+IOS_QA_STATE_EXPECT = bytes.fromhex("2ed1")
+IOS_QA_STATE_NEW = bytes.fromhex("2ee0")     # b 0x60a4ac10
+
+IOS_QA_REG_OFF = 0x48AC9C    # VA 0x60A4AC9C (quickapp_register_app)
+IOS_QA_REG_EXPECT = bytes.fromhex("1fd1")
+IOS_QA_REG_NEW = bytes.fromhex("1fe0")       # b 0x60a4acde
+
+IOS_QA_BOOT_OFF = 0x48AFE0   # VA 0x60A4AFE0 (register_based_on_phone)
+IOS_QA_BOOT_EXPECT = bytes.fromhex("18d1")
+IOS_QA_BOOT_NEW = bytes.fromhex("18e0")      # b 0x60a4b014
+
+# Prevent QuickApp JS timers from being stopped in background / screen-off
+# VA 0x60D6AD18 (AIOTJS::__timer_run bound to stopTimer/resumeTimer only)
+QAPP_STOP_TIMER_OFF = 0x7AAD18
+QAPP_STOP_TIMER_EXPECT = bytes.fromhex("2de9f04385b0")
+QAPP_STOP_TIMER_NEW = bytes.fromhex("012001217047")  # movs r0, #1; movs r1, #1; bx lr (JS_TRUE)
+
+
+def patch_bytes(buf: bytearray, off: int, expected: bytes, repl: bytes, label: str) -> str:
+    actual = bytes(buf[off : off + len(expected)])
+    if actual != expected:
+        raise ValueError(
+            f"[{label}] Byte mismatch at 0x{off:x} (VA 0x{BASE_ADDR + off:08x}): "
+            f"expected {expected.hex(' ')}, got {actual.hex(' ')}"
+        )
+    buf[off : off + len(repl)] = repl
+    return (
+        f"  - {label}: off=0x{off:x} (VA 0x{BASE_ADDR + off:08x}) "
+        f"{expected[:len(repl)].hex(' ')} -> {repl.hex(' ')}"
+    )
+
+
+def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray, List[str]]:
+    if len(ap_bytes) != EXPECTED_AP_SIZE:
+        raise ValueError(
+            f"Unexpected vela_ap.bin size: {len(ap_bytes)} (expected {EXPECTED_AP_SIZE})"
+        )
+    sha = hashlib.sha256(ap_bytes).hexdigest()
+    if sha != EXPECTED_AP_SHA256:
+        raise ValueError(
+            f"Unexpected vela_ap.bin SHA-256:\n  got:      {sha}\n  expected: {EXPECTED_AP_SHA256}"
+        )
+
+    buf = bytearray(ap_bytes)
+    notes: List[str] = []
+
+    if args.quickapp_limit:
+        notes.append(
+            patch_bytes(
+                buf,
+                QA_LIMIT_OFF,
+                QA_LIMIT_EXPECT,
+                QA_LIMIT_NEW,
+                "QuickApp install limit (20 -> 256)",
+            )
+        )
+
+    if args.watchface_limit:
+        notes.append(
+            patch_bytes(
+                buf,
+                WF_LIMIT_OFF,
+                WF_LIMIT_EXPECT,
+                WF_LIMIT_NEW,
+                "Market watchface install limit (20 -> 256)",
+            )
+        )
+
+    if args.space_limit:
+        notes.append(
+            patch_bytes(
+                buf,
+                QA_SPACE_OFF,
+                SPACE_EXPECT,
+                SPACE_NEW,
+                "QuickApp free-space reserve (350 MB -> 32 MB)",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                WF_SPACE_OFF,
+                SPACE_EXPECT,
+                SPACE_NEW,
+                "Watchface free-space reserve (350 MB -> 32 MB)",
+            )
+        )
+
+    # IMPORTANT: Apply hr-broadcast-top BEFORE hr-broadcast-direct
+    hr_entry_off = MENU_TABLE_OFF + 6 * MENU_ENTRY_SIZE
+    if args.hr_broadcast_top:
+        e0_off = MENU_TABLE_OFF
+        e6_off = MENU_TABLE_OFF + 6 * MENU_ENTRY_SIZE
+        e0 = bytes(buf[e0_off : e0_off + MENU_ENTRY_SIZE])
+        e6 = bytes(buf[e6_off : e6_off + MENU_ENTRY_SIZE])
+        if e0 != MENU_ENTRY_0_EXPECT:
+            raise ValueError(
+                f"[hr-broadcast-top] Entry[0] mismatch at 0x{e0_off:x}: {e0.hex()}"
+            )
+        if e6 != MENU_ENTRY_6_EXPECT:
+            raise ValueError(
+                f"[hr-broadcast-top] Entry[6] mismatch at 0x{e6_off:x}: {e6.hex()}"
+            )
+        # Rotate [0..6] -> [6, 0, 1, 2, 3, 4, 5]
+        span_end = e6_off + MENU_ENTRY_SIZE
+        shifted = bytes(buf[e0_off:e6_off])
+        buf[e0_off : e0_off + MENU_ENTRY_SIZE] = e6
+        buf[e0_off + MENU_ENTRY_SIZE : span_end] = shifted
+        hr_entry_off = e0_off
+        notes.append(
+            f"  - Settings menu reorder (hr_broadcast moved from [6] -> [0]): "
+            f"off=0x{e0_off:x}..0x{span_end:x} (196 bytes rotated)"
+        )
+
+    if args.hr_broadcast_direct:
+        actual_entry = bytes(buf[hr_entry_off : hr_entry_off + MENU_ENTRY_SIZE])
+        if actual_entry != MENU_ENTRY_6_EXPECT:
+            raise ValueError(
+                f"[hr-broadcast-direct] HR entry mismatch at 0x{hr_entry_off:x}: {actual_entry.hex()}"
+            )
+        subid_off = hr_entry_off + 0x0C
+        notes.append(
+            patch_bytes(
+                buf,
+                subid_off,
+                bytes.fromhex("37000000"),
+                bytes.fromhex("38000000"),
+                "HR broadcast skip confirm popup (0x00160037 -> 0x00160038)",
+            )
+        )
+
+    if args.ppg_via_humidity:
+        notes.append(
+            patch_bytes(
+                buf,
+                PPG_TABLE_SLOT_OFF,
+                PPG_TABLE_SLOT_ORIG,
+                PPG_TABLE_SLOT_NEW,
+                "jse_sensor Humidity slot -> ORB_ID(sensor_ppgd)",
+            )
+        )
+        lit = bytes(buf[HUMI_CB_LIT_OFF : HUMI_CB_LIT_OFF + len(HUMI_CB_LIT_EXPECT)])
+        if lit != HUMI_CB_LIT_EXPECT:
+            raise ValueError(
+                f"[ppg-via-humidity] JS_UNDEFINED literal mismatch at 0x{HUMI_CB_LIT_OFF:x}: {lit.hex()}"
+            )
+        notes.append(
+            patch_bytes(
+                buf,
+                HUMI_CB_OFF,
+                HUMI_CB_ORIG,
+                HUMI_CB_NEW,
+                "sensor_humi_cb -> 24B FIFO batch loop uint32_t ppg[0] passthrough",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                PPG_DEFAULT_INTERVAL_OFF,
+                PPG_DEFAULT_INTERVAL_EXPECT,
+                PPG_DEFAULT_INTERVAL_NEW,
+                "jse_sensor subscribeHumidity -> force 40ms (25Hz, batch=0) interval",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                PPG_FIRST_SUB_BR_OFF,
+                PPG_FIRST_SUB_BR_EXPECT,
+                PPG_FIRST_SUB_BR_NEW,
+                "jse_sensor 1st subscribe missing-interval -> route via 40ms PPG check",
+            )
+        )
+
+    if args.qapp_bg_keepalive:
+        notes.append(
+            patch_bytes(
+                buf,
+                QAPP_BG_TIMEOUT_OFF,
+                QAPP_BG_TIMEOUT_EXPECT,
+                QAPP_BG_TIMEOUT_NEW,
+                "proxyquickapp music_timeout_cb -> bx lr (disable 60s background kill)",
+            )
+        )
+
+    if args.wf_compass_hr_broadcast:
+        notes.append(
+            patch_bytes(
+                buf,
+                WF_CLICK_CMP_OFF,
+                WF_CLICK_CMP_EXPECT,
+                WF_CLICK_CMP_NEW,
+                "Watchface image_click_cb cmp app_id 0x42 -> 0x18 (Compass widget)",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                WF_CLICK_BODY_OFF,
+                WF_CLICK_BODY_EXPECT,
+                WF_CLICK_BODY_NEW,
+                "Watchface image_click_cb -> open_page(msg) with msg+4",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                WF_CLICK_LIT_OFF,
+                WF_CLICK_LIT_EXPECT,
+                WF_CLICK_LIT_NEW,
+                "Watchface image_click_cb literal -> 0x00160038 (hr.boardcast)",
+            )
+        )
+
+    if args.ui_snappy:
+        notes.append(
+            patch_bytes(
+                buf,
+                UI_INDEV_PARAMS_OFF,
+                UI_INDEV_PARAMS_EXPECT,
+                UI_INDEV_PARAMS_NEW,
+                "LVGL indev responsiveness (scroll 6px/throw 7/gesture 40px/longpress 300ms)",
+            )
+        )
+
+    if args.ios_quickapp_keep:
+        notes.append(
+            patch_bytes(
+                buf,
+                IOS_QA_STATE_OFF,
+                IOS_QA_STATE_EXPECT,
+                IOS_QA_STATE_NEW,
+                "proxyquickapp system_state_change_cb -> keep QuickApps on iOS",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                IOS_QA_REG_OFF,
+                IOS_QA_REG_EXPECT,
+                IOS_QA_REG_NEW,
+                "proxyquickapp quickapp_register_app -> keep QuickApps on iOS",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                IOS_QA_BOOT_OFF,
+                IOS_QA_BOOT_EXPECT,
+                IOS_QA_BOOT_NEW,
+                "proxyquickapp register_based_on_phone -> keep QuickApps on iOS",
+            )
+        )
+
+    if args.qapp_bg_timers:
+        notes.append(
+            patch_bytes(
+                buf,
+                QAPP_STOP_TIMER_OFF,
+                QAPP_STOP_TIMER_EXPECT,
+                QAPP_STOP_TIMER_NEW,
+                "AIOTJS::__timer_run (stopTimer/resumeTimer) -> return JS_TRUE (keep timers alive in BG)",
+            )
+        )
+
+    if len(buf) != EXPECTED_AP_SIZE:
+        raise AssertionError("Patched vela_ap.bin size changed unexpectedly")
+
+    return buf, notes
+
+
+def verify_output_zip(orig_zip: str, out_zip: str) -> None:
+    with zipfile.ZipFile(orig_zip, "r") as za, zipfile.ZipFile(out_zip, "r") as zb:
+        infos_a = {i.filename: i for i in za.infolist()}
+        infos_b = {i.filename: i for i in zb.infolist()}
+        if set(infos_a.keys()) != set(infos_b.keys()):
+            raise AssertionError("Output zip entry set differs from input zip")
+        diffs = []
+        for name, ia in infos_a.items():
+            ib = infos_b[name]
+            if name == "vela_ap.bin":
+                if ib.file_size != ia.file_size:
+                    raise AssertionError(
+                        f"vela_ap.bin size changed: {ia.file_size} -> {ib.file_size}"
+                    )
+                if ib.CRC == ia.CRC:
+                    raise AssertionError("vela_ap.bin CRC did not change (no patches applied?)")
+                diffs.append(name)
+            else:
+                if ib.file_size != ia.file_size or ib.CRC != ia.CRC:
+                    raise AssertionError(
+                        f"Non-target file modified: {name} "
+                        f"(size {ia.file_size}->{ib.file_size}, crc {ia.CRC:08x}->{ib.CRC:08x})"
+                    )
+        if diffs != ["vela_ap.bin"]:
+            raise AssertionError(f"Unexpected diff list: {diffs}")
+
+
+def parse_args(argv: List[str]) -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        description="Safe constant/table patcher for REDMI Watch 5 eSIM (o65m) FW 3.110.078"
+    )
+    p.add_argument("input_zip", help="Path to stock 3.110.078.zip")
+    p.add_argument("-o", "--output", help="Path to output patched OTA .zip")
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Verify checksums/bytes and print planned patches without writing output",
+    )
+    p.add_argument("--quickapp-limit", action="store_true", help="QuickApp cap 20 -> 256")
+    p.add_argument("--watchface-limit", action="store_true", help="Watchface cap 20 -> 256")
+    p.add_argument(
+        "--space-limit",
+        action="store_true",
+        help="Lower free-space check from 350 MB to 32 MB (QuickApp & Watchface)",
+    )
+    p.add_argument(
+        "--hr-broadcast-top",
+        action="store_true",
+        help="Move Heart Rate Broadcast to top of Settings menu",
+    )
+    p.add_argument(
+        "--hr-broadcast-direct",
+        action="store_true",
+        help="Skip confirm dialog when opening Heart Rate Broadcast",
+    )
+    p.add_argument(
+        "--ppg-via-humidity",
+        action="store_true",
+        help="Map unused subscribeHumidity() to raw sensor_ppgd stream",
+    )
+    p.add_argument(
+        "--qapp-bg-keepalive",
+        action="store_true",
+        help="Prevent 60s background QuickApp kill in proxyquickapp music_timeout_cb",
+    )
+    p.add_argument(
+        "--wf-compass-hr-broadcast",
+        action="store_true",
+        help="Redirect Watchface Compass widget tap (0x18) to Heart Rate Broadcast (0x00160038)",
+    )
+    p.add_argument(
+        "--ui-snappy",
+        action="store_true",
+        help="Tune LVGL touch responsiveness (scroll_limit=6, scroll_throw=7, gesture=40, longpress=300ms)",
+    )
+    p.add_argument(
+        "--ios-quickapp-keep",
+        action="store_true",
+        help="Do not hide/ignore QuickApps when connected to iOS Mi Fitness (phone_type == 2)",
+    )
+    p.add_argument(
+        "--qapp-bg-timers",
+        action="store_true",
+        help="Keep QuickApp JS timers running in background/screen-off (nop stopTimer/resumeTimer)",
+    )
+    p.add_argument(
+        "--all",
+        action="store_true",
+        help="Enable all standard patches (limits, HR broadcast, PPG, BG keepalive, iOS QuickApps, BG timers, watchface shortcut, UI snappy)",
+    )
+    p.add_argument(
+        "--all-with-space",
+        action="store_true",
+        help="Enable --all plus --space-limit",
+    )
+    args = p.parse_args(argv)
+
+    if args.all_with_space:
+        args.all = True
+        args.space_limit = True
+    if args.all:
+        args.quickapp_limit = True
+        args.watchface_limit = True
+        args.hr_broadcast_top = True
+        args.hr_broadcast_direct = True
+        args.ppg_via_humidity = True
+        args.qapp_bg_keepalive = True
+        args.wf_compass_hr_broadcast = True
+        args.ui_snappy = True
+        args.ios_quickapp_keep = True
+        args.qapp_bg_timers = True
+
+    if not any(
+        [
+            args.quickapp_limit,
+            args.watchface_limit,
+            args.space_limit,
+            args.hr_broadcast_top,
+            args.hr_broadcast_direct,
+            args.ppg_via_humidity,
+            args.qapp_bg_keepalive,
+            args.wf_compass_hr_broadcast,
+            args.ui_snappy,
+            args.ios_quickapp_keep,
+            args.qapp_bg_timers,
+        ]
+    ):
+        p.error("No patch options selected (specify --all or individual flags)")
+
+    if not args.dry_run and not args.output:
+        p.error("-o/--output is required unless --dry-run is specified")
+
+    if args.output and os.path.abspath(args.input_zip) == os.path.abspath(args.output):
+        p.error("Refusing to overwrite input zip in place; choose a different -o path")
+
+    return args
+
+
+def main() -> int:
+    args = parse_args(sys.argv[1:])
+    if not os.path.isfile(args.input_zip):
+        print(f"ERROR: Input file not found: {args.input_zip}", file=sys.stderr)
+        return 1
+
+    with zipfile.ZipFile(args.input_zip, "r") as zin:
+        if "vela_ap.bin" not in zin.namelist():
+            print("ERROR: vela_ap.bin not found in zip", file=sys.stderr)
+            return 1
+        ap_bytes = zin.read("vela_ap.bin")
+
+    patched_ap, notes = apply_patches(ap_bytes, args)
+    patched_sha = hashlib.sha256(patched_ap).hexdigest()
+
+    print(f"Input:  {args.input_zip}")
+    print(f"Stock vela_ap.bin:   {len(ap_bytes)} B, sha256={EXPECTED_AP_SHA256} (VERIFIED)")
+    print("Applied patches:")
+    for n in notes:
+        print(n)
+    print(f"Patched vela_ap.bin: {len(patched_ap)} B, sha256={patched_sha}")
+
+    if args.dry_run:
+        print("Dry-run complete. No output written.")
+        return 0
+
+    out_dir = os.path.dirname(os.path.abspath(args.output))
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    tmp_out = args.output + ".tmp"
+    try:
+        with zipfile.ZipFile(args.input_zip, "r") as zin, zipfile.ZipFile(
+            tmp_out, "w", compression=zipfile.ZIP_DEFLATED
+        ) as zout:
+            for info in zin.infolist():
+                if info.filename == "vela_ap.bin":
+                    zout.writestr("vela_ap.bin", bytes(patched_ap))
+                else:
+                    zout.writestr(info.filename, zin.read(info.filename))
+        os.replace(tmp_out, args.output)
+    finally:
+        if os.path.exists(tmp_out):
+            os.remove(tmp_out)
+
+    verify_output_zip(args.input_zip, args.output)
+    print(f"Output: {args.output} (verified: ONLY vela_ap.bin changed, 32 other files byte-identical)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

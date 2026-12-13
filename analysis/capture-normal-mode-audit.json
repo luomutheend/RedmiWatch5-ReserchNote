@@ -1,0 +1,174 @@
+{
+  "ap_sha256": "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400",
+  "device_verified": false,
+  "startup": {
+    "gate": "0x6090256c",
+    "required_stored_mode": 1,
+    "cached_mode": "0x61b80701",
+    "started_flag": "0x61b80700",
+    "main_entry": "0x6091ea1c",
+    "entry_pointer_references": [
+      "0x61180734"
+    ],
+    "command_string_references": [
+      "0x609025b8"
+    ],
+    "reviewed_effect": "On launch, started flag receives r4 (the low byte of the stored mode). A branch-only change admitting mode 0 would leave started flag 0."
+  },
+  "candidate_direct_branches": {
+    "0x609196b0": [
+      {
+        "address": "0x6091ea66",
+        "kind": "BL"
+      }
+    ],
+    "0x6091ac90": [
+      {
+        "address": "0x6091ea7e",
+        "kind": "BL"
+      }
+    ],
+    "0x6090256c": [
+      {
+        "address": "0x60b4d032",
+        "kind": "BL"
+      }
+    ],
+    "0x6091ea1c": []
+  },
+  "transport": {
+    "listener_registration": "0x60919620",
+    "listener": "0x60919664",
+    "decoder": "0x6091e3c4",
+    "decoded_dispatch": "0x6091e210",
+    "internal_tag_10": "MIWEAR_PB, per exact-image decoder diagnostic; not a standalone enable command",
+    "capture_command_id": 10,
+    "confirm_command_id": 11,
+    "mode_switch_handler": "0x60b4fe04"
+  },
+  "capture_topic_table": [
+    {
+      "capture_type": 10,
+      "metadata": "0x612126e8",
+      "topic": "sensor_accel"
+    },
+    {
+      "capture_type": 11,
+      "metadata": "0x61212de4",
+      "topic": "sensor_mag"
+    },
+    {
+      "capture_type": 12,
+      "metadata": "0x61212b24",
+      "topic": "sensor_gyro"
+    },
+    {
+      "capture_type": 13,
+      "metadata": "0x61212750",
+      "topic": "sensor_baro"
+    },
+    {
+      "capture_type": 14,
+      "metadata": "0x61212dac",
+      "topic": "sensor_light"
+    },
+    {
+      "capture_type": 15,
+      "metadata": "0x612127d0",
+      "topic": "sensor_cap"
+    },
+    {
+      "capture_type": 16,
+      "metadata": "0x61224748",
+      "topic": "board_temp"
+    },
+    {
+      "capture_type": 17,
+      "metadata": "0x61213018",
+      "topic": "sensor_ppgd"
+    },
+    {
+      "capture_type": 18,
+      "metadata": "0x61213018",
+      "topic": "sensor_ppgd"
+    },
+    {
+      "capture_type": 19,
+      "metadata": "0x61213018",
+      "topic": "sensor_ppgd"
+    },
+    {
+      "capture_type": 20,
+      "metadata": "0x61213018",
+      "topic": "sensor_ppgd"
+    },
+    {
+      "capture_type": 21,
+      "metadata": "0x61212aec",
+      "topic": "sensor_gps"
+    },
+    {
+      "capture_type": 22,
+      "metadata": "0x61883ebc",
+      "topic": "gps_nmea"
+    },
+    {
+      "capture_type": 23,
+      "metadata": "0x612131ac",
+      "topic": "sensor_temp"
+    },
+    {
+      "capture_type": 24,
+      "metadata": "0x612131ac",
+      "topic": "sensor_temp"
+    },
+    {
+      "capture_type": 25,
+      "metadata": "0x612128b4",
+      "topic": "sensor_ecg"
+    },
+    {
+      "capture_type": 26,
+      "metadata": "0x61213018",
+      "topic": "sensor_ppgd"
+    },
+    {
+      "capture_type": 27,
+      "metadata": "0x612130b0",
+      "topic": "sensor_ppgq"
+    },
+    {
+      "capture_type": 28,
+      "metadata": "0x618d2f78",
+      "topic": "algo_off_body"
+    },
+    {
+      "capture_type": 29,
+      "metadata": "0x61212750",
+      "topic": "sensor_baro"
+    },
+    {
+      "capture_type": 30,
+      "metadata": "0x0",
+      "topic": null
+    },
+    {
+      "capture_type": 31,
+      "metadata": "0x61213018",
+      "topic": "sensor_ppgd"
+    },
+    {
+      "capture_type": 32,
+      "metadata": "0x61213018",
+      "topic": "sensor_ppgd"
+    }
+  ],
+  "ppgq_worker": {
+    "type": 27,
+    "factory_case": "0x6091d7bc",
+    "diagnostic": "[%s %s]: ppg green fixed\n",
+    "note": "Static mapping, not verified wire request or live samples."
+  },
+  "conclusion": "No demonstrated normal-mode launcher. Native direct launch is a research candidate; opening a Quick App or sending a capture request is not shown to launch the dormant service.",
+  "scan_limits": "Aligned literal references and Thumb BL/B.W candidates only; not proof that no indirect, dynamically constructed, or cross-image route exists."
+}

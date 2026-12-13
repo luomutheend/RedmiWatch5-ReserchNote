@@ -1,0 +1,150 @@
+echo "rc init start..."
+set +e
+mount -t procfs "/proc"
+mount -t romfs /dev/misc /resource/misc
+if [ $? -ne 0 ]; then
+  mkdir /resource/misc
+fi
+if [ -e /dev/user_imgs ]; then
+  mount -t romfs /dev/user_imgs /user_romfs
+fi
+if [ -e /dev/factory_imgs ]; then
+  mount -t romfs /dev/factory_imgs /factory_romfs
+fi
+if [ -e /dev/xr_vendor ]; then
+  mount -t romfs /dev/xr_vendor /xr_vendor
+fi
+if [ -e /dev/factory ]; then
+  mount -t romfs /dev/factory /factory
+fi
+xr_display_img 0
+set run_modemservice `getprop persist.autorun.modemservice`
+if [ -d /data/nowatchdog ];then
+echo V > /dev/watchdog0
+fi
+if [ -d /data/running ]; then
+rm -r /data/running
+fi
+set +e
+echo "  "
+echo "clear sbl_ota_sh_times"
+echo -e -n "0" > /data/sbl_ota_sh_times
+setprop ota.progress.current 0
+setprop ota.progress.next 15
+echo "  "
+echo "-----------------------------------------------"
+echo "                  OTA START"
+echo "-----------------------------------------------"
+echo "  "
+echo "Warning : Do not poweroff until ota finish !!!"
+echo "  "
+echo "check -e /resource/system"
+if [ ! -e /resource/system ]
+then
+    mount -t romfs /dev/system /resource/system
+    set errcode $?
+    if [ $errcode -ne 0 ]
+    then
+        echo "/resource/system mount failed, errcode is" $errcode
+        exit
+    else
+        echo "start miwear_recovery_ota..."
+        miwear_recovery_ota &
+        echo "started miwear_recovery_ota"
+   fi
+fi
+echo "check -e /data/update_times"
+if [ ! -e /data/update_times ]
+then
+    if [ -e /data/ota_tmp ]
+    then
+        rm -r /data/ota_tmp
+        echo "this is frist time enter,but exists ota_tmp,need remove it"
+    fi
+fi
+echo -e -n "0" >> /data/update_times
+set ota_times `cat /data/update_times`
+set ota_time_max "000"
+if [ $ota_times == $ota_time_max ]
+then
+    if [ ! -e /data/ota_tmp/dd ]
+    then
+        echo "try ota many times, abort ota !"
+        rm -r /data/ota_tmp
+        rm /data/ota/ota.zip
+        rm /data/update_times
+        rm /data/sbl_ota_sh_times
+        setprop ota.progress.current -1
+        exit
+    else
+        echo -e -n "0" > /data/update_times
+        echo "clear update_times , continue ota ..."
+    fi
+fi
+mkdir /data/ota_tmp
+echo "check -e /data/ota/ota.zip"
+if [ ! -e /data/ota/ota.zip ]
+then
+    echo "ota.zip not exist"
+    setprop ota.progress.current -1
+    exit
+fi
+echo "mount /data/ota/ota.zip to /ota"
+mount -t zipfs -o /data/ota/ota.zip /ota
+setprop ota.progress.current 15
+setprop ota.progress.next 30
+echo "verify ota.zip"
+time "zip_verify data/ota.zip etc/ssl/curl/key.avb"
+if [ $? -ne 0 ]
+then
+    echo "verify ota.zip failed"
+fi
+if [ ! -e /data/finish_ota_sh ]
+then
+    echo " "
+    dd if=ota/ota.sh of=/tmp/ota.sh bs=32768
+    echo "------------------run ota.sh ..."
+    sh /tmp/ota.sh > /dev/log
+    echo "------------------finish ota.sh"
+    echo " "
+else
+    echo "------------------jump ota.sh"
+    setprop ota.progress.current 90
+fi
+set ota_progress `getprop ota.progress.current`
+if [ $ota_progress == 90 ]
+then
+    echo -e -n "0" > /data/finish_ota_sh
+    setprop persist.ota.bt 1
+    setprop persist.ota.gnss 1
+else
+    echo "ota failed, will try reboot old system"
+    rm /data/finish_ota_sh
+    rm /data/sbl_ota_sh_times
+    rm /data/update_times
+    rm -r /data/ota_tmp
+    rm /data/ota/ota.zip
+    setprop ota.progress.current -1
+    exit
+fi
+setprop ota.progress.next 99
+echo "------------------start bt ota"
+BTFWUP
+echo "------------------finish bt ota"
+echo " "
+setprop ota.progress.current 99
+setprop ota.progress.next 100
+rm /data/finish_ota_sh
+rm /data/sbl_ota_sh_times
+rm /data/update_times
+rm -r /data/ota_tmp
+rm /data/ota/ota.zip
+xr_battery_man clr
+setprop ota.progress.current 100
+sleep 3
+echo "  "
+echo "-----------------------------------------------"
+echo "                   OTA END"
+echo "-----------------------------------------------"
+echo "  "
+echo "rc init stop..."

@@ -1,0 +1,260 @@
+{
+  "ap_sha256": "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400",
+  "device_verified": false,
+  "atom_count": 1946,
+  "binding_address": "0x6188d370",
+  "function_record": "0x61894bab",
+  "function_fields": {
+    "name": 0,
+    "args": 1,
+    "vars": 1,
+    "defined_args": 1,
+    "stack": 4,
+    "closures": 3,
+    "constants": 0,
+    "code_bytes": 90,
+    "locals": 2
+  },
+  "closures": [
+    {
+      "name": "Se",
+      "index": 0,
+      "flags": 0
+    },
+    {
+      "name": "F",
+      "index": 1,
+      "flags": 0
+    },
+    {
+      "name": "c",
+      "index": 2,
+      "flags": 0
+    }
+  ],
+  "code_start": "0x61894bce",
+  "code_end": "0x61894c28",
+  "instructions": [
+    {
+      "address": "0x61894bce",
+      "opcode": "get_var_ref0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bcf",
+      "opcode": "get_arg0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bd0",
+      "opcode": "get_array_el",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bd1",
+      "opcode": "if_false8",
+      "argument": "0x61894bd7"
+    },
+    {
+      "address": "0x61894bd3",
+      "opcode": "get_var_ref0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bd4",
+      "opcode": "get_arg0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bd5",
+      "opcode": "get_array_el",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bd6",
+      "opcode": "return",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bd7",
+      "opcode": "push_atom_value",
+      "argument": "WECHAT_APP"
+    },
+    {
+      "address": "0x61894bdc",
+      "opcode": "get_arg0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bdd",
+      "opcode": "strict_neq",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bde",
+      "opcode": "if_false8",
+      "argument": "0x61894be2"
+    },
+    {
+      "address": "0x61894be0",
+      "opcode": "null",
+      "argument": ""
+    },
+    {
+      "address": "0x61894be1",
+      "opcode": "return",
+      "argument": ""
+    },
+    {
+      "address": "0x61894be2",
+      "opcode": "get_var",
+      "argument": "globalThis"
+    },
+    {
+      "address": "0x61894be7",
+      "opcode": "get_field",
+      "argument": "aiot"
+    },
+    {
+      "address": "0x61894bec",
+      "opcode": "get_field",
+      "argument": "features"
+    },
+    {
+      "address": "0x61894bf1",
+      "opcode": "get_field",
+      "argument": "wechat"
+    },
+    {
+      "address": "0x61894bf6",
+      "opcode": "set_loc0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bf7",
+      "opcode": "if_false8",
+      "argument": "0x61894c20"
+    },
+    {
+      "address": "0x61894bf9",
+      "opcode": "get_loc0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894bfa",
+      "opcode": "get_field",
+      "argument": "init"
+    },
+    {
+      "address": "0x61894bff",
+      "opcode": "dup",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c00",
+      "opcode": "if_false8",
+      "argument": "0x61894c18"
+    },
+    {
+      "address": "0x61894c02",
+      "opcode": "drop",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c03",
+      "opcode": "get_loc0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c04",
+      "opcode": "get_field2",
+      "argument": "init"
+    },
+    {
+      "address": "0x61894c09",
+      "opcode": "object",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c0a",
+      "opcode": "get_var_ref1",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c0b",
+      "opcode": "get_field",
+      "argument": "packageName"
+    },
+    {
+      "address": "0x61894c10",
+      "opcode": "define_field",
+      "argument": "package"
+    },
+    {
+      "address": "0x61894c15",
+      "opcode": "call_method",
+      "argument": "1"
+    },
+    {
+      "address": "0x61894c18",
+      "opcode": "drop",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c19",
+      "opcode": "get_var_ref0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c1a",
+      "opcode": "get_arg0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c1b",
+      "opcode": "to_propkey2",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c1c",
+      "opcode": "get_loc0",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c1d",
+      "opcode": "insert3",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c1e",
+      "opcode": "put_array_el",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c1f",
+      "opcode": "return",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c20",
+      "opcode": "get_var_ref2",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c21",
+      "opcode": "push_atom_value",
+      "argument": "wechat feature is not defined"
+    },
+    {
+      "address": "0x61894c26",
+      "opcode": "call1",
+      "argument": ""
+    },
+    {
+      "address": "0x61894c27",
+      "opcode": "return_undef",
+      "argument": ""
+    }
+  ],
+  "conclusion": "Cached object lookup first; otherwise non-WECHAT_APP names return null. WECHAT_APP resolves globalThis.aiot.features.wechat and optionally calls init({package: context.packageName}). No arbitrary ELF/path loader in this function."
+}

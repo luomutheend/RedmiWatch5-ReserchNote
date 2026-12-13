@@ -1,0 +1,104 @@
+
+/var/folders/3k/xqjqzx350jv7g9c7fwml72bm0000gn/T/tmpr07cmdlc/slice.o:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+60d58b54 <snippet>:
+60d58b54: b5f0         	push	{r4, r5, r6, r7, lr}
+60d58b56: b083         	sub	sp, #0xc
+60d58b58: af02         	add	r7, sp, #0x8
+60d58b5a: 69fd         	ldr	r5, [r7, #0x1c]
+60d58b5c: 4604         	mov	r4, r0
+60d58b5e: e9d5 0100    	ldrd	r0, r1, [r5]
+60d58b62: f138 fbf5    	bl	0x60e91350 <snippet+0x1387fc> @ imm = #0x1387ea
+60d58b66: b120         	cbz	r0, 0x60d58b72 <snippet+0x1e> @ imm = #0x8
+60d58b68: e9d5 0102    	ldrd	r0, r1, [r5, #8]
+60d58b6c: f138 fbf0    	bl	0x60e91350 <snippet+0x1387fc> @ imm = #0x1387e0
+60d58b70: b930         	cbnz	r0, 0x60d58b80 <snippet+0x2c> @ imm = #0xc
+60d58b72: 4620         	mov	r0, r4
+60d58b74: 491d         	ldr	r1, [pc, #0x74]         @ 0x98 <snippet+0x98>
+60d58b76: f71e f463    	bl	0x60877440 <snippet+0xffffffffffb1e8ec> @ imm = #-0x4e173a
+60d58b7a: 3704         	adds	r7, #0x4
+60d58b7c: 46bd         	mov	sp, r7
+60d58b7e: bdf0         	pop	{r4, r5, r6, r7, pc}
+60d58b80: e9d5 2300    	ldrd	r2, r3, [r5]
+60d58b84: 4620         	mov	r0, r4
+60d58b86: f139 f8a5    	bl	0x60e91cd4 <snippet+0x139180> @ imm = #0x13914a
+60d58b8a: e9d5 2302    	ldrd	r2, r3, [r5, #8]
+60d58b8e: 4601         	mov	r1, r0
+60d58b90: 4620         	mov	r0, r4
+60d58b92: 460d         	mov	r5, r1
+60d58b94: f139 f89e    	bl	0x60e91cd4 <snippet+0x139180> @ imm = #0x13913c
+60d58b98: 4915         	ldr	r1, [pc, #0x54]         @ 0x9c <snippet+0x9c>
+60d58b9a: 4606         	mov	r6, r0
+60d58b9c: 4628         	mov	r0, r5
+60d58b9e: f4ad f11b    	bl	0x60605dd8 <snippet+0xffffffffff8ad284> @ imm = #-0x752dca
+60d58ba2: b1d8         	cbz	r0, 0x60d58bdc <snippet+0x88> @ imm = #0x36
+60d58ba4: 4913         	ldr	r1, [pc, #0x4c]         @ 0xa0 <snippet+0xa0>
+60d58ba6: 231b         	movs	r3, #0x1b
+60d58ba8: 2001         	movs	r0, #0x1
+60d58baa: 4a13         	ldr	r2, [pc, #0x4c]         @ 0xa4 <snippet+0xa4>
+60d58bac: e9cd 5600    	strd	r5, r6, [sp]
+60d58bb0: f04a fcf4    	bl	0x60da359c <snippet+0x4aa48> @ imm = #0x4a9e8
+60d58bb4: 480e         	ldr	r0, [pc, #0x38]         @ 0x9c <snippet+0x9c>
+60d58bb6: f49c f5c3    	bl	0x605f5740 <snippet+0xffffffffff89cbec> @ imm = #-0x76347a
+60d58bba: 4631         	mov	r1, r6
+60d58bbc: 4428         	add	r0, r5
+60d58bbe: f4f1 fb2b    	bl	0x60a4a218 <snippet+0xffffffffffcf16c4> @ imm = #-0x30e9aa
+60d58bc2: 4629         	mov	r1, r5
+60d58bc4: 4620         	mov	r0, r4
+60d58bc6: f139 f8f1    	bl	0x60e91dac <snippet+0x139258> @ imm = #0x1391e2
+60d58bca: 4631         	mov	r1, r6
+60d58bcc: 4620         	mov	r0, r4
+60d58bce: f139 f8ed    	bl	0x60e91dac <snippet+0x139258> @ imm = #0x1391da
+60d58bd2: 2001         	movs	r0, #0x1
+60d58bd4: 4601         	mov	r1, r0
+60d58bd6: 3704         	adds	r7, #0x4
+60d58bd8: 46bd         	mov	sp, r7
+60d58bda: bdf0         	pop	{r4, r5, r6, r7, pc}
+60d58bdc: 2317         	movs	r3, #0x17
+60d58bde: 2003         	movs	r0, #0x3
+60d58be0: 4a05         	ldr	r2, [pc, #0x14]         @ 0xa4 <snippet+0xa4>
+60d58be2: 4906         	ldr	r1, [pc, #0x18]         @ 0xa8 <snippet+0xa8>
+60d58be4: f04a fcda    	bl	0x60da359c <snippet+0x4aa48> @ imm = #0x4a9b4
+60d58be8: e7eb         	b	0x60d58bc2 <snippet+0x6e> @ imm = #-0x2a
+60d58bea: bf00         	nop
+60d58bec: 4338         	orrs	r0, r7
+60d58bee: 6187         	str	r7, [r0, #0x18]
+60d58bf0: 4360         	muls	r0, r4, r0
+60d58bf2: 6187         	str	r7, [r0, #0x18]
+60d58bf4: 43ac         	bics	r4, r5
+60d58bf6: 6187         	str	r7, [r0, #0x18]
+60d58bf8: 436c         	muls	r4, r5, r4
+60d58bfa: 6187         	str	r7, [r0, #0x18]
+60d58bfc: 4378         	muls	r0, r7, r0
+60d58bfe: 6187         	str	r7, [r0, #0x18]
+60d58c00: b580         	push	{r7, lr}
+60d58c02: 2301         	movs	r3, #0x1
+60d58c04: 4a02         	ldr	r2, [pc, #0x8]          @ 0xbc <snippet+0xbc>
+60d58c06: af00         	add	r7, sp, #0x0
+60d58c08: f139 f8b2    	bl	0x60e91d70 <snippet+0x13921c> @ imm = #0x139164
+60d58c0c: bd80         	pop	{r7, pc}
+60d58c0e: bf00         	nop
+60d58c10: 43e8         	mvns	r0, r5
+60d58c12: 6187         	str	r7, [r0, #0x18]
+60d58c14: b580         	push	{r7, lr}
+60d58c16: 2301         	movs	r3, #0x1
+60d58c18: 4a02         	ldr	r2, [pc, #0x8]          @ 0xd0 <snippet+0xd0>
+60d58c1a: af00         	add	r7, sp, #0x0
+60d58c1c: f139 f896    	bl	0x60e91d4c <snippet+0x1391f8> @ imm = #0x13912c
+60d58c20: bd80         	pop	{r7, pc}
+60d58c22: bf00         	nop
+60d58c24: 43e8         	mvns	r0, r5
+60d58c26: 6187         	str	r7, [r0, #0x18]
+60d58c28: b480         	push	{r7}
+60d58c2a: af00         	add	r7, sp, #0x0
+60d58c2c: 46bd         	mov	sp, r7
+60d58c2e: f85d 7b04    	ldr	r7, [sp], #4
+60d58c32: 4770         	bx	lr
+60d58c34: 2001         	movs	r0, #0x1
+60d58c36: 2101         	movs	r1, #0x1
+60d58c38: b480         	push	{r7}
+60d58c3a: af00         	add	r7, sp, #0x0
+60d58c3c: 46bd         	mov	sp, r7
+60d58c3e: f85d         	<unknown>

@@ -1,0 +1,32 @@
+
+Utility to listen on uORB topics and print the data to the console.
+
+The listener can be exited any time by pressing Ctrl+C, Esc, or Q.
+
+We use cmd 'uorb_listener <t1,t2,...> -n 1' to print once snapshot for
+specify topics if command exists or all the topic objects when command
+doesn't exists. If topic isn't updated, the snapshot for this topic is
+empty.
+
+We use cmd 'uorb_listener t1,t2,... [arguments...]' to print the topics
+specified. The following arguments apply to all topics.
+
+We use cmd 'uorb_listener ... -n num(>1) ...' to print all the topic
+objects message until the number of received is equal to the specified
+number.
+
+We can print the messages all the time when we do not specify the number
+of message.
+
+listener <command> [arguments...]
+ Commands:
+	<topics_name> Topic name. Multi name are separated by ','
+	[-h       ]  Listener commands help
+	[-n <val> ]  Number of messages, default: 0
+	[-r <val> ]  Subscription rate (unlimited if 0), default: 0
+	[-b <val> ]  Subscription maximum report latency in us(unlimited if 0),
+	             default: 0
+	[-t <val> ]  Time of listener, in seconds, default: 5
+	[-T       ]  Top, continuously print updating objects
+	[-l       ]  Top only execute once.
+  

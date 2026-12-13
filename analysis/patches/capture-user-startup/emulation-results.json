@@ -1,0 +1,679 @@
+{
+  "scope": "Thumb routine only; three OS calls stubbed; no service or hardware execution",
+  "emulator": "unicorn 2.1.4",
+  "input_sha256": "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400",
+  "candidate_sha256": "9eef4e2eded4ea61076c110837f5dd9e25ea468de0faeb1727059c185cbe9717",
+  "passed": 25,
+  "failed": 0,
+  "tests": [
+    {
+      "name": "original USER skips launch",
+      "input": {},
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 0
+        },
+        "started_flag": 0,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "original USER_DEBUG launches",
+      "input": {
+        "prop": "1"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 1,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 1
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "original launch failure still sets flag",
+      "input": {
+        "prop": "1",
+        "status": -1
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 1,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 1
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "USER launches without changing mode",
+      "input": {},
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "USER_DEBUG remains supported",
+      "input": {
+        "prop": "1"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 1,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 1
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "mode 2 skips launch",
+      "input": {
+        "prop": "2"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 0
+        },
+        "started_flag": 0,
+        "cached_mode": 2,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 2
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "mode 3 skips launch",
+      "input": {
+        "prop": "3"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 0
+        },
+        "started_flag": 0,
+        "cached_mode": 3,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 3
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "mode 4 skips launch",
+      "input": {
+        "prop": "4"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 0
+        },
+        "started_flag": 0,
+        "cached_mode": 4,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 4
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "mode 255 skips launch",
+      "input": {
+        "prop": "255"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 0
+        },
+        "started_flag": 0,
+        "cached_mode": 255,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 255
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "mode -1 skips launch",
+      "input": {
+        "prop": "-1"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 0
+        },
+        "started_flag": 0,
+        "cached_mode": 255,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 255
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "mode 0 already started",
+      "input": {
+        "prop": "0",
+        "flag": 1
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 0
+        },
+        "started_flag": 1,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "mode 0 repeated invocation",
+      "input": {
+        "prop": "0",
+        "repeat": 2
+      },
+      "result": {
+        "calls": {
+          "property_get": 2,
+          "parse_integer": 2,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          },
+          {
+            "address": "0x61b80701",
+            "value": 0
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "mode 1 already started",
+      "input": {
+        "prop": "1",
+        "flag": 1
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 0
+        },
+        "started_flag": 1,
+        "cached_mode": 1,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "mode 1 repeated invocation",
+      "input": {
+        "prop": "1",
+        "repeat": 2
+      },
+      "result": {
+        "calls": {
+          "property_get": 2,
+          "parse_integer": 2,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 1,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 1
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          },
+          {
+            "address": "0x61b80701",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "nonzero started flag prevents duplicate",
+      "input": {
+        "flag": 7
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 0
+        },
+        "started_flag": 7,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "property read failure leaves state intact",
+      "input": {
+        "prop": null
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 0,
+          "run_command": 0
+        },
+        "started_flag": 0,
+        "cached_mode": 99,
+        "state_writes": [],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "property failure preserves existing flag",
+      "input": {
+        "prop": null,
+        "flag": 1
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 0,
+          "run_command": 0
+        },
+        "started_flag": 1,
+        "cached_mode": 99,
+        "state_writes": [],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "command failure -1 leaves flag clear",
+      "input": {
+        "status": -1
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 0,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "command failure 1 leaves flag clear",
+      "input": {
+        "status": 1
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 0,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "command failure 256 leaves flag clear",
+      "input": {
+        "status": 256
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 0,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "empty property inherits atoi zero",
+      "input": {
+        "prop": ""
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "malformed property inherits atoi zero",
+      "input": {
+        "prop": "bad"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "256 inherits low byte zero",
+      "input": {
+        "prop": "256"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "257 inherits low byte one",
+      "input": {
+        "prop": "257"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 1,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 1
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    },
+    {
+      "name": "negative low byte remains legacy behavior",
+      "input": {
+        "prop": "-256"
+      },
+      "result": {
+        "calls": {
+          "property_get": 1,
+          "parse_integer": 1,
+          "run_command": 1
+        },
+        "started_flag": 1,
+        "cached_mode": 0,
+        "state_writes": [
+          {
+            "address": "0x61b80701",
+            "value": 0
+          },
+          {
+            "address": "0x61b80700",
+            "value": 1
+          }
+        ],
+        "callee_saved_registers_preserved": true,
+        "stack_restored": true,
+        "call_stack_alignment_verified": true
+      },
+      "passed": true
+    }
+  ]
+}

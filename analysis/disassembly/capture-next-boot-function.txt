@@ -1,0 +1,16 @@
+
+/var/folders/3k/xqjqzx350jv7g9c7fwml72bm0000gn/T/tmpufido4bc/slice.o:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+60b52828 <snippet>:
+60b52828: e92d 41f0    	push.w	{r4, r5, r6, r7, r8, lr}
+60b5282c: 4c0a         	ldr	r4, [pc, #0x28]         @ 0x30 <snippet+0x30>
+60b5282e: b0ca         	sub	sp, #0x128
+60b52830: 2006         	movs	r0, #0x6
+60b52832: 4b0a         	ldr	r3, [pc, #0x28]         @ 0x34 <snippet+0x34>
+60b52834: 4a0a         	ldr	r2, [pc, #0x28]         @ 0x38 <snippet+0x38>
+60b52836: 490b         	ldr	r1, [pc, #0x2c]         @ 0x3c <snippet+0x3c>
+60b52838: af02         	add	r7, sp, #0x8
+60b5283a: f6b3 f695    	bl	0x60606568 <snippet+0xffffffffffab3d40> @ imm = #-0x54c2d6
+60b5283e: 6825         	ldr	r5, [r4]

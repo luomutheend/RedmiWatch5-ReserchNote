@@ -1,0 +1,27 @@
+
+/var/folders/3k/xqjqzx350jv7g9c7fwml72bm0000gn/T/tmp6zpkcbz0/slice.o:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+60a49d68 <snippet>:
+60a49d68: b590         	push	{r4, r7, lr}
+60a49d6a: b08d         	sub	sp, #0x34
+60a49d6c: 4603         	mov	r3, r0
+60a49d6e: af00         	add	r7, sp, #0x0
+60a49d70: 681c         	ldr	r4, [r3]
+60a49d72: 2100         	movs	r1, #0x0
+60a49d74: 222c         	movs	r2, #0x2c
+60a49d76: 1d38         	adds	r0, r7, #0x4
+60a49d78: f7ab f346    	bl	0x605f5408 <snippet+0xffffffffffbab6a0> @ imm = #-0x454974
+60a49d7c: 4b05         	ldr	r3, [pc, #0x14]         @ 0x2c <snippet+0x2c>
+60a49d7e: f504 7280    	add.w	r2, r4, #0x100
+60a49d82: e9c7 2404    	strd	r2, r4, [r7, #16]
+60a49d86: 689b         	ldr	r3, [r3, #0x8]
+60a49d88: 1d38         	adds	r0, r7, #0x4
+60a49d8a: 4798         	blx	r3
+60a49d8c: 3734         	adds	r7, #0x34
+60a49d8e: 46bd         	mov	sp, r7
+60a49d90: bd90         	pop	{r4, r7, pc}
+60a49d92: bf00         	nop
+60a49d94: cb30         	ldm	r3!, {r4, r5}
+60a49d96: 61a7         	str	r7, [r4, #0x18]

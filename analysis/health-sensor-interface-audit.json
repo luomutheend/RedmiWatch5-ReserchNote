@@ -1,0 +1,171 @@
+{
+  "firmware": "3.110.078",
+  "ap_sha256": "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400",
+  "device_verified": false,
+  "health": {
+    "methods": [
+      {
+        "name": "get",
+        "function": "0x60d588c1"
+      },
+      {
+        "name": "get_hr",
+        "function": "0x60d584e1"
+      },
+      {
+        "name": "get_today_calories",
+        "function": "0x60d58429"
+      },
+      {
+        "name": "subscribe",
+        "function": "0x60d58309"
+      },
+      {
+        "name": "unsubscribe",
+        "function": "0x60d58241"
+      },
+      {
+        "name": "init",
+        "function": "0x60d581f1"
+      },
+      {
+        "name": "uninit",
+        "function": "0x60d58179"
+      }
+    ],
+    "heart_rate_topic": {
+      "metadata": "0x61224560",
+      "name": "algo_heartrate",
+      "record_bytes": 16,
+      "print_callback": "0x6090136d"
+    },
+    "subscribe": "0x60d58308",
+    "get_hr": "0x60d584e0",
+    "topic_callback": "0x60d58568",
+    "get": "0x60d588c0",
+    "reviewed_behavior": "subscribe/get_hr use algo_heartrate. Callback reads the 32-bit field at record offset 8 and converts it to one JS integer. get serializes that field as data.value; this reviewed path does not copy raw optical channels or beat intervals."
+  },
+  "sensor": {
+    "method_table": "0x6187a2d8",
+    "topic_table": "0x6187a418",
+    "subscribe": "0x60d69e68",
+    "reviewed_bound_check": "0x60d69e98 compares method magic against 8; unsigned higher values branch to error.",
+    "entries": [
+      {
+        "index": 0,
+        "subscribe": "subscribeAccelerometer",
+        "unsubscribe": "unsubscribeAccelerometer",
+        "topic": {
+          "metadata": "0x612126e8",
+          "name": "sensor_accel",
+          "record_bytes": 24,
+          "print_callback": "0x608d2979"
+        },
+        "callback": "0x60d698b1"
+      },
+      {
+        "index": 1,
+        "subscribe": "subscribeCompass",
+        "unsubscribe": "unsubscribeCompass",
+        "topic": null,
+        "callback": "0x0"
+      },
+      {
+        "index": 2,
+        "subscribe": "subscribeProximity",
+        "unsubscribe": "unsubscribeProximity",
+        "topic": {
+          "metadata": "0x612130fc",
+          "name": "sensor_prox",
+          "record_bytes": 16,
+          "print_callback": "0x608d331d"
+        },
+        "callback": "0x60d69809"
+      },
+      {
+        "index": 3,
+        "subscribe": "subscribeLight",
+        "unsubscribe": "unsubscribeLight",
+        "topic": null,
+        "callback": "0x0"
+      },
+      {
+        "index": 4,
+        "subscribe": "subscribeStepCounter",
+        "unsubscribe": "unsubscribeStepCounter",
+        "topic": null,
+        "callback": "0x0"
+      },
+      {
+        "index": 5,
+        "subscribe": "subscribeBaromteter",
+        "unsubscribe": "unsubscribeBaromteter",
+        "topic": {
+          "metadata": "0x61212750",
+          "name": "sensor_baro",
+          "record_bytes": 16,
+          "print_callback": "0x608d29e1"
+        },
+        "callback": "0x60d69761"
+      },
+      {
+        "index": 6,
+        "subscribe": "subscribeGPS",
+        "unsubscribe": "unsubscribeGPS",
+        "topic": {
+          "metadata": "0x618d30dc",
+          "name": "miwear_gnss",
+          "record_bytes": 168,
+          "print_callback": "0x0"
+        },
+        "callback": "0x60d699a1"
+      },
+      {
+        "index": 7,
+        "subscribe": "subscribeAmbientTemperature",
+        "unsubscribe": "unsubscribeAmbientTemperature",
+        "topic": {
+          "metadata": "0x612131ac",
+          "name": "sensor_temp",
+          "record_bytes": 16,
+          "print_callback": "0x608d33bd"
+        },
+        "callback": "0x60d696b9"
+      },
+      {
+        "index": 8,
+        "subscribe": "subscribeHumidity",
+        "unsubscribe": "unsubscribeHumidity",
+        "topic": {
+          "metadata": "0x61212ca8",
+          "name": "sensor_humi",
+          "record_bytes": 16,
+          "print_callback": "0x608d2f45"
+        },
+        "callback": "0x60d69609"
+      }
+    ]
+  },
+  "native_topics": [
+    {
+      "metadata": "0x61212bc8",
+      "name": "sensor_hbeat",
+      "record_bytes": 16,
+      "print_callback": "0x608d2e79"
+    },
+    {
+      "metadata": "0x612130b0",
+      "name": "sensor_ppgq",
+      "record_bytes": 40,
+      "print_callback": "0x608d32bd"
+    }
+  ],
+  "hbeat_print_format": "%s:\ttimestamp: %llu (%llu us ago) heart beat: %.4f\n",
+  "capture_ppg_header": "CurrentTimestamp(ms),EventTimestamp(ms),ppg0,ppg1,ppg2,ppg3,current,gain0,gain1,gain2,gain3\n",
+  "limits": [
+    "Static tables do not prove live publishers or installed hardware for every named sensor.",
+    "No verified RPK or retail Bluetooth route to raw PPG.",
+    "hbeat is not established as an interval stream. Upstream NuttX defines beat in times/minute.",
+    "External protocol definitions are comparison evidence, not confirmed wire compatibility."
+  ]
+}

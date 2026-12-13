@@ -1,0 +1,28 @@
+# OS & Python caches
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+
+# Personal health exports (never commit raw HRV/PPG data)
+exports/
+exports_tmp/
+
+# Binary firmware images, watchfaces & packages (built in GitHub Actions)
+*.zip
+*.rpk
+*.bin
+!hrv_quickapp/**/*.bin
+fwbins/
+3.110.078/
+
+# QuickApp build artifacts, dependencies & release signing keys
+hrv_quickapp/node_modules/
+hrv_quickapp/build/
+hrv_quickapp/dist/
+hrv_quickapp/sign/
+hrv_quickapp/package-lock.json
+.temp_hrv_quickapp/
+repo_sync/
+out/
+release_assets/

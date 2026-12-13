@@ -1,0 +1,91 @@
+{
+  "bin": {
+    "aiot": "lib/bin.js"
+  },
+  "dist": {
+    "shasum": "bc6e5fcd1e2797215f58f800e60ded35052893fc",
+    "tarball": "https://registry.npmjs.org/aiot-toolkit/-/aiot-toolkit-2.0.5.tgz",
+    "fileCount": 43,
+    "integrity": "sha512-X3smajodc2Msh41ILKrNsabh8KxqxlNs3yYAJSatnhu2tQGPsYj3WO6HPZkmhUIdYlWEQPgDtTamA5iYqVDEwg==",
+    "signatures": [
+      {
+        "sig": "MEQCIHhUcQWr/OM0x90Y5Tou/5DHOu/vRB5ZxjCs0AEGDhYwAiBDPxtqEokPM3sQX+zwrOguAlKluhLPso5kcOsLShcxNQ==",
+        "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+      }
+    ],
+    "unpackedSize": 80732
+  },
+  "main": "lib/index",
+  "name": "aiot-toolkit",
+  "gitHead": "deb83e8b8fa65191a286690efe3d957d7df772f4",
+  "license": "ISC",
+  "scripts": {
+    "test": "node ./__tests__/aiot-toolkit.test.js"
+  },
+  "_npmUser": {
+    "name": "yinhunfeixue",
+    "email": "yinhunfeixue@163.com"
+  },
+  "homepage": "",
+  "keywords": [
+    "aiot"
+  ],
+  "_npmVersion": "lerna/8.1.8/node@v22.17.1+arm64 (darwin)",
+  "description": "Tools for creating, developing, and packaging aiot applications.",
+  "directories": {
+    "lib": "lib",
+    "test": "__tests__"
+  },
+  "maintainers": [
+    {
+      "name": "yaotaiyang",
+      "email": "yaotaiyang99@gmail.com"
+    },
+    {
+      "name": "yinhunfeixue",
+      "email": "yinhunfeixue@163.com"
+    },
+    {
+      "name": "lewiscutey",
+      "email": "949124363@qq.com"
+    },
+    {
+      "name": "dongwa",
+      "email": "783137663@qq.com"
+    },
+    {
+      "name": "xiaobin06",
+      "email": "xbjiang0606@163.com"
+    }
+  ],
+  "_nodeVersion": "22.17.1",
+  "dependencies": {
+    "axios": "^1.7.4",
+    "lodash": "^4.17.21",
+    "semver": "^7.6.3",
+    "fs-extra": "^11.2.0",
+    "qr-image": "^3.2.0",
+    "@miwt/adb": "^0.9.0",
+    "file-lane": "2.0.5",
+    "koa-router": "^13.0.1",
+    "portfinder": "^1.0.32",
+    "@inquirer/prompts": "^5.3.0",
+    "@aiot-toolkit/aiotpack": "2.0.5",
+    "@aiot-toolkit/emulator": "2.0.5",
+    "@aiot-toolkit/commander": "2.0.5",
+    "@aiot-toolkit/shared-utils": "2.0.5"
+  },
+  "_hasShrinkwrap": false,
+  "devDependencies": {
+    "@types/semver": "^7.5.8",
+    "@types/fs-extra": "^11.0.4",
+    "@types/qr-image": "^3.2.9",
+    "@types/koa-router": "^7.4.8"
+  },
+  "_npmOperationalInternal": {
+    "tmp": "tmp/aiot-toolkit_2.0.5_1753240693790_0.03894493440422675",
+    "host": "s3://npm-registry-packages-npm-production"
+  },
+  "_id": "aiot-toolkit@2.0.5",
+  "version": "2.0.5"
+}

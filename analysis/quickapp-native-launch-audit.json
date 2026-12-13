@@ -1,0 +1,45 @@
+{
+  "ap_sha256": "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400",
+  "route": [
+    "jumpApp 0x60d58b54",
+    "queue native navigation 0x60a4a218",
+    "event callback 0x60a49d68",
+    "navigate_app 0x60ea6540",
+    "app-name lookup 0x60f031d4",
+    "registry lookup 0x60ea2d50"
+  ],
+  "checked_pointers": {
+    "0x618743e8": "0x618743e0",
+    "0x618743f4": "0x60d58b55",
+    "0x60d58bf0": "0x61874360",
+    "0x60a4a288": "0x60a49d69",
+    "0x60a49d94": "0x61a7cb30",
+    "0x61a7cb38": "0x60ea6541",
+    "0x60ea65b4": "0x61a7d770",
+    "0x61a7d788": "0x618fb970",
+    "0x618fb9c4": "0x60f031d5",
+    "0x60f03268": "0x61a7d770",
+    "0x61180728": "0x6117ff04",
+    "0x61180734": "0x6091ea1d"
+  },
+  "checked_strings": {
+    "0x618743e0": "jumpApp",
+    "0x61874360": "native://",
+    "0x6117ff04": "miwear_capture_service",
+    "0x611ca8bc": "/",
+    "0x6196b530": "?"
+  },
+  "capture_builtin_name_aligned_references": [
+    "0x61180728"
+  ],
+  "capture_main_thumb_pointer_aligned_references": [
+    "0x61180734"
+  ],
+  "lookup_failure_diagnostic": "[%s] %s: Invalid Operation: action has no target app\n",
+  "conclusion": "Reviewed route requires a UI registry target; no shell fallback found.",
+  "limitations": [
+    "No live registry enumeration; dynamic aliases and unrelated routes not excluded.",
+    "jumpApp returns a true value without propagating asynchronous launch failure.",
+    "Aligned reference scans do not exhaust indirect calls or constructed strings."
+  ]
+}

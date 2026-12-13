@@ -1,0 +1,74 @@
+echo "rc init start..."
+set +e
+mount -t procfs "/proc"
+echo "first check pwron reason, if pwrkey , need keep pressed now"
+xr_pwron_button_guard
+mount -t romfs /dev/misc /resource/misc
+if [ $? -ne 0 ]; then
+  mkdir /resource/misc
+fi
+if [ -e /dev/user_imgs ]; then
+  mount -t romfs /dev/user_imgs /user_romfs
+fi
+if [ -e /dev/factory_imgs ]; then
+  mount -t romfs /dev/factory_imgs /factory_romfs
+fi
+if [ -e /dev/xr_vendor ]; then
+  mount -t romfs /dev/xr_vendor /xr_vendor
+fi
+if [ -e /dev/factory ]; then
+  mount -t romfs /dev/factory /factory
+fi
+xr_display_img 0
+set run_modemservice `getprop persist.autorun.modemservice`
+if [ -d /data/nowatchdog ];then
+echo V > /dev/watchdog0
+fi
+if [ -d /data/running ]; then
+rm -r /data/running
+fi
+set +e
+set err_exit "no_err"
+set cause `resetcause`
+echo $cause
+bootflag read assemble_flag
+if [ $? -eq 1 ]
+then
+    echo "assemble flag is true"
+    bootflag read resetcause_flag
+    if [ $? -eq 0 ]
+    then
+        echo "resetcause_flag is true"
+        xr_assemble_check
+    fi
+fi
+bootflag read fastboot_ex_flag
+if [ $? -eq 1 ]
+then
+    echo "fastboot err exit flag is true"
+    set err_exit "err"
+fi
+sh /etc/sh/fast_boot.sh
+if [ "x$cause" == "xcpu_soft_reset(restore)" ]
+then
+    echo "restore operation..."
+    umount /data
+    mount -t fatfs -o forceformat /dev/user_data /data
+    xr_rpmb_cleanup
+    reboot reboot
+else
+    sh /etc/sh/ota_recovery.sh
+fi
+echo "second check pwron reason, if pwrkey , need keep pressed now"
+xr_pwron_button_guard
+echo "start boot"
+echo "check securedebug"
+if [ -e /data/securedebug.txt ]
+then
+    echo "------------EXCU SEC DBG CMD---------------"
+    secure_debug verify
+fi
+echo "start boot"
+xr_bl
+sh /etc/sh/start_boot.sh
+echo "rc init stop..."

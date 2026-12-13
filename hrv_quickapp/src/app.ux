@@ -1,0 +1,788 @@
+<script>
+import sensor from '@system.sensor'
+import storage from '@system.storage'
+import file from '@system.file'
+import vibrator from '@system.vibrator'
+import { createHrvEngine } from './common/hrv_dsp'
+import {
+  SCHED_OPTIONS,
+  getEffectiveIntervalMin,
+  formatSchedButton,
+  evaluateSleepState,
+} from './common/sleep_scheduler'
+
+const DURATION_SEC = 60
+const MIN_VALID_BEATS_60S = 15
+const MIN_VALID_PAIRS_60S = 8
+const HISTORY_KEY = 'hrv_history'
+const SCHED_MODE_KEY = 'hrv_sched_mode'
+const SLEEP_STATE_KEY = 'hrv_sleep_state'
+const MAX_RECORDS = 400
+const MAX_RAW_FILES = 200
+const RESUB_GUARD_MS = 500
+const UI_EMIT_THROTTLE_MS = 150
+
+const engine = createHrvEngine()
+let measureUiTimer = null
+let uiTickTimer = null
+let autoFinishTimer = null
+let deferredFinishTimer = null
+let releaseCbTimer = null
+let schedTimer = null
+let guardTimer = null
+let stepTimeoutTimer = null
+let stepUnregTimer = null
+let releaseStepCbTimer = null
+let ppgSubscribed = false
+let stepSubscribed = false
+let finishQueued = false
+let activePpgCallback = null
+let activeStepCallback = null
+let listener = null
+let lastUnsubMs = 0
+let startMs = 0
+let measureStartMs = 0
+let nextAutoMs = 0
+let latestMetrics = null
+let lastEmitMs = 0
+let lastSteps = null
+let pendingDeltaSteps = null
+let sleepState = {
+  isSleeping: false,
+  quietStreak: 0,
+  failStreak: 0,
+}
+
+const state = {
+  isRunning: false,
+  measureMode: 'manual',
+  elapsedSec: 0,
+  statusText: '待机',
+  rmssdText: '--',
+  bpmText: '--',
+  sdnnText: '--',
+  pnn50Text: '--',
+  progressWidth: '0%',
+  hintText: '佩戴贴合手腕并保持静息，点击开始',
+  rawText: '--',
+  hzText: '0.0',
+  ampText: '0',
+  batchSize: 1,
+  validBeats: 0,
+  totalSamples: 0,
+  schedMode: 'smart',
+  isSleeping: false,
+  autoIntervalMin: 15,
+  autoLabel: '醒15分',
+}
+
+function cloneState() {
+  return Object.assign({}, state)
+}
+
+function emitState(force) {
+  if (!listener) return
+  const now = Date.now()
+  if (!force && now - lastEmitMs < UI_EMIT_THROTTLE_MS) return
+  lastEmitMs = now
+  try {
+    listener(cloneState())
+  } catch (e) {}
+}
+
+function syncSchedSummary() {
+  state.isSleeping = Boolean(sleepState.isSleeping)
+  state.autoIntervalMin = getEffectiveIntervalMin(state.schedMode, state.isSleeping)
+  state.autoLabel = formatSchedButton(state.schedMode, state.isSleeping)
+}
+
+function updateIdleStatusText() {
+  if (state.isRunning) return
+  syncSchedSummary()
+  if (state.autoIntervalMin > 0 && nextAutoMs > 0) {
+    const remMin = Math.max(1, Math.ceil((nextAutoMs - Date.now()) / 60000))
+    if (state.schedMode === 'smart') {
+      const tag = state.isSleeping ? '睡眠·5分' : '清醒·15分'
+      state.statusText = `智能(${tag}) · ${remMin}分后`
+    } else {
+      state.statusText = `定时(${state.autoIntervalMin}分) · ${remMin}分后`
+    }
+  } else if (latestMetrics && latestMetrics.rmssd !== null) {
+    state.statusText = '已完成'
+  } else {
+    state.statusText = '待机'
+  }
+}
+
+function deleteRawFileSilent(rawFile) {
+  if (!rawFile) return
+  try {
+    file.delete({
+      uri: `internal://files/${rawFile}`,
+      fail: () => {}
+    })
+  } catch (e) {}
+}
+
+function saveRawSessionFile(rawFile, payloadObj) {
+  if (!rawFile || !payloadObj) return
+  try {
+    file.writeText({
+      uri: `internal://files/${rawFile}`,
+      text: JSON.stringify(payloadObj),
+      fail: (data, code) => {
+        console.warn('saveRawSessionFile fail', code, data)
+      }
+    })
+  } catch (e) {
+    console.warn('saveRawSessionFile exception', e)
+  }
+}
+
+function saveSleepState() {
+  try {
+    storage.set({
+      key: SLEEP_STATE_KEY,
+      value: JSON.stringify(sleepState),
+    })
+  } catch (e) {}
+}
+
+function saveRecord(rec) {
+  storage.get({
+    key: HISTORY_KEY,
+    success: (val) => {
+      let list = []
+      if (val) {
+        try {
+          const parsed = JSON.parse(val)
+          if (Array.isArray(parsed)) list = parsed
+        } catch (e) {}
+      }
+      list.unshift(rec)
+      if (list.length > MAX_RECORDS) {
+        const dropped = list.slice(MAX_RECORDS)
+        for (let i = 0; i < dropped.length; i++) {
+          if (dropped[i] && dropped[i].rawFile) {
+            deleteRawFileSilent(dropped[i].rawFile)
+          }
+        }
+        list = list.slice(0, MAX_RECORDS)
+      }
+      for (let i = MAX_RAW_FILES; i < list.length; i++) {
+        if (list[i] && list[i].rawFile) {
+          deleteRawFileSilent(list[i].rawFile)
+          delete list[i].rawFile
+        }
+      }
+      storage.set({
+        key: HISTORY_KEY,
+        value: JSON.stringify(list),
+        fail: () => {
+          const trimLen = Math.floor(list.length * 0.75)
+          const extraDropped = list.slice(trimLen)
+          for (let i = 0; i < extraDropped.length; i++) {
+            if (extraDropped[i] && extraDropped[i].rawFile) {
+              deleteRawFileSilent(extraDropped[i].rawFile)
+            }
+          }
+          const trimmed = list.slice(0, trimLen)
+          try {
+            storage.set({
+              key: HISTORY_KEY,
+              value: JSON.stringify(trimmed),
+              fail: () => {},
+            })
+          } catch (e) {}
+        },
+      })
+    },
+    fail: () => {
+      storage.set({
+        key: HISTORY_KEY,
+        value: JSON.stringify([rec]),
+      })
+    }
+  })
+}
+
+function updateRunningProgress(now) {
+  const sec = Math.floor((now - startMs) / 1000)
+  state.elapsedSec = Math.max(0, Math.min(DURATION_SEC, sec))
+  const rem = Math.max(0, DURATION_SEC - state.elapsedSec)
+  const remStr = rem < 10 ? `0${rem}` : String(rem)
+  const prefix = state.measureMode === 'auto'
+    ? (state.schedMode === 'smart' && state.isSleeping ? '睡眠采集' : '定时采集')
+    : '测量中'
+  state.statusText = `${prefix} 00:${remStr}`
+  state.progressWidth = `${Math.round((state.elapsedSec * 100) / DURATION_SEC)}%`
+}
+
+function clearUiTimers() {
+  if (uiTickTimer) {
+    clearInterval(uiTickTimer)
+    uiTickTimer = null
+  }
+  if (measureUiTimer) {
+    clearInterval(measureUiTimer)
+    measureUiTimer = null
+  }
+}
+
+function syncUiTimers() {
+  clearUiTimers()
+  if (!listener) return
+  if (state.isRunning) {
+    measureUiTimer = setInterval(() => {
+      if (!state.isRunning || !listener) return
+      const now = Date.now()
+      updateRunningProgress(now)
+      emitState(true)
+      if (now - startMs >= DURATION_SEC * 1000) {
+        finishMeasure()
+      }
+    }, 500)
+  } else if (state.autoIntervalMin > 0) {
+    uiTickTimer = setInterval(() => {
+      if (state.isRunning || !listener) return
+      updateIdleStatusText()
+      emitState(true)
+    }, 1000)
+  }
+}
+
+function scheduleNextAuto() {
+  if (schedTimer) {
+    clearTimeout(schedTimer)
+    schedTimer = null
+  }
+  if (state.autoIntervalMin <= 0 || nextAutoMs <= 0) return
+  const waitMs = Math.max(500, nextAutoMs - Date.now())
+  schedTimer = setTimeout(() => {
+    schedTimer = null
+    if (state.autoIntervalMin <= 0) return
+    if (state.isRunning) return
+    startMeasure('auto')
+  }, waitMs)
+}
+
+function stopStepSensor() {
+  if (stepTimeoutTimer) {
+    clearTimeout(stepTimeoutTimer)
+    stepTimeoutTimer = null
+  }
+  if (stepUnregTimer) {
+    clearTimeout(stepUnregTimer)
+    stepUnregTimer = null
+  }
+  if (stepSubscribed) {
+    stepSubscribed = false
+    try {
+      sensor.unsubscribeStepCounter()
+    } catch (e) {}
+  }
+  if (releaseStepCbTimer) {
+    clearTimeout(releaseStepCbTimer)
+  }
+  releaseStepCbTimer = setTimeout(() => {
+    releaseStepCbTimer = null
+    if (!stepSubscribed) {
+      activeStepCallback = null
+    }
+  }, 50)
+}
+
+function readStepCounterOnce(done) {
+  let completed = false
+  function finishStep(stepsVal) {
+    if (completed) return
+    completed = true
+    if (stepTimeoutTimer) {
+      clearTimeout(stepTimeoutTimer)
+      stepTimeoutTimer = null
+    }
+    let delta = null
+    if (stepsVal !== null && stepsVal !== undefined && !isNaN(stepsVal)) {
+      const sInt = Math.round(Number(stepsVal))
+      if (lastSteps !== null && sInt >= lastSteps) {
+        delta = sInt - lastSteps
+      }
+      lastSteps = sInt
+    }
+    stepUnregTimer = setTimeout(() => {
+      stepUnregTimer = null
+      stopStepSensor()
+      setTimeout(() => {
+        done(delta)
+      }, 40)
+    }, 20)
+  }
+
+  activeStepCallback = (ret) => {
+    const val = ret && ret.steps !== undefined ? ret.steps : null
+    finishStep(val)
+  }
+
+  try {
+    sensor.subscribeStepCounter({
+      callback: activeStepCallback,
+      fail: () => {
+        finishStep(null)
+      }
+    })
+    stepSubscribed = true
+  } catch (e) {
+    done(null)
+    return
+  }
+
+  stepTimeoutTimer = setTimeout(() => {
+    stepTimeoutTimer = null
+    finishStep(null)
+  }, 1200)
+}
+
+function stopSensors() {
+  if (guardTimer) {
+    clearTimeout(guardTimer)
+    guardTimer = null
+  }
+  if (autoFinishTimer) {
+    clearTimeout(autoFinishTimer)
+    autoFinishTimer = null
+  }
+  if (deferredFinishTimer) {
+    clearTimeout(deferredFinishTimer)
+    deferredFinishTimer = null
+  }
+  if (measureUiTimer) {
+    clearInterval(measureUiTimer)
+    measureUiTimer = null
+  }
+  stopStepSensor()
+  finishQueued = false
+  if (ppgSubscribed) {
+    ppgSubscribed = false
+    try {
+      sensor.unsubscribeHumidity()
+      lastUnsubMs = Date.now()
+    } catch (e) {
+      console.warn('unsubscribeHumidity exception', e)
+    }
+  }
+  if (releaseCbTimer) {
+    clearTimeout(releaseCbTimer)
+  }
+  releaseCbTimer = setTimeout(() => {
+    releaseCbTimer = null
+    if (!ppgSubscribed) {
+      activePpgCallback = null
+    }
+  }, 50)
+}
+
+function applyMetricsSnapshot(m) {
+  if (!m) return
+  latestMetrics = m
+  state.rawText = String(m.lastRaw)
+  state.hzText = m.hz.toFixed(1)
+  state.ampText = `${m.acAmp}${m.polarity}`
+  state.batchSize = m.lastBatchSize || 1
+  state.validBeats = m.validBeats
+  state.totalSamples = m.totalSamples
+  if (m.bpm !== null) {
+    state.bpmText = String(m.bpm)
+  }
+  if (m.rmssd !== null) {
+    state.rmssdText = m.rmssd.toFixed(1)
+    state.sdnnText = m.sdnn !== null ? m.sdnn.toFixed(1) : '--'
+    state.pnn50Text = m.pnn50 !== null ? `${m.pnn50.toFixed(0)}%` : '--'
+  }
+}
+
+function stopMeasure(reason) {
+  state.isRunning = false
+  stopSensors()
+  syncSchedSummary()
+  if (state.autoIntervalMin > 0) {
+    nextAutoMs = Date.now() + state.autoIntervalMin * 60000
+    scheduleNextAuto()
+  }
+  state.statusText = '已停止'
+  state.hintText = reason || '测量已停止'
+  updateIdleStatusText()
+  syncUiTimers()
+  emitState(true)
+}
+
+function finishMeasure() {
+  if (!state.isRunning) return
+  const finishedMode = state.measureMode
+  state.isRunning = false
+  stopSensors()
+  const flushed = engine.flush()
+  const rawSess = engine.getRawSession()
+  applyMetricsSnapshot(flushed)
+  state.progressWidth = '100%'
+
+  const nowTs = Date.now()
+  const m = latestMetrics
+  const validBeats = m ? m.validBeats : 0
+
+  sleepState = evaluateSleepState(sleepState, {
+    nowMs: nowTs,
+    deltaSteps: pendingDeltaSteps,
+    bpm: m ? m.bpm : null,
+    validBeats,
+    wasManual: finishedMode === 'manual',
+  })
+  pendingDeltaSteps = null
+  saveSleepState()
+  syncSchedSummary()
+
+  if (state.autoIntervalMin > 0) {
+    if (finishedMode === 'auto' && measureStartMs > 0) {
+      nextAutoMs = Math.max(nowTs + 30000, measureStartMs + state.autoIntervalMin * 60000)
+    } else {
+      nextAutoMs = nowTs + state.autoIntervalMin * 60000
+    }
+    scheduleNextAuto()
+  } else {
+    nextAutoMs = 0
+  }
+
+  if (finishedMode === 'manual') {
+    try {
+      vibrator.vibrate({ mode: 'short' })
+    } catch (e) {}
+  }
+
+  if (m && m.rmssd !== null && validBeats >= MIN_VALID_BEATS_60S && (m.validPairs || 0) >= MIN_VALID_PAIRS_60S) {
+    const sleepVal = sleepState.isSleeping ? 1 : 0
+    if (finishedMode === 'auto') {
+      const modeDesc = state.schedMode === 'smart'
+        ? (sleepVal ? '睡眠(每5分)' : '清醒(每15分)')
+        : `定时(${state.autoIntervalMin}分)`
+      state.hintText = `${modeDesc}采集完成 · ${m.hz.toFixed(0)}Hz`
+    } else {
+      state.hintText = '60s 静息测量完成，结果与 Raw 已保存'
+    }
+    const rawFile = `s_${nowTs}.json`
+    const metricsSnap = {
+      rmssd: m.rmssd,
+      sdnn: m.sdnn,
+      pnn50: m.pnn50,
+      bpm: m.bpm,
+      beats: m.validBeats,
+      hz: m.hz,
+    }
+    saveRecord({
+      ts: nowTs,
+      mode: finishedMode,
+      sleep: sleepVal,
+      rmssd: m.rmssd,
+      sdnn: m.sdnn,
+      pnn50: m.pnn50,
+      bpm: m.bpm,
+      beats: m.validBeats,
+      hz: m.hz,
+      rrCount: rawSess && rawSess.rr ? rawSess.rr.length : 0,
+      sampleCount: rawSess ? rawSess.sampleCount : 0,
+      rawFile,
+    })
+    saveRawSessionFile(rawFile, {
+      ts: nowTs,
+      mode: finishedMode,
+      sleep: sleepVal,
+      metrics: metricsSnap,
+      raw: rawSess,
+    })
+  } else {
+    state.hintText = finishedMode === 'auto'
+      ? '定时采样有效配对不足，等待下次周期'
+      : `有效连续搏动不足(${validBeats}搏/${m ? (m.validPairs || 0) : 0}对)，请收紧表带重试`
+  }
+
+  state.statusText = '已完成'
+  updateIdleStatusText()
+  syncUiTimers()
+  emitState(true)
+}
+
+function subscribePpgStream() {
+  if (!state.isRunning) return
+  if (releaseCbTimer) {
+    clearTimeout(releaseCbTimer)
+    releaseCbTimer = null
+  }
+  finishQueued = false
+  measureStartMs = Date.now()
+  startMs = measureStartMs
+  // Keep a JS reference to the callback across sensor_unsubscribe -> uv_topic_poll_cb exit
+  activePpgCallback = (ret) => {
+    if (!state.isRunning || finishQueued) return
+    const rawVal = ret && ret.humidity !== undefined ? ret.humidity : 0
+    const now = Date.now()
+    const m = engine.pushSample(rawVal, now)
+    applyMetricsSnapshot(m)
+    if (listener) {
+      updateRunningProgress(now)
+      emitState(false)
+    }
+    // Never call finishMeasure()/unsubscribeHumidity() synchronously inside callback (UAF in jse_sensor!)
+    if (now - startMs >= (DURATION_SEC + 1) * 1000 && !finishQueued) {
+      finishQueued = true
+      deferredFinishTimer = setTimeout(() => {
+        deferredFinishTimer = null
+        finishMeasure()
+      }, 20)
+    }
+  }
+  try {
+    sensor.subscribeHumidity({
+      interval: 40,
+      callback: activePpgCallback,
+      fail: (data, code) => {
+        console.error('subscribeHumidity fail', code, data)
+        ppgSubscribed = false
+        setTimeout(() => {
+          if (state.isRunning) {
+            stopMeasure(`传感器错误(${code})：请确认已刷入PPG补丁固件`)
+          }
+        }, 0)
+      }
+    })
+    ppgSubscribed = true
+  } catch (e) {
+    stopMeasure('订阅异常：当前固件不支持PPG通路')
+    return
+  }
+
+  if (autoFinishTimer) {
+    clearTimeout(autoFinishTimer)
+  }
+  autoFinishTimer = setTimeout(() => {
+    autoFinishTimer = null
+    if (state.isRunning) {
+      finishMeasure()
+    }
+  }, DURATION_SEC * 1000)
+
+  syncUiTimers()
+}
+
+function beginPpgAfterGuard() {
+  if (!state.isRunning) return
+  if (guardTimer) {
+    clearTimeout(guardTimer)
+    guardTimer = null
+  }
+  const elapsedSinceUnsub = Date.now() - lastUnsubMs
+  if (lastUnsubMs > 0 && elapsedSinceUnsub < RESUB_GUARD_MS) {
+    const waitMs = RESUB_GUARD_MS - elapsedSinceUnsub
+    guardTimer = setTimeout(() => {
+      guardTimer = null
+      subscribePpgStream()
+    }, waitMs)
+    return
+  }
+  subscribePpgStream()
+}
+
+function startMeasure(mode) {
+  const mMode = mode === 'auto' ? 'auto' : 'manual'
+  engine.reset()
+  latestMetrics = null
+  pendingDeltaSteps = null
+  measureStartMs = Date.now()
+  startMs = measureStartMs
+  state.measureMode = mMode
+  state.isRunning = true
+  state.elapsedSec = 0
+  state.statusText = mMode === 'auto' ? '定时采集 00:60' : '测量中 00:60'
+  state.rmssdText = '--'
+  state.bpmText = '--'
+  state.sdnnText = '--'
+  state.pnn50Text = '--'
+  state.progressWidth = '0%'
+  state.rawText = '--'
+  state.hzText = '0.0'
+  state.ampText = '0'
+  state.batchSize = 1
+  state.validBeats = 0
+  state.totalSamples = 0
+  state.hintText = mMode === 'auto'
+    ? '后台定时采集中，完成后自动休眠传感器…'
+    : '正在采集 PPG 脉搏波，请保持静息…'
+  emitState(true)
+
+  if (mMode === 'auto' && state.schedMode === 'smart') {
+    readStepCounterOnce((deltaSteps) => {
+      pendingDeltaSteps = deltaSteps
+      beginPpgAfterGuard()
+    })
+    return
+  }
+  beginPpgAfterGuard()
+}
+
+function applySchedMode(mode, persist) {
+  state.schedMode = mode
+  syncSchedSummary()
+  if (persist) {
+    try {
+      storage.set({
+        key: SCHED_MODE_KEY,
+        value: String(mode),
+      })
+    } catch (e) {}
+  }
+
+  if (schedTimer) {
+    clearTimeout(schedTimer)
+    schedTimer = null
+  }
+
+  if (state.autoIntervalMin > 0) {
+    nextAutoMs = Date.now() + state.autoIntervalMin * 60000
+    scheduleNextAuto()
+    if (!state.isRunning) {
+      state.hintText = state.schedMode === 'smart'
+        ? '智能模式：睡眠每 5 分钟 / 清醒每 15 分钟自动采集'
+        : `后台每 ${state.autoIntervalMin} 分钟静默采集 60s`
+    }
+  } else {
+    nextAutoMs = 0
+    if (!state.isRunning) {
+      state.hintText = '已关闭后台定时，点击左侧开始手动测量'
+    }
+  }
+  updateIdleStatusText()
+  syncUiTimers()
+  emitState(true)
+}
+
+export default {
+  onCreate() {
+    console.info('HRV Monitor QuickApp v0.6.4 onCreate')
+    try {
+      storage.get({
+        key: SLEEP_STATE_KEY,
+        success: (val) => {
+          if (val) {
+            try {
+              const parsed = JSON.parse(val)
+              if (parsed && typeof parsed === 'object') {
+                sleepState = {
+                  isSleeping: Boolean(parsed.isSleeping),
+                  quietStreak: Number(parsed.quietStreak) || 0,
+                  failStreak: Number(parsed.failStreak) || 0,
+                }
+              }
+            } catch (e) {}
+          }
+          storage.get({
+            key: SCHED_MODE_KEY,
+            success: (mVal) => {
+              if (mVal === 'smart') {
+                applySchedMode('smart', false)
+              } else if (mVal !== '' && mVal !== null && mVal !== undefined) {
+                const n = parseInt(mVal, 10)
+                if (SCHED_OPTIONS.indexOf(n) >= 0) {
+                  applySchedMode(n, false)
+                  return
+                }
+                applySchedMode('smart', false)
+              } else {
+                applySchedMode('smart', true)
+              }
+            },
+            fail: () => {
+              applySchedMode('smart', true)
+            }
+          })
+        },
+        fail: () => {
+          applySchedMode('smart', false)
+        }
+      })
+    } catch (e) {
+      applySchedMode('smart', false)
+    }
+  },
+
+  onDestroy() {
+    console.info('HRV Monitor QuickApp onDestroy')
+    listener = null
+    clearUiTimers()
+    if (schedTimer) {
+      clearTimeout(schedTimer)
+      schedTimer = null
+    }
+    if (deferredFinishTimer) {
+      clearTimeout(deferredFinishTimer)
+      deferredFinishTimer = null
+    }
+    if (releaseCbTimer) {
+      clearTimeout(releaseCbTimer)
+      releaseCbTimer = null
+    }
+    if (releaseStepCbTimer) {
+      clearTimeout(releaseStepCbTimer)
+      releaseStepCbTimer = null
+    }
+    state.isRunning = false
+    stopSensors()
+    activePpgCallback = null
+    activeStepCallback = null
+  },
+
+  getState() {
+    return cloneState()
+  },
+
+  setListener(fn) {
+    listener = typeof fn === 'function' ? fn : null
+    syncUiTimers()
+    if (listener) {
+      if (state.isRunning) {
+        updateRunningProgress(Date.now())
+      } else {
+        updateIdleStatusText()
+      }
+      emitState(true)
+    }
+  },
+
+  onPageShow() {
+    if (!state.isRunning && state.autoIntervalMin > 0 && nextAutoMs > 0 && Date.now() >= nextAutoMs) {
+      startMeasure('auto')
+      return
+    }
+    updateIdleStatusText()
+    emitState(true)
+  },
+
+  toggleMeasure() {
+    if (state.isRunning) {
+      stopMeasure('已手动停止')
+    } else {
+      startMeasure('manual')
+    }
+  },
+
+  startMeasure(mode) {
+    startMeasure(mode)
+  },
+
+  stopMeasure(reason) {
+    stopMeasure(reason)
+  },
+
+  cycleAutoInterval() {
+    const idx = SCHED_OPTIONS.indexOf(state.schedMode)
+    const next = SCHED_OPTIONS[(idx + 1) % SCHED_OPTIONS.length]
+    applySchedMode(next, true)
+  }
+}
+</script>

@@ -1,0 +1,440 @@
+<template>
+  <div class="root">
+    <!-- Top Header -->
+    <div class="header">
+      <div class="title-col">
+        <text class="app-title">HRV 监测</text>
+        <text class="status-pill {{isRunning ? 'status-active' : (autoIntervalMin > 0 ? 'status-bg' : 'status-idle')}}">{{ statusText }}</text>
+      </div>
+      <div class="history-btn" onclick="openHistory">
+        <text class="history-btn-text">历史</text>
+      </div>
+    </div>
+
+    <!-- Center Hero RMSSD Metric -->
+    <div class="hero-card">
+      <text class="hero-label">RMSSD (静息心率变异性)</text>
+      <div class="hero-value-row">
+        <text class="hero-value">{{ rmssdText }}</text>
+        <text class="hero-unit">ms</text>
+      </div>
+      <div class="sub-metrics">
+        <div class="sub-item">
+          <text class="sub-label">心率</text>
+          <text class="sub-val">{{ bpmText }}</text>
+        </div>
+        <div class="sub-divider"></div>
+        <div class="sub-item">
+          <text class="sub-label">SDNN</text>
+          <text class="sub-val">{{ sdnnText }}</text>
+        </div>
+        <div class="sub-divider"></div>
+        <div class="sub-item">
+          <text class="sub-label">pNN50</text>
+          <text class="sub-val">{{ pnn50Text }}</text>
+        </div>
+      </div>
+    </div>
+
+    <!-- 60s Resting Progress Bar -->
+    <div class="progress-wrap">
+      <div class="progress-track">
+        <div class="progress-fill" style="width: {{ progressWidth }}"></div>
+      </div>
+      <text class="hint-text">{{ hintText }}</text>
+    </div>
+
+    <!-- Controls Row: Manual Start/Stop + Background Periodic Cycle -->
+    <div class="controls-row">
+      <div class="action-btn {{isRunning ? 'btn-stop' : 'btn-start'}}" onclick="toggleMeasure">
+        <text class="action-btn-text">{{ isRunning ? '停止' : '开始 60s' }}</text>
+      </div>
+      <div class="auto-btn {{(schedMode === 'smart' || autoIntervalMin > 0) ? 'auto-on' : 'auto-off'}}" onclick="cycleAutoInterval">
+        <text class="auto-btn-label">{{ schedMode === 'smart' ? '智能定时' : '后台定时' }}</text>
+        <text class="auto-btn-val">{{ autoLabel }}</text>
+      </div>
+    </div>
+
+    <!-- PPG Raw Diagnostics Footer -->
+    <div class="diag-bar">
+      <text class="diag-text">RAW:{{ rawText }} | {{ hzText }}Hz(B{{ batchSize }}) | A:{{ ampText }} | 搏动:{{ validBeats }}</text>
+    </div>
+  </div>
+</template>
+
+<script>
+import brightness from '@system.brightness'
+import router from '@system.router'
+
+export default {
+  private: {
+    isRunning: false,
+    measureMode: 'manual',
+    elapsedSec: 0,
+    statusText: '待机',
+    rmssdText: '--',
+    bpmText: '--',
+    sdnnText: '--',
+    pnn50Text: '--',
+    progressWidth: '0%',
+    hintText: '佩戴贴合手腕并保持静息，点击开始',
+    rawText: '--',
+    hzText: '0.0',
+    ampText: '0',
+    batchSize: 1,
+    validBeats: 0,
+    totalSamples: 0,
+    schedMode: 'smart',
+    isSleeping: false,
+    autoIntervalMin: 15,
+    autoLabel: '醒15分',
+  },
+
+  getCtrl() {
+    if (this.$app && this.$app.$def) return this.$app.$def
+    return this.$app
+  },
+
+  applyState(st) {
+    if (!st) return
+    const wasRunning = this.isRunning
+    const wasMode = this.measureMode
+    this.isRunning = st.isRunning
+    this.measureMode = st.measureMode
+    this.elapsedSec = st.elapsedSec
+    this.statusText = st.statusText
+    this.rmssdText = st.rmssdText
+    this.bpmText = st.bpmText
+    this.sdnnText = st.sdnnText
+    this.pnn50Text = st.pnn50Text
+    this.progressWidth = st.progressWidth
+    this.hintText = st.hintText
+    this.rawText = st.rawText
+    this.hzText = st.hzText
+    this.ampText = st.ampText
+    this.batchSize = st.batchSize || 1
+    this.validBeats = st.validBeats
+    this.totalSamples = st.totalSamples
+    this.schedMode = st.schedMode || 'smart'
+    this.isSleeping = Boolean(st.isSleeping)
+    this.autoIntervalMin = st.autoIntervalMin
+    this.autoLabel = st.autoLabel
+
+    if (st.isRunning && st.measureMode === 'manual') {
+      if (!wasRunning || wasMode !== 'manual') {
+        this.setKeepOn(true)
+      }
+    } else if (wasRunning && !st.isRunning) {
+      this.setKeepOn(false)
+    }
+  },
+
+  onInit() {
+    const ctrl = this.getCtrl()
+    if (ctrl && typeof ctrl.getState === 'function') {
+      this.applyState(ctrl.getState())
+    }
+  },
+
+  onShow() {
+    const ctrl = this.getCtrl()
+    if (!ctrl) return
+    if (typeof ctrl.setListener === 'function') {
+      ctrl.setListener((st) => this.applyState(st))
+    }
+    if (typeof ctrl.onPageShow === 'function') {
+      ctrl.onPageShow()
+    }
+    const st = typeof ctrl.getState === 'function' ? ctrl.getState() : null
+    if (st) {
+      this.applyState(st)
+      this.setKeepOn(Boolean(st.isRunning && st.measureMode === 'manual'))
+    }
+  },
+
+  onHide() {
+    this.setKeepOn(false)
+    const ctrl = this.getCtrl()
+    if (!ctrl) return
+    if (typeof ctrl.setListener === 'function') {
+      ctrl.setListener(null)
+    }
+    const st = typeof ctrl.getState === 'function' ? ctrl.getState() : null
+    if (st && (st.schedMode === 'smart' || st.autoIntervalMin > 0)) {
+      // App-level scheduler in app.ux keeps running in background (toBG)
+      return
+    }
+    if (st && st.isRunning && typeof ctrl.stopMeasure === 'function') {
+      ctrl.stopMeasure('已切后台，测量暂停')
+    }
+  },
+
+  onDestroy() {
+    this.setKeepOn(false)
+    const ctrl = this.getCtrl()
+    if (ctrl && typeof ctrl.setListener === 'function') {
+      ctrl.setListener(null)
+    }
+  },
+
+  setKeepOn(enable) {
+    try {
+      brightness.setKeepScreenOn({
+        keepScreenOn: enable,
+        fail: (data, code) => {
+          console.warn('setKeepScreenOn fail', code, data)
+        }
+      })
+    } catch (e) {
+      console.warn('brightness exception', e)
+    }
+  },
+
+  toggleMeasure() {
+    const ctrl = this.getCtrl()
+    if (!ctrl || typeof ctrl.toggleMeasure !== 'function') return
+    ctrl.toggleMeasure()
+    const st = typeof ctrl.getState === 'function' ? ctrl.getState() : null
+    this.setKeepOn(Boolean(st && st.isRunning && st.measureMode === 'manual'))
+  },
+
+  cycleAutoInterval() {
+    const ctrl = this.getCtrl()
+    if (ctrl && typeof ctrl.cycleAutoInterval === 'function') {
+      ctrl.cycleAutoInterval()
+    }
+  },
+
+  openHistory() {
+    const ctrl = this.getCtrl()
+    const st = ctrl && typeof ctrl.getState === 'function' ? ctrl.getState() : null
+    if (st && st.isRunning && st.measureMode === 'manual' && typeof ctrl.stopMeasure === 'function') {
+      ctrl.stopMeasure('查看历史前已停止手动测量')
+    }
+    router.push({ uri: 'pages/history' })
+  }
+}
+</script>
+
+<style>
+.root {
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 20px 22px 20px;
+}
+
+.header {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+
+.title-col {
+  flex-direction: column;
+}
+
+.app-title {
+  color: #ffffff;
+  font-size: 27px;
+  font-weight: bold;
+}
+
+.status-pill {
+  font-size: 19px;
+  margin-top: 3px;
+}
+
+.status-idle {
+  color: #8c9ba5;
+}
+
+.status-bg {
+  color: #f0b44c;
+}
+
+.status-active {
+  color: #26e0c6;
+}
+
+.history-btn {
+  background-color: #1a242c;
+  border-radius: 26px;
+  padding: 10px 22px;
+}
+
+.history-btn-text {
+  color: #d8e6eb;
+  font-size: 21px;
+}
+
+.hero-card {
+  width: 100%;
+  background-color: #11181e;
+  border-radius: 24px;
+  padding: 14px 16px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.hero-label {
+  color: #8c9ba5;
+  font-size: 19px;
+}
+
+.hero-value-row {
+  flex-direction: row;
+  align-items: flex-end;
+  margin-top: 4px;
+  margin-bottom: 8px;
+}
+
+.hero-value {
+  color: #26e0c6;
+  font-size: 58px;
+  font-weight: bold;
+}
+
+.hero-unit {
+  color: #8c9ba5;
+  font-size: 22px;
+  margin-left: 8px;
+  margin-bottom: 8px;
+}
+
+.sub-metrics {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-around;
+  padding-top: 8px;
+  border-top-width: 1px;
+  border-top-color: #22303c;
+}
+
+.sub-item {
+  flex-direction: column;
+  align-items: center;
+}
+
+.sub-label {
+  color: #7c8d99;
+  font-size: 17px;
+}
+
+.sub-val {
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: bold;
+  margin-top: 2px;
+}
+
+.sub-divider {
+  width: 1px;
+  height: 32px;
+  background-color: #22303c;
+}
+
+.progress-wrap {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.progress-track {
+  width: 100%;
+  height: 9px;
+  background-color: #1b242c;
+  border-radius: 5px;
+}
+
+.progress-fill {
+  height: 9px;
+  background-color: #26e0c6;
+  border-radius: 5px;
+}
+
+.hint-text {
+  color: #9aa9b4;
+  font-size: 18px;
+  margin-top: 6px;
+  text-align: center;
+}
+
+.controls-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.action-btn {
+  width: 226px;
+  height: 68px;
+  border-radius: 34px;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-start {
+  background-color: #169c89;
+}
+
+.btn-stop {
+  background-color: #b83a3a;
+}
+
+.action-btn-text {
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: bold;
+}
+
+.auto-btn {
+  width: 152px;
+  height: 68px;
+  border-radius: 34px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.auto-off {
+  background-color: #1a242c;
+}
+
+.auto-on {
+  background-color: #253d3b;
+  border-width: 2px;
+  border-color: #26e0c6;
+}
+
+.auto-btn-label {
+  color: #9fb0bc;
+  font-size: 16px;
+}
+
+.auto-btn-val {
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: bold;
+  margin-top: 1px;
+}
+
+.diag-bar {
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.diag-text {
+  color: #6b7c88;
+  font-size: 16px;
+  text-align: center;
+}
+</style>

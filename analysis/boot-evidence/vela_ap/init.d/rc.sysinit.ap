@@ -1,0 +1,89 @@
+#ifndef CONFIG_XR_DL
+#ifdef CONFIG_FS_FATFS
+mount -t fatfs  /dev/ppt /ppt
+set errcode $?
+
+if [ $errcode -ne 0 ]
+then
+    echo "/dev/ppt mount failed, errcode is" $errcode
+    mount -t fatfs -o forceformat /dev/ppt /ppt
+    set errcode $?
+    if [ $errcode -ne 0 ]
+    then
+        echo "/dev/ppt forceformat mount failed, errcode is" $errcode
+    fi
+fi
+
+fsckexfat -y -v /dev/user_data
+mount -t fatfs  /dev/user_data /data
+set errcode $?
+
+if [ $errcode -ne 0 ]
+then
+    echo "/dev/user_data mount failed, errcode is" $errcode
+    mount -t fatfs -o forceformat /dev/user_data /data
+    set errcode $?
+    if [ $errcode -ne 0 ]
+    then
+        echo "/dev/user_data forceformat mount failed, errcode is" $errcode
+    fi
+fi
+
+fsckexfat -y -v /dev/factory_prop
+mount -t fatfs  /dev/factory_prop /factory_prop
+set errcode $?
+
+if [ $errcode -ne 0 ]
+then
+    echo "/dev/factory_prop mount failed, errcode is" $errcode
+    mount -t fatfs -o forceformat /dev/factory_prop /factory_prop
+    set errcode $?
+    if [ $errcode -ne 0 ]
+    then
+        echo "/dev/factory_prop forceformat mount failed, errcode is" $errcode
+    fi
+fi
+
+fsckexfat -y -v /dev/coredump
+mount -t fatfs -o autoformat /dev/coredump /log
+
+#else
+#ifdef CONFIG_FS_YAFFS
+
+mount -t yaffs -o autoformat /dev/ppt /ppt
+set errcode $?
+if [ $errcode -ne 0 ]
+then
+    echo "/dev/ppt mount yaffs failed, errcode is" $errcode
+    mount -t yaffs -o forceformat /dev/ppt /ppt
+    set errcode $?
+    if [ $errcode -ne 0 ]
+    then
+        echo "/dev/ppt forceformat mount yaffs failed, errcode is" $errcode
+    fi
+fi
+
+
+#endif
+
+#endif
+#endif
+
+#ifdef CONFIG_FS_TMPFS
+mount -t tmpfs /tmp
+#endif
+
+#ifdef CONFIG_LOG_SERVICE
+offline_log start &
+#endif
+
+#ifdef CONFIG_KVDB
+#ifdef CONFIG_KVDB_INIT
+kvdb_init
+#endif
+kvdbd &
+#endif
+
+if [ -e /dev/vendor ]; then
+    mount -t romfs /dev/vendor /vendor
+fi

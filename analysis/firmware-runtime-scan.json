@@ -1,0 +1,3543 @@
+{
+  "files": [
+    {
+      "name": "vela_CP.bin",
+      "size": 4890624,
+      "sha256": "48c861d8821ce0b134bf077741967dc918a119d15f66fe34d919de4124f2b5db",
+      "lua": {},
+      "other": {
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0xd80"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 2,
+          "offsets": [
+            "0x1957",
+            "0x2770"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 6,
+          "offsets": [
+            "0x5779c",
+            "0x5a7d8",
+            "0x12d2c4",
+            "0x1fd5fc",
+            "0x323256",
+            "0x32349b"
+          ]
+        },
+        "b'USB'": {
+          "count": 2,
+          "offsets": [
+            "0x5873e",
+            "0x5874e"
+          ]
+        },
+        "b'ADB'": {
+          "count": 1,
+          "offsets": [
+            "0x13c523"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_CP_boot.bin",
+      "size": 260,
+      "sha256": "5f08a8f4249527810e0ceb5ee105d4ea6973d6c55774b67de391c33a5da4ac80",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_CP_f.bin",
+      "size": 4890624,
+      "sha256": "55519cb13ffc86ad439ca5a580b48e8c62fbe0fcce531f181566c05fa3f8a9a6",
+      "lua": {},
+      "other": {
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0xd80"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 2,
+          "offsets": [
+            "0x1957",
+            "0x2770"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 6,
+          "offsets": [
+            "0x5779c",
+            "0x5a7d8",
+            "0x12d2c4",
+            "0x1fd5fc",
+            "0x323256",
+            "0x32349b"
+          ]
+        },
+        "b'USB'": {
+          "count": 2,
+          "offsets": [
+            "0x5873e",
+            "0x5874e"
+          ]
+        },
+        "b'ADB'": {
+          "count": 1,
+          "offsets": [
+            "0x13c523"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_CPbootf.bin",
+      "size": 260,
+      "sha256": "5f08a8f4249527810e0ceb5ee105d4ea6973d6c55774b67de391c33a5da4ac80",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_CRF.bin",
+      "size": 32768,
+      "sha256": "8adfd28e5f10e57e4daf5a6139afceca485d590b182f40f94c5b84cfb43c8c2f",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_CRF_f.bin",
+      "size": 32768,
+      "sha256": "a34249ab7377bd68d8d886805f1ff5ddeb27c975774590ee4d69a4847a7acc1a",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_IPC_DB.bin",
+      "size": 441669,
+      "sha256": "62ca67019f87b6ffec552faea9affacc523382f9fb7dc6eb5e3c7cf0b2ee7822",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_ap.bin",
+      "size": 21979136,
+      "sha256": "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400",
+      "lua": {
+        "b'not enough memory'": {
+          "count": 5,
+          "offsets": [
+            "0xc508c0",
+            "0x13a176e",
+            "0x140649a",
+            "0x14075a8",
+            "0x140764e"
+          ]
+        }
+      },
+      "other": {
+        "b'wasm_runtime'": {
+          "count": 7,
+          "offsets": [
+            "0xc1f450",
+            "0xc1f46c",
+            "0xc24761",
+            "0xc24788",
+            "0xc247c4",
+            "0xc2480d",
+            "0xc2483d"
+          ]
+        },
+        "b'quickjs'": {
+          "count": 5,
+          "offsets": [
+            "0xc3f2fc",
+            "0xc3f668",
+            "0xc48738",
+            "0xc48740",
+            "0x12b8754"
+          ]
+        },
+        "b'insmod'": {
+          "count": 2,
+          "offsets": [
+            "0xbb0c43",
+            "0xc2106c"
+          ]
+        },
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0xbb0744"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 2,
+          "offsets": [
+            "0xc372cc",
+            "0xc3eaab"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 24,
+          "offsets": [
+            "0xbb2f18",
+            "0xbb2f8c",
+            "0xbb3430",
+            "0xbb42e8",
+            "0xbb4368",
+            "0xbb4378",
+            "0xbb4388",
+            "0xc3e1e8",
+            "0xc5fd34",
+            "0x112ed96",
+            "0x112edb1",
+            "0x134e184"
+          ]
+        },
+        "b'USB'": {
+          "count": 47,
+          "offsets": [
+            "0xbb353b",
+            "0xf5fc03",
+            "0x10d9e09",
+            "0x10f258a",
+            "0x111aa3e",
+            "0x13549f4",
+            "0x1354a0c",
+            "0x1354af8",
+            "0x1354c78",
+            "0x1354ccc",
+            "0x1354d38",
+            "0x1354d58"
+          ]
+        },
+        "b'ADB'": {
+          "count": 55,
+          "offsets": [
+            "0x744e48",
+            "0xbb3542",
+            "0xc38179",
+            "0xc386c5",
+            "0xc387e5",
+            "0xc38915",
+            "0xf50a18",
+            "0xf50f2d",
+            "0xf520de",
+            "0xf5289a",
+            "0xf5305c",
+            "0xf5366c"
+          ]
+        },
+        "b'adbd'": {
+          "count": 2,
+          "offsets": [
+            "0xbbfcb0",
+            "0xc66498"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_ap_f.bin",
+      "size": 14540800,
+      "sha256": "9acfb3aca986a9935faeff86d50b651ad9f117dd4fd3aea9ab7b3b2117ddf28d",
+      "lua": {
+        "b'not enough memory'": {
+          "count": 6,
+          "offsets": [
+            "0x7dd247",
+            "0x7fc004",
+            "0xd0806a",
+            "0xd357fe",
+            "0xd36908",
+            "0xd369ae"
+          ]
+        }
+      },
+      "other": {
+        "b'quickjs'": {
+          "count": 4,
+          "offsets": [
+            "0x813124",
+            "0x8134a8",
+            "0x81c578",
+            "0x81c580"
+          ]
+        },
+        "b'insmod'": {
+          "count": 2,
+          "offsets": [
+            "0x79d0e7",
+            "0x7f4a80"
+          ]
+        },
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0x79ca34"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 2,
+          "offsets": [
+            "0x7f53d8",
+            "0x7f6207"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 24,
+          "offsets": [
+            "0x79f338",
+            "0x79f3bc",
+            "0x79f824",
+            "0x7a0628",
+            "0x7a06a8",
+            "0x7a06b8",
+            "0x7a06c8",
+            "0x7e930c",
+            "0x825b24",
+            "0x83278c",
+            "0x8328e0",
+            "0xcb3bac"
+          ]
+        },
+        "b'USB'": {
+          "count": 46,
+          "offsets": [
+            "0x79f937",
+            "0xa8f9cb",
+            "0xab7051",
+            "0xacf7d2",
+            "0xaf7c86",
+            "0xcba3b4",
+            "0xcba3cc",
+            "0xcba4b8",
+            "0xcba638",
+            "0xcba68c",
+            "0xcba6f8",
+            "0xcba718"
+          ]
+        },
+        "b'ADB'": {
+          "count": 53,
+          "offsets": [
+            "0x518ed8",
+            "0x79f93e",
+            "0x7f352d",
+            "0x7f3ab9",
+            "0x7f3b9d",
+            "0x7f3ccd",
+            "0xa807e0",
+            "0xa80cf5",
+            "0xa81ea6",
+            "0xa82662",
+            "0xa82e24",
+            "0xa83434"
+          ]
+        },
+        "b'adbd'": {
+          "count": 2,
+          "offsets": [
+            "0x7a9d20",
+            "0xb0bd86"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_app.bin",
+      "size": 97461248,
+      "sha256": "39fdf1a742cd02333e07b169c16f0ccb24f5ccd066e4c5710525fcaca8265c4b",
+      "lua": {},
+      "other": {
+        "b'USB'": {
+          "count": 6,
+          "offsets": [
+            "0x1484dc7",
+            "0x429ad9a",
+            "0x429b6dd",
+            "0x429bc21",
+            "0x429bcd2",
+            "0x47bcd00"
+          ]
+        },
+        "b'ADB'": {
+          "count": 100,
+          "offsets": [
+            "0x125d69b",
+            "0x125d6cf",
+            "0x12795d4",
+            "0x138ac8c",
+            "0x138acc0",
+            "0x1408a76",
+            "0x1408aaa",
+            "0x15e4a95",
+            "0x15e4ad1",
+            "0x16222b7",
+            "0x16222eb",
+            "0x167c547"
+          ]
+        },
+        "b'adbd'": {
+          "count": 1,
+          "offsets": [
+            "0x6fd425"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_dl_nv_d.bin",
+      "size": 358058,
+      "sha256": "e0e26f072409e6b5c4454f459dcf06c7ab7dec9a96ff8ed6e9380c43d344642a",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_dl_nv_d_bak.bin",
+      "size": 358058,
+      "sha256": "e0e26f072409e6b5c4454f459dcf06c7ab7dec9a96ff8ed6e9380c43d344642a",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_dsp.bin",
+      "size": 2105344,
+      "sha256": "668126333d545685ddc1efc8d399b81bd56e1e8b2d4c1b94db13ad3434f40695",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_dsp_f.bin",
+      "size": 2105344,
+      "sha256": "f58fb850c3e6a1f80657d229583bfc2e5c3404600b6ff45998a38c90ee3accc1",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_font.bin",
+      "size": 32867328,
+      "sha256": "b1cd092d8b09fe6a3556ba46f016211d7634b1960810443d48defaae67de1ada",
+      "lua": {},
+      "other": {
+        "b'USB'": {
+          "count": 2,
+          "offsets": [
+            "0x1c5d57",
+            "0x4a8e2c"
+          ]
+        },
+        "b'ADB'": {
+          "count": 87,
+          "offsets": [
+            "0x3618fa",
+            "0xb0d4e9",
+            "0xb21803",
+            "0xb27803",
+            "0xb2d63b",
+            "0xb335f9",
+            "0xb395b1",
+            "0xb3f59f",
+            "0xb45551",
+            "0xb53381",
+            "0xb59381",
+            "0xb628f8"
+          ]
+        },
+        "b'adbd'": {
+          "count": 3,
+          "offsets": [
+            "0xb11529",
+            "0x172ca11",
+            "0x1f1489d"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_i18n.bin",
+      "size": 692224,
+      "sha256": "bff8d7e0422fe4f014028bee8f793ffe03c3c1e83ed4e63c48b36f7fd2c9909b",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_mg_nv.bin",
+      "size": 4868,
+      "sha256": "8a13e4771c529b4ba86114fd710e3e0604acaa8e31017e844404d51f81859910",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_mg_nv_1.bin",
+      "size": 96,
+      "sha256": "95a23058d22829e4f9f49b72f3f2dbc20c2e7191af69a59de4cef31f68357b0c",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_misc.bin",
+      "size": 19022848,
+      "sha256": "7416fbd7de85d40a6ea2a2a45ea3ec3208bb695aaeaed4215864b626094de43f",
+      "lua": {},
+      "other": {
+        "b'USB'": {
+          "count": 3,
+          "offsets": [
+            "0xda4ab",
+            "0x92fd27",
+            "0xbe4c21"
+          ]
+        },
+        "b'ADB'": {
+          "count": 47,
+          "offsets": [
+            "0xcb2c0",
+            "0xcb7d5",
+            "0xcc986",
+            "0xcd142",
+            "0xcd904",
+            "0xcdf14",
+            "0xcf8d6",
+            "0xd0879",
+            "0xd0e49",
+            "0xd1bff",
+            "0xd2173",
+            "0xd26f1"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_mmap.bin",
+      "size": 1536,
+      "sha256": "bee4161327509f27f23cb64febdb212deec001dabaf37230c7f67663b36a7d89",
+      "lua": {},
+      "other": {}
+    },
+    {
+      "name": "vela_ota.bin",
+      "size": 1327104,
+      "sha256": "dffa69fa94dc57359fe8e5fcddc1c064fdec9094e99b522542903a49e56f51d5",
+      "lua": {
+        "b'not enough memory'": {
+          "count": 1,
+          "offsets": [
+            "0xcf55d"
+          ]
+        }
+      },
+      "other": {
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0xc6d20"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 1,
+          "offsets": [
+            "0xcbcec"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 2,
+          "offsets": [
+            "0x12f919",
+            "0x136fd1"
+          ]
+        },
+        "b'USB'": {
+          "count": 1,
+          "offsets": [
+            "0x1351ee"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_quickapp.bin",
+      "size": 9304064,
+      "sha256": "67456d78cab3d1be04909436108a4bce8fd1fee42a09318e96f03abe438ae86d",
+      "lua": {},
+      "other": {
+        "b'USB'": {
+          "count": 1,
+          "offsets": [
+            "0x4538a2"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_sbl.bin",
+      "size": 722200,
+      "sha256": "7900684471665921852aee8174f0e9f00651589c0c5d9fe2f5b4d17746c2224d",
+      "lua": {},
+      "other": {
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0x81370"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 1,
+          "offsets": [
+            "0x84414"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 2,
+          "offsets": [
+            "0x92e99",
+            "0x99168"
+          ]
+        },
+        "b'USB'": {
+          "count": 4,
+          "offsets": [
+            "0x84715",
+            "0x97865",
+            "0x9830b",
+            "0x98607"
+          ]
+        },
+        "b'ADB'": {
+          "count": 2,
+          "offsets": [
+            "0x81b08",
+            "0x81b37"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_sbl_bak.bin",
+      "size": 722200,
+      "sha256": "7900684471665921852aee8174f0e9f00651589c0c5d9fe2f5b4d17746c2224d",
+      "lua": {},
+      "other": {
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0x81370"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 1,
+          "offsets": [
+            "0x84414"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 2,
+          "offsets": [
+            "0x92e99",
+            "0x99168"
+          ]
+        },
+        "b'USB'": {
+          "count": 4,
+          "offsets": [
+            "0x84715",
+            "0x97865",
+            "0x9830b",
+            "0x98607"
+          ]
+        },
+        "b'ADB'": {
+          "count": 2,
+          "offsets": [
+            "0x81b08",
+            "0x81b37"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_sensor.bin",
+      "size": 876544,
+      "sha256": "42a771bd3a993563434ac3ef869b0912e8d25cca4c43c582720ccc0f0645254b",
+      "lua": {},
+      "other": {
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0x9d0b4"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 1,
+          "offsets": [
+            "0xa5244"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 3,
+          "offsets": [
+            "0x9d989",
+            "0x9f55f",
+            "0xb28f9"
+          ]
+        },
+        "b'ADB'": {
+          "count": 1,
+          "offsets": [
+            "0x7c3f0"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_sensor_f.bin",
+      "size": 352256,
+      "sha256": "bf96cc649ff370a3e0e5d5dab825a781ad5e6ef9816b06475b0d351e0eb81402",
+      "lua": {},
+      "other": {
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0x3eb36"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 1,
+          "offsets": [
+            "0x46f2e"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 2,
+          "offsets": [
+            "0x3f350",
+            "0x40ef9"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_system.bin",
+      "size": 72324096,
+      "sha256": "ee993407800088320cf6b34a0c1ee539cda60083bbefe5f4bf52b535f0dea40b",
+      "lua": {},
+      "other": {
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0x2ab901a"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 1,
+          "offsets": [
+            "0x2abaa8a"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 1,
+          "offsets": [
+            "0x2ab9f65"
+          ]
+        },
+        "b'USB'": {
+          "count": 1,
+          "offsets": [
+            "0x2a0ab3c"
+          ]
+        },
+        "b'ADB'": {
+          "count": 4,
+          "offsets": [
+            "0x1d239",
+            "0x23639",
+            "0x360cd37",
+            "0x415fca2"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_tee.bin",
+      "size": 786432,
+      "sha256": "b55c26589eaef7da3a31c1edddb44380ec23273ee0899e4d2b68c914724117a2",
+      "lua": {},
+      "other": {
+        "b'wasm_runtime'": {
+          "count": 5,
+          "offsets": [
+            "0x899b7",
+            "0x899fd",
+            "0x89a2b",
+            "0x89ac7",
+            "0x89aeb"
+          ]
+        },
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0x84074"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 1,
+          "offsets": [
+            "0x869b1"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 1,
+          "offsets": [
+            "0x847e2"
+          ]
+        },
+        "b'USB'": {
+          "count": 2,
+          "offsets": [
+            "0xa80d8",
+            "0xa83d4"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_tee_f.bin",
+      "size": 770048,
+      "sha256": "b9ef7817fe313935a0705cba05f28dadc4fcddf1b9f25424fcebd8ac8f512e3d",
+      "lua": {},
+      "other": {
+        "b'wasm_runtime'": {
+          "count": 5,
+          "offsets": [
+            "0x899bf",
+            "0x89a05",
+            "0x89a33",
+            "0x89acf",
+            "0x89af3"
+          ]
+        },
+        "b'nsh_main'": {
+          "count": 1,
+          "offsets": [
+            "0x84074"
+          ]
+        },
+        "b'nsh_consolemain'": {
+          "count": 1,
+          "offsets": [
+            "0x85339"
+          ]
+        },
+        "b'/dev/tty'": {
+          "count": 1,
+          "offsets": [
+            "0x847e2"
+          ]
+        },
+        "b'USB'": {
+          "count": 2,
+          "offsets": [
+            "0xa58e0",
+            "0xa5bdc"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_vendor.bin",
+      "size": 19594240,
+      "sha256": "81e4cef825d92450030961bf1705cd8a8fbe945bbcc2c4932b8366904f2a0d14",
+      "lua": {},
+      "other": {
+        "b'/dev/tty'": {
+          "count": 1,
+          "offsets": [
+            "0xf9410"
+          ]
+        },
+        "b'USB'": {
+          "count": 29,
+          "offsets": [
+            "0x7887",
+            "0xdd89b",
+            "0x30e765",
+            "0x31283e",
+            "0x36768c",
+            "0x43968c",
+            "0x46e503",
+            "0x46e523",
+            "0x4d4207",
+            "0x4e0960",
+            "0x552efc",
+            "0x553486"
+          ]
+        },
+        "b'ADB'": {
+          "count": 1,
+          "offsets": [
+            "0xfbf447"
+          ]
+        },
+        "b'adbd'": {
+          "count": 1,
+          "offsets": [
+            "0xfd45fa"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vela_watchface.bin",
+      "size": 81273856,
+      "sha256": "e93e5c0460496061579501ee29b2e03c4a8b4029775dbd9b114f3ee42d9a0804",
+      "lua": {},
+      "other": {
+        "b'USB'": {
+          "count": 17,
+          "offsets": [
+            "0x119d56f",
+            "0x15d12dd",
+            "0x15d178b",
+            "0x15d8a3d",
+            "0x1976873",
+            "0x1b06fcf",
+            "0x1b0b682",
+            "0x1b0c23d",
+            "0x1b0caa9",
+            "0x1b3ad86",
+            "0x1be1f32",
+            "0x1ccab00"
+          ]
+        },
+        "b'ADB'": {
+          "count": 446,
+          "offsets": [
+            "0x11cedc1",
+            "0x1277717",
+            "0x128ef6f",
+            "0x12bd29a",
+            "0x12bd7b2",
+            "0x12bd980",
+            "0x12bdaef",
+            "0x12be301",
+            "0x12be488",
+            "0x134c4c9",
+            "0x134cac2",
+            "0x134cebd"
+          ]
+        },
+        "b'adbd'": {
+          "count": 55,
+          "offsets": [
+            "0x130fd34",
+            "0x13b718e",
+            "0x14113b9",
+            "0x1413745",
+            "0x141550b",
+            "0x15bec71",
+            "0x15c0d54",
+            "0x15c1287",
+            "0x15c1704",
+            "0x15f115a",
+            "0x173f251",
+            "0x173f2cf"
+          ]
+        }
+      }
+    }
+  ],
+  "ap_strings": [
+    {
+      "offset": "0x1faa63",
+      "address": "0x607baa63",
+      "text": "Nshk`3i+asika3h#"
+    },
+    {
+      "offset": "0x26eeaf",
+      "address": "0x6082eeaf",
+      "text": " ZppG2"
+    },
+    {
+      "offset": "0x3add5e",
+      "address": "0x6096dd5e",
+      "text": "$aPluad"
+    },
+    {
+      "offset": "0x42a00d",
+      "address": "0x609ea00d",
+      "text": "ppGpG"
+    },
+    {
+      "offset": "0x52c2a9",
+      "address": "0x60aec2a9",
+      "text": "ppGpG"
+    },
+    {
+      "offset": "0x5748d4",
+      "address": "0x60b348d4",
+      "text": "gcRRRRi]]eegTa222222222222222T222____TT2222222222222222222222222222222222222222"
+    },
+    {
+      "offset": "0x5afb85",
+      "address": "0x60b6fb85",
+      "text": "ppGpG"
+    },
+    {
+      "offset": "0x5eb1eb",
+      "address": "0x60bab1eb",
+      "text": "FZppG"
+    },
+    {
+      "offset": "0x644493",
+      "address": "0x60c04493",
+      "text": "pZppG"
+    },
+    {
+      "offset": "0x65f5f9",
+      "address": "0x60c1f5f9",
+      "text": "Kua<Lua`Lua"
+    },
+    {
+      "offset": "0x65ff05",
+      "address": "0x60c1ff05",
+      "text": "JuahLuaXIua0Iua"
+    },
+    {
+      "offset": "0x660231",
+      "address": "0x60c20231",
+      "text": "MualEua<Lua(Lua"
+    },
+    {
+      "offset": "0x9be10f",
+      "address": "0x60f7e10f",
+      "text": "iZPpG"
+    },
+    {
+      "offset": "0x9be143",
+      "address": "0x60f7e143",
+      "text": "iZPpG"
+    },
+    {
+      "offset": "0xae2e91",
+      "address": "0x610a2e91",
+      "text": "pHppGp"
+    },
+    {
+      "offset": "0xb57531",
+      "address": "0x61117531",
+      "text": "pKppGO"
+    },
+    {
+      "offset": "0xbb0744",
+      "address": "0x61170744",
+      "text": "nsh_main"
+    },
+    {
+      "offset": "0xbb2f18",
+      "address": "0x61172f18",
+      "text": "/dev/tty"
+    },
+    {
+      "offset": "0xbb2f8c",
+      "address": "0x61172f8c",
+      "text": "/dev/ttyp%d"
+    },
+    {
+      "offset": "0xbb3430",
+      "address": "0x61173430",
+      "text": "/dev/ttyACM%d"
+    },
+    {
+      "offset": "0xbb42e8",
+      "address": "0x611742e8",
+      "text": "/dev/ttyS4"
+    },
+    {
+      "offset": "0xbb4368",
+      "address": "0x61174368",
+      "text": "/dev/ttywtcmd"
+    },
+    {
+      "offset": "0xbb4378",
+      "address": "0x61174378",
+      "text": "/dev/ttywtota"
+    },
+    {
+      "offset": "0xbb4388",
+      "address": "0x61174388",
+      "text": "/dev/ttywtlog"
+    },
+    {
+      "offset": "0xbbb8f8",
+      "address": "0x6117b8f8",
+      "text": "/bin/nsh"
+    },
+    {
+      "offset": "0xbbf53c",
+      "address": "0x6117f53c",
+      "text": "carriage-return"
+    },
+    {
+      "offset": "0xbbfe64",
+      "address": "0x6117fe64",
+      "text": "iwasm"
+    },
+    {
+      "offset": "0xbc01a0",
+      "address": "0x611801a0",
+      "text": "xr_shell_block_nsh"
+    },
+    {
+      "offset": "0xbd7458",
+      "address": "0x61197458",
+      "text": "pamcdaehaehhxtmhpxameman2/SOtsop tvcmgpffylgacolperp FFCGROVTDBECLBEpsagxmdhnrekHSTLTLCPXMDVaehvxtmvESABFEDGSOPGBUSGCSBEFTSJHTAMTDBCCLBCRLOCLAPC GVSxibstncaravatadbcolbnlsbravccsdftaefxtmfravfravgytshtsujracltromxromdbpoporpkartfpaZfliStalGcolGtaeFlliS"
+    },
+    {
+      "offset": "0xbe3a54",
+      "address": "0x611a3a54",
+      "text": "SSL - Internal-only message signaling that a message arrived early"
+    },
+    {
+      "offset": "0xbfe78f",
+      "address": "0x611be78f",
+      "text": "0 7/@tHRV"
+    },
+    {
+      "offset": "0xc024f0",
+      "address": "0x611c24f0",
+      "text": "telnet"
+    },
+    {
+      "offset": "0xc0b6fc",
+      "address": "0x611cb6fc",
+      "text": "--trace overrides an earlier trace/verbose option"
+    },
+    {
+      "offset": "0xc0b750",
+      "address": "0x611cb750",
+      "text": "--trace-ascii overrides an earlier trace/verbose option"
+    },
+    {
+      "offset": "0xc0ba6c",
+      "address": "0x611cba6c",
+      "text": "-v, --verbose overrides an earlier trace/verbose option"
+    },
+    {
+      "offset": "0xc0c7fc",
+      "address": "0x611cc7fc",
+      "text": "telnet-option"
+    },
+    {
+      "offset": "0xc0d960",
+      "address": "0x611cd960",
+      "text": "TELNET protocol options"
+    },
+    {
+      "offset": "0xc0f360",
+      "address": "0x611cf360",
+      "text": "CURLOPT_TELNETOPTIONS"
+    },
+    {
+      "offset": "0xc10428",
+      "address": "0x611d0428",
+      "text": "CURLPROTO_TELNET"
+    },
+    {
+      "offset": "0xc1ee0c",
+      "address": "0x611dee0c",
+      "text": ".aot_stack_sizes"
+    },
+    {
+      "offset": "0xc1f450",
+      "address": "0x611df450",
+      "text": "wasm_runtime_atomic_wait"
+    },
+    {
+      "offset": "0xc1f46c",
+      "address": "0x611df46c",
+      "text": "wasm_runtime_atomic_notify"
+    },
+    {
+      "offset": "0xc2024c",
+      "address": "0x611e024c",
+      "text": "__wasm_call_ctors"
+    },
+    {
+      "offset": "0xc22128",
+      "address": "0x611e2128",
+      "text": "pthread_barrier_destroy"
+    },
+    {
+      "offset": "0xc22140",
+      "address": "0x611e2140",
+      "text": "pthread_barrier_init"
+    },
+    {
+      "offset": "0xc22158",
+      "address": "0x611e2158",
+      "text": "pthread_barrier_wait"
+    },
+    {
+      "offset": "0xc22170",
+      "address": "0x611e2170",
+      "text": "pthread_barrierattr_destroy"
+    },
+    {
+      "offset": "0xc2218c",
+      "address": "0x611e218c",
+      "text": "pthread_barrierattr_getpshared"
+    },
+    {
+      "offset": "0xc221ac",
+      "address": "0x611e21ac",
+      "text": "pthread_barrierattr_init"
+    },
+    {
+      "offset": "0xc221c8",
+      "address": "0x611e21c8",
+      "text": "pthread_barrierattr_setpshared"
+    },
+    {
+      "offset": "0xc22878",
+      "address": "0x611e2878",
+      "text": "Usage: iwasm [-options] wasm_file [args...]"
+    },
+    {
+      "offset": "0xc229ac",
+      "address": "0x611e29ac",
+      "text": "  --interp                 Run the wasm app with interpreter mode"
+    },
+    {
+      "offset": "0xc22b74",
+      "address": "0x611e2b74",
+      "text": "  --native-lib=<lib>       Register native libraries to the WASM module, which"
+    },
+    {
+      "offset": "0xc22fb4",
+      "address": "0x611e2fb4",
+      "text": "iwasm %lu.%lu.%lu"
+    },
+    {
+      "offset": "0xc22fec",
+      "address": "0x611e2fec",
+      "text": "Open wasm app file [%s] failed."
+    },
+    {
+      "offset": "0xc23010",
+      "address": "0x611e3010",
+      "text": "Get wasm app file size failed."
+    },
+    {
+      "offset": "0xc23068",
+      "address": "0x611e3068",
+      "text": "Wasm prepare param failed: split string failed."
+    },
+    {
+      "offset": "0xc23394",
+      "address": "0x611e3394",
+      "text": "WASM execute application failed: invalid main function type."
+    },
+    {
+      "offset": "0xc234e4",
+      "address": "0x611e34e4",
+      "text": "wasm operand stack overflow"
+    },
+    {
+      "offset": "0xc2358c",
+      "address": "0x611e358c",
+      "text": "wasm auxiliary stack overflow"
+    },
+    {
+      "offset": "0xc235ac",
+      "address": "0x611e35ac",
+      "text": "wasm auxiliary stack underflow"
+    },
+    {
+      "offset": "0xc23a90",
+      "address": "0x611e3a90",
+      "text": "WASM module load failed: %s"
+    },
+    {
+      "offset": "0xc23cec",
+      "address": "0x611e3cec",
+      "text": "wasm type's ref count too large"
+    },
+    {
+      "offset": "0xc24758",
+      "address": "0x611e4758",
+      "text": "warning: wasm_runtime_malloc with size zero"
+    },
+    {
+      "offset": "0xc24788",
+      "address": "0x611e4788",
+      "text": "wasm_runtime_malloc failed: memory hasn't been initialize."
+    },
+    {
+      "offset": "0xc247c4",
+      "address": "0x611e47c4",
+      "text": "wasm_runtime_realloc failed: memory hasn't been initialize."
+    },
+    {
+      "offset": "0xc24804",
+      "address": "0x611e4804",
+      "text": "warning: wasm_runtime_free with NULL pointer"
+    },
+    {
+      "offset": "0xc24834",
+      "address": "0x611e4834",
+      "text": "warning: wasm_runtime_free failed: memory hasn't been initialize."
+    },
+    {
+      "offset": "0xc248d0",
+      "address": "0x611e48d0",
+      "text": "WASM module instantiate failed: %s"
+    },
+    {
+      "offset": "0xc24998",
+      "address": "0x611e4998",
+      "text": "WASM module load failed: unexpected end"
+    },
+    {
+      "offset": "0xc249c0",
+      "address": "0x611e49c0",
+      "text": "WASM module load failed: magic header not detected"
+    },
+    {
+      "offset": "0xc24b08",
+      "address": "0x611e4b08",
+      "text": "Error: app heap is corrupted, if the wasm file is compiled by wasi-sdk-12.0 or higher version, please add -Wl,--export=malloc -Wl,--export=free to export malloc and free functions. If it is compiled by asc, please add --exportRuntime to export the runtime helpers."
+    },
+    {
+      "offset": "0xc364c4",
+      "address": "0x611f64c4",
+      "text": "NSH command forms:"
+    },
+    {
+      "offset": "0xc365b0",
+      "address": "0x611f65b0",
+      "text": "nsh_command.c"
+    },
+    {
+      "offset": "0xc372b8",
+      "address": "0x611f72b8",
+      "text": "nsh_consolewrite"
+    },
+    {
+      "offset": "0xc372cc",
+      "address": "0x611f72cc",
+      "text": "nsh_consolemain.c"
+    },
+    {
+      "offset": "0xc374a4",
+      "address": "0x611f74a4",
+      "text": "nsh_catfaile"
+    },
+    {
+      "offset": "0xc37544",
+      "address": "0x611f7544",
+      "text": "nsh: %s: Could not open %s (is procfs mounted?)"
+    },
+    {
+      "offset": "0xc37578",
+      "address": "0x611f7578",
+      "text": "nsh_fsutils.c"
+    },
+    {
+      "offset": "0xc37648",
+      "address": "0x611f7648",
+      "text": "nsh_netcmds.c"
+    },
+    {
+      "offset": "0xc37674",
+      "address": "0x611f7674",
+      "text": "nsh: %s: Could not open %s/net (is procfs mounted?)"
+    },
+    {
+      "offset": "0xc37874",
+      "address": "0x611f7874",
+      "text": "nsh_child"
+    },
+    {
+      "offset": "0xc37890",
+      "address": "0x611f7890",
+      "text": "nsh: %s: argument invalid"
+    },
+    {
+      "offset": "0xc378b0",
+      "address": "0x611f78b0",
+      "text": "nsh: %s: value out of range"
+    },
+    {
+      "offset": "0xc378d0",
+      "address": "0x611f78d0",
+      "text": "nsh: %s: missing required argument(s)"
+    },
+    {
+      "offset": "0xc378f8",
+      "address": "0x611f78f8",
+      "text": "nsh: %s: %s failed: %d"
+    },
+    {
+      "offset": "0xc37910",
+      "address": "0x611f7910",
+      "text": "nsh: %s: command not found"
+    },
+    {
+      "offset": "0xc37930",
+      "address": "0x611f7930",
+      "text": "nsh: %s: out of memory"
+    },
+    {
+      "offset": "0xc37948",
+      "address": "0x611f7948",
+      "text": "nsh: %s: not valid in this context"
+    },
+    {
+      "offset": "0xc37970",
+      "address": "0x611f7970",
+      "text": "nsh: %s: nesting too deep"
+    },
+    {
+      "offset": "0xc37990",
+      "address": "0x611f7990",
+      "text": "nsh: %s: Internal error"
+    },
+    {
+      "offset": "0xc379b0",
+      "address": "0x611f79b0",
+      "text": "nsh: %s: no matching %s"
+    },
+    {
+      "offset": "0xc379d0",
+      "address": "0x611f79d0",
+      "text": "nsh: %s: no such %s: %s"
+    },
+    {
+      "offset": "0xc379f0",
+      "address": "0x611f79f0",
+      "text": "nsh: %s: Interrupted by signal"
+    },
+    {
+      "offset": "0xc37a10",
+      "address": "0x611f7a10",
+      "text": "nsh: %s: syntax error"
+    },
+    {
+      "offset": "0xc37a28",
+      "address": "0x611f7a28",
+      "text": "nsh: %s: too many arguments"
+    },
+    {
+      "offset": "0xc37a59",
+      "address": "0x611f7a59",
+      "text": "NuttShell (NSH)"
+    },
+    {
+      "offset": "0xc37c58",
+      "address": "0x611f7c58",
+      "text": "nsh_romfsetc"
+    },
+    {
+      "offset": "0xc37c98",
+      "address": "0x611f7c98",
+      "text": "/etc/init.d/rc.sysinit"
+    },
+    {
+      "offset": "0xc37cb8",
+      "address": "0x611f7cb8",
+      "text": "/etc/init.d/rcS"
+    },
+    {
+      "offset": "0xc37cc8",
+      "address": "0x611f7cc8",
+      "text": "nsh_session.c"
+    },
+    {
+      "offset": "0xc37d10",
+      "address": "0x611f7d10",
+      "text": "nsh_session"
+    },
+    {
+      "offset": "0xc37eb0",
+      "address": "0x611f7eb0",
+      "text": "nsh_system.c"
+    },
+    {
+      "offset": "0xc3e1e8",
+      "address": "0x611fe1e8",
+      "text": "/dev/ttyCP"
+    },
+    {
+      "offset": "0xc3eaa3",
+      "address": "0x611feaa3",
+      "text": "aERROR: nsh_consolemain() returned: %d"
+    },
+    {
+      "offset": "0xc47678",
+      "address": "0x61207678",
+      "text": "Nushu,Nshu"
+    },
+    {
+      "offset": "0xc484be",
+      "address": "0x612084be",
+      "text": "-e  --eval EXPR    evaluate EXPR"
+    },
+    {
+      "offset": "0xc4b9e4",
+      "address": "0x6120b9e4",
+      "text": "unshift"
+    },
+    {
+      "offset": "0xc50f7c",
+      "address": "0x61210f7c",
+      "text": "ro.product.device.screenshape"
+    },
+    {
+      "offset": "0xc52fb8",
+      "address": "0x61212fb8",
+      "text": "timestamp: %llu (%llu us ago) ppg1: %lu ppg2: %lu current: %lu gain1: %u gain2: %u"
+    },
+    {
+      "offset": "0xc5300c",
+      "address": "0x6121300c",
+      "text": "sensor_ppgd"
+    },
+    {
+      "offset": "0xc53028",
+      "address": "0x61213028",
+      "text": "timestamp: %llu (%llu us ago) ppg1: %lu ppg2: %lu ppg3: %lu ppg4: %lucurrent: %lu gain1: %u gain2: %u gain3: %u gain4: %u"
+    },
+    {
+      "offset": "0xc530a4",
+      "address": "0x612130a4",
+      "text": "sensor_ppgq"
+    },
+    {
+      "offset": "0xc5fd34",
+      "address": "0x6121fd34",
+      "text": "/dev/ttyS0"
+    },
+    {
+      "offset": "0xc60c7e",
+      "address": "0x61220c7e",
+      "text": "ERROR:orb_subscribe_multi ppgd error"
+    },
+    {
+      "offset": "0xc60ce2",
+      "address": "0x61220ce2",
+      "text": "ERROR:uv_topic_subscribe ppgd error"
+    },
+    {
+      "offset": "0xc60d38",
+      "address": "0x61220d38",
+      "text": "^PPG_GET_LIGHT_LEAK=OK,G1-PD1,G1-PD2"
+    },
+    {
+      "offset": "0xc60d7c",
+      "address": "0x61220d7c",
+      "text": "^PPG_GET_LIGHT_LEAK=OK,RED-PD1,RED-PD2"
+    },
+    {
+      "offset": "0xc60da4",
+      "address": "0x61220da4",
+      "text": "^PPG_GET_LIGHT_LEAK=OK,IR-PD1,IR-PD2"
+    },
+    {
+      "offset": "0xc60dcc",
+      "address": "0x61220dcc",
+      "text": "^PPG_GET_LIGHT_LEAK=OK,G2-PD1,G2-PD2"
+    },
+    {
+      "offset": "0xc60df4",
+      "address": "0x61220df4",
+      "text": "^PPG_GRAY_CARD_TEST=OK,G1-PD1,G1-PD2"
+    },
+    {
+      "offset": "0xc60e1c",
+      "address": "0x61220e1c",
+      "text": "^PPG_GRAY_CARD_TEST=OK,RED-PD1,RED-PD2"
+    },
+    {
+      "offset": "0xc60e44",
+      "address": "0x61220e44",
+      "text": "^PPG_GRAY_CARD_TEST=OK,IR-PD1,IR-PD2"
+    },
+    {
+      "offset": "0xc60e6c",
+      "address": "0x61220e6c",
+      "text": "^PPG_GRAY_CARD_TEST=OK,G2-PD1,G2-PD2"
+    },
+    {
+      "offset": "0xc60e94",
+      "address": "0x61220e94",
+      "text": "^PPG_GET_NOISE=OK,G1-PD1,G1-PD2"
+    },
+    {
+      "offset": "0xc60eb8",
+      "address": "0x61220eb8",
+      "text": "^PPG_GET_NOISE=OK,RED-PD1,RED-PD2"
+    },
+    {
+      "offset": "0xc60edc",
+      "address": "0x61220edc",
+      "text": "^PPG_GET_NOISE=OK,IR-PD1,IR-PD2"
+    },
+    {
+      "offset": "0xc60f00",
+      "address": "0x61220f00",
+      "text": "^PPG_GET_NOISE=OK,G2-PD1,G2-PD2"
+    },
+    {
+      "offset": "0xc60f44",
+      "address": "0x61220f44",
+      "text": "handle_ppg_topic0.fd:%d ,ret_tmp=%d"
+    },
+    {
+      "offset": "0xc60f6c",
+      "address": "0x61220f6c",
+      "text": "ppg3_cb: g_ppg_data->sensor_ok:0x%x"
+    },
+    {
+      "offset": "0xc60f94",
+      "address": "0x61220f94",
+      "text": "at_ppg_timeout_cb:%d"
+    },
+    {
+      "offset": "0xc60fbc",
+      "address": "0x61220fbc",
+      "text": "ppg0_cb:g_ppg_data->sensor_ok:0x%x"
+    },
+    {
+      "offset": "0xc60fe0",
+      "address": "0x61220fe0",
+      "text": "ppg1_cb:g_ppg_data->sensor_ok:0x%x"
+    },
+    {
+      "offset": "0xc61004",
+      "address": "0x61221004",
+      "text": "ppg2_cb: g_ppg_data->sensor_ok:0x%x"
+    },
+    {
+      "offset": "0xc61042",
+      "address": "0x61221042",
+      "text": "ERROR: chidx is out of range!ppg_chidx:%d"
+    },
+    {
+      "offset": "0xc61102",
+      "address": "0x61221102",
+      "text": "^GET_PPGINFO=OK,0x%x,GH3026"
+    },
+    {
+      "offset": "0xc61122",
+      "address": "0x61221122",
+      "text": "^GET_PPGINFO=OK,0x%x,HX3695"
+    },
+    {
+      "offset": "0xc61142",
+      "address": "0x61221142",
+      "text": "^GET_PPGINFO=ERROR,Not find chipid"
+    },
+    {
+      "offset": "0xc621a4",
+      "address": "0x612221a4",
+      "text": "AT^GET_PPGINFO"
+    },
+    {
+      "offset": "0xc621d4",
+      "address": "0x612221d4",
+      "text": "AT^PPG_GET_LIGHT_LEAK"
+    },
+    {
+      "offset": "0xc621ec",
+      "address": "0x612221ec",
+      "text": "AT^PPG_GET_NOISE"
+    },
+    {
+      "offset": "0xc62200",
+      "address": "0x61222200",
+      "text": "AT^PPG_GRAY_CARD_TEST"
+    },
+    {
+      "offset": "0xc63e94",
+      "address": "0x61223e94",
+      "text": "[%s] %s: index %lu heartrate %u pace %i > 1800, cadence %u"
+    },
+    {
+      "offset": "0xc64550",
+      "address": "0x61224550",
+      "text": "algo_heartrate"
+    },
+    {
+      "offset": "0xc65768",
+      "address": "0x61225768",
+      "text": "Heartrate Measure Step"
+    },
+    {
+      "offset": "0xc65780",
+      "address": "0x61225780",
+      "text": "Heartrate Measure Time"
+    },
+    {
+      "offset": "0xc65798",
+      "address": "0x61225798",
+      "text": "Realtime Heartrate"
+    },
+    {
+      "offset": "0xc6afb4",
+      "address": "0x6122afb4",
+      "text": "[%s] rmd typ:%d,has_reminder_heart_rate:%d,reminder_heart_rate:%d"
+    },
+    {
+      "offset": "0xc6aff8",
+      "address": "0x6122aff8",
+      "text": "[%s] v2a.has_heart_rate_section:%d,heart_rate_section:%d,reminder_heart_rate:%d, rt_hr_sec:%d,re_tip:%d, "
+    },
+    {
+      "offset": "0xc6fa68",
+      "address": "0x6122fa68",
+      "text": "notify_event_arrived"
+    },
+    {
+      "offset": "0xc709ac",
+      "address": "0x612309ac",
+      "text": "CurrentTimestamp(ms),EventTimestamp(ms),ppg0,ppg1,ppg2,ppg3,current,gain0,gain1,gain2,gain3"
+    },
+    {
+      "offset": "0xc70b58",
+      "address": "0x61230b58",
+      "text": "FrameId,localtime(ms),EventTimestamp(ms),frameid,accel_x,accel_y,accel_z,ppg0,ppg1,ppg2,ppg3,current,gain0,gain1,gain2,gain3,hba_out,hb_out_flag,valid_level,valid_score"
+    },
+    {
+      "offset": "0xc70c04",
+      "address": "0x61230c04",
+      "text": "FrameId,localtime(ms),EventTimestamp(ms),accel_x,accel_y,accel_z,ppg_ir_1,ppg_ir_2,ir_current,ir_gain_1,ir_gain_2,ppg_red_1,ppg_red_2,red_current,red_gain_1,red_gain_2,spo2,algRet,invalidFlg,confident"
+    },
+    {
+      "offset": "0xc70ec8",
+      "address": "0x61230ec8",
+      "text": "FrameId,localtime(ms),EventTimestamp(ms),ppg_green,accel_x,accel_y,accel_z,state"
+    },
+    {
+      "offset": "0xc70fc8",
+      "address": "0x61230fc8",
+      "text": "FrameId,localtime(ms),FeedTime(us),EventTimestamp(ms),ppg_green,accel_x,accel_y,accel_z"
+    },
+    {
+      "offset": "0xc710c8",
+      "address": "0x612310c8",
+      "text": "HeartRate"
+    },
+    {
+      "offset": "0xc71448",
+      "address": "0x61231448",
+      "text": "[%s %s]: ppg6"
+    },
+    {
+      "offset": "0xc71458",
+      "address": "0x61231458",
+      "text": "[%s %s]: ppg7"
+    },
+    {
+      "offset": "0xc714d0",
+      "address": "0x612314d0",
+      "text": "[%s %s]: ppg ir fixed"
+    },
+    {
+      "offset": "0xc714e8",
+      "address": "0x612314e8",
+      "text": "[%s %s]: ppg green fixed"
+    },
+    {
+      "offset": "0xc71530",
+      "address": "0x61231530",
+      "text": "[%s %s]: heartrate"
+    },
+    {
+      "offset": "0xc7828c",
+      "address": "0x6123828c",
+      "text": "WrblRdApi: Card response did not arrive "
+    },
+    {
+      "offset": "0xc7a208",
+      "address": "0x6123a208",
+      "text": "telnet://"
+    },
+    {
+      "offset": "0xc88bc0",
+      "address": "0x61248bc0",
+      "text": "S:/resource/app/car_control/heartrate_guide.bin"
+    },
+    {
+      "offset": "0xc88bf0",
+      "address": "0x61248bf0",
+      "text": "heartrate_sync_with_car.car_control"
+    },
+    {
+      "offset": "0xc88c64",
+      "address": "0x61248c64",
+      "text": "[%s] %s: can't find heartrate sw for car %s"
+    },
+    {
+      "offset": "0xc88ca4",
+      "address": "0x61248ca4",
+      "text": "persist.car_heartrate_guidance"
+    },
+    {
+      "offset": "0xc88cd8",
+      "address": "0x61248cd8",
+      "text": "car_heartrate_sw"
+    },
+    {
+      "offset": "0xc88da4",
+      "address": "0x61248da4",
+      "text": "heartrate_report"
+    },
+    {
+      "offset": "0xc88db8",
+      "address": "0x61248db8",
+      "text": "car_ctrl_heartrate_monitor_ctrl"
+    },
+    {
+      "offset": "0xc88dd8",
+      "address": "0x61248dd8",
+      "text": "hw_set_drive_heartrate_on_1_9_2"
+    },
+    {
+      "offset": "0xc88df8",
+      "address": "0x61248df8",
+      "text": "car_ctrl_init_heartrate_lru"
+    },
+    {
+      "offset": "0xc88e14",
+      "address": "0x61248e14",
+      "text": "heartrate_guidance_ok_click_cb"
+    },
+    {
+      "offset": "0xc88e34",
+      "address": "0x61248e34",
+      "text": "on_heartrate_guidance_create"
+    },
+    {
+      "offset": "0xc88e54",
+      "address": "0x61248e54",
+      "text": "on_heartrate_guidance_destroy"
+    },
+    {
+      "offset": "0xc88e74",
+      "address": "0x61248e74",
+      "text": "car_ctrl_heartrate_guidance_reminder"
+    },
+    {
+      "offset": "0xc88e9c",
+      "address": "0x61248e9c",
+      "text": "car_ctrl_set_heartrate_sw"
+    },
+    {
+      "offset": "0xc88eb8",
+      "address": "0x61248eb8",
+      "text": "car_ctrl_get_heartrate_sw"
+    },
+    {
+      "offset": "0xc8a348",
+      "address": "0x6124a348",
+      "text": "[%s] %s: g_car_desc.car_owner %d, support_navi %d, support_fatigue %d, support_heartrate %d"
+    },
+    {
+      "offset": "0xc8adac",
+      "address": "0x6124adac",
+      "text": "heartrate_switch_remind_main.car_control"
+    },
+    {
+      "offset": "0xc8ae8c",
+      "address": "0x6124ae8c",
+      "text": "[%s] %s: heartrate new state: %d"
+    },
+    {
+      "offset": "0xc8af44",
+      "address": "0x6124af44",
+      "text": "heartrate_switch.car_control"
+    },
+    {
+      "offset": "0xc8af64",
+      "address": "0x6124af64",
+      "text": "heartrate_switch_desc.car_control"
+    },
+    {
+      "offset": "0xc8aff4",
+      "address": "0x6124aff4",
+      "text": "[%s] %s: menu heartrate will hide!"
+    },
+    {
+      "offset": "0xc8b050",
+      "address": "0x6124b050",
+      "text": "heartrate_sw_on_confirm"
+    },
+    {
+      "offset": "0xc8b068",
+      "address": "0x6124b068",
+      "text": "heartrate_sw_on_cancel"
+    },
+    {
+      "offset": "0xc8d2c4",
+      "address": "0x6124d2c4",
+      "text": "[%s] %s: jump ppg test page."
+    },
+    {
+      "offset": "0xc8e8e4",
+      "address": "0x6124e8e4",
+      "text": "[%s] %s: page ppg test on destroy."
+    },
+    {
+      "offset": "0xc8e92c",
+      "address": "0x6124e92c",
+      "text": "[%s] %s: [ppg]ppg error."
+    },
+    {
+      "offset": "0xc8e978",
+      "address": "0x6124e978",
+      "text": "ppg_test.check_tool"
+    },
+    {
+      "offset": "0xc8e994",
+      "address": "0x6124e994",
+      "text": "ppg_result.check_tool"
+    },
+    {
+      "offset": "0xc8e9ac",
+      "address": "0x6124e9ac",
+      "text": "ppg_test"
+    },
+    {
+      "offset": "0xc8e9c4",
+      "address": "0x6124e9c4",
+      "text": "uv_ppg2_data_update_cb"
+    },
+    {
+      "offset": "0xc8e9dc",
+      "address": "0x6124e9dc",
+      "text": "ppg_test_timer_cb"
+    },
+    {
+      "offset": "0xc8e9f0",
+      "address": "0x6124e9f0",
+      "text": "ppg_test_page_init"
+    },
+    {
+      "offset": "0xc90654",
+      "address": "0x61250654",
+      "text": "heartRate"
+    },
+    {
+      "offset": "0xc99b38",
+      "address": "0x61259b38",
+      "text": "[%s] %s: subscribe algo_heartrate"
+    },
+    {
+      "offset": "0xc99b5c",
+      "address": "0x61259b5c",
+      "text": "[%s] %s: unsubscribe algo_heartrate"
+    },
+    {
+      "offset": "0xc99b84",
+      "address": "0x61259b84",
+      "text": "heartrate_measure_disable"
+    },
+    {
+      "offset": "0xc99ba0",
+      "address": "0x61259ba0",
+      "text": "heartrate_record"
+    },
+    {
+      "offset": "0xc99bb4",
+      "address": "0x61259bb4",
+      "text": "heartrate_measure_enable"
+    },
+    {
+      "offset": "0xc9aae0",
+      "address": "0x6125aae0",
+      "text": "breath_heartrate_process"
+    },
+    {
+      "offset": "0xc9aea8",
+      "address": "0x6125aea8",
+      "text": "S:/resource/app/heartrate/hr_zone_info.bin"
+    },
+    {
+      "offset": "0xc9b188",
+      "address": "0x6125b188",
+      "text": "heartrate"
+    },
+    {
+      "offset": "0xc9b194",
+      "address": "0x6125b194",
+      "text": "heartrate.set"
+    },
+    {
+      "offset": "0xc9b504",
+      "address": "0x6125b504",
+      "text": "heartrate_setting_topic_push"
+    },
+    {
+      "offset": "0xc9b524",
+      "address": "0x6125b524",
+      "text": "[%s] %s: Fitness_FitnessID_GET_HEART_RATE_MONITOR pb send error"
+    },
+    {
+      "offset": "0xc9b568",
+      "address": "0x6125b568",
+      "text": "heartrate_data"
+    },
+    {
+      "offset": "0xc9b578",
+      "address": "0x6125b578",
+      "text": "heartrate_in_config"
+    },
+    {
+      "offset": "0xc9b648",
+      "address": "0x6125b648",
+      "text": "set_heartrate_monitor_cb"
+    },
+    {
+      "offset": "0xc9b664",
+      "address": "0x6125b664",
+      "text": "get_heartrate_monitor_cb"
+    },
+    {
+      "offset": "0xc9b694",
+      "address": "0x6125b694",
+      "text": "subscribe_all_heartrate_protobuf"
+    },
+    {
+      "offset": "0xc9b6dc",
+      "address": "0x6125b6dc",
+      "text": "[%s] %s: heartrate recv non heartrate daily_measure, should not happen"
+    },
+    {
+      "offset": "0xc9b870",
+      "address": "0x6125b870",
+      "text": "heartrate_topic_screen_status_unsubscribe"
+    },
+    {
+      "offset": "0xc9b8e4",
+      "address": "0x6125b8e4",
+      "text": "heartrate_off_body_disable"
+    },
+    {
+      "offset": "0xc9b918",
+      "address": "0x6125b918",
+      "text": "heartrate_off_body_enable"
+    },
+    {
+      "offset": "0xc9b934",
+      "address": "0x6125b934",
+      "text": "heartrate_topic_screen_status_subscribe"
+    },
+    {
+      "offset": "0xc9b95c",
+      "address": "0x6125b95c",
+      "text": "heartrate_heart_health_enable"
+    },
+    {
+      "offset": "0xc9b9c4",
+      "address": "0x6125b9c4",
+      "text": "heartrate measure"
+    },
+    {
+      "offset": "0xc9ba00",
+      "address": "0x6125ba00",
+      "text": "heartrate page"
+    },
+    {
+      "offset": "0xc9ba44",
+      "address": "0x6125ba44",
+      "text": "heartrate zone"
+    },
+    {
+      "offset": "0xc9ba54",
+      "address": "0x6125ba54",
+      "text": "heartrate_event_track_scroll_show_destroy_zone"
+    },
+    {
+      "offset": "0xc9ba84",
+      "address": "0x6125ba84",
+      "text": "heartrate_event_track_scroll_show_create_zone"
+    },
+    {
+      "offset": "0xc9bab4",
+      "address": "0x6125bab4",
+      "text": "heartrate_event_track_page_exit"
+    },
+    {
+      "offset": "0xc9bad4",
+      "address": "0x6125bad4",
+      "text": "heartrate_event_track_page_enter"
+    },
+    {
+      "offset": "0xc9baf8",
+      "address": "0x6125baf8",
+      "text": "heartrate_event_track_single_measure_abort"
+    },
+    {
+      "offset": "0xc9bb24",
+      "address": "0x6125bb24",
+      "text": "heartrate_event_track_single_measure_stop"
+    },
+    {
+      "offset": "0xc9bb50",
+      "address": "0x6125bb50",
+      "text": "heartrate_event_track_single_measure_start"
+    },
+    {
+      "offset": "0xc9bb7c",
+      "address": "0x6125bb7c",
+      "text": "heartrate_event_track_active_stop"
+    },
+    {
+      "offset": "0xc9bba0",
+      "address": "0x6125bba0",
+      "text": "S:/resource/app/heartrate/heartrate_12_dark.bin"
+    },
+    {
+      "offset": "0xc9bbd0",
+      "address": "0x6125bbd0",
+      "text": "heartRate.hr"
+    },
+    {
+      "offset": "0xc9bc3c",
+      "address": "0x6125bc3c",
+      "text": "heartrate_widget12"
+    },
+    {
+      "offset": "0xc9bc6c",
+      "address": "0x6125bc6c",
+      "text": "S:/resource/app/heartrate/heartrate_widget_RTL.bin"
+    },
+    {
+      "offset": "0xc9bca0",
+      "address": "0x6125bca0",
+      "text": "S:/resource/app/heartrate/heartrate_widget.bin"
+    },
+    {
+      "offset": "0xc9bff0",
+      "address": "0x6125bff0",
+      "text": "[%s] %s: hh heartrate_off_body_monitor"
+    },
+    {
+      "offset": "0xc9c210",
+      "address": "0x6125c210",
+      "text": "heartrate_measure"
+    },
+    {
+      "offset": "0xc9c308",
+      "address": "0x6125c308",
+      "text": "heartrate_off_body_monitor"
+    },
+    {
+      "offset": "0xc9c444",
+      "address": "0x6125c444",
+      "text": "heartrate_abnormal"
+    },
+    {
+      "offset": "0xc9c54c",
+      "address": "0x6125c54c",
+      "text": "S:/resource/app/heartrate/hr_abnormal_chart_div.bin"
+    },
+    {
+      "offset": "0xc9c680",
+      "address": "0x6125c680",
+      "text": "heartrate_explanation"
+    },
+    {
+      "offset": "0xc9cb40",
+      "address": "0x6125cb40",
+      "text": "heartrate_main_page"
+    },
+    {
+      "offset": "0xc9cb5c",
+      "address": "0x6125cb5c",
+      "text": "S:/resource/app/heartrate/hr_rest.bin"
+    },
+    {
+      "offset": "0xc9cb90",
+      "address": "0x6125cb90",
+      "text": "S:/resource/app/heartrate/hr_setting.bin"
+    },
+    {
+      "offset": "0xc9cbbc",
+      "address": "0x6125cbbc",
+      "text": "S:/resource/app/heartrate/hr_explain.bin"
+    },
+    {
+      "offset": "0xc9d008",
+      "address": "0x6125d008",
+      "text": "[%s] %s: [app]heartrate heartrate_page_create() error: root == NULL || user_data"
+    },
+    {
+      "offset": "0xc9d05c",
+      "address": "0x6125d05c",
+      "text": "[%s] %s: [app]heartrate heartrate_page_create() error: main_bad_obj_t == NULL || user_data"
+    },
+    {
+      "offset": "0xc9d128",
+      "address": "0x6125d128",
+      "text": "S:/resource/app/heartrate/hr_abnormal.bin"
+    },
+    {
+      "offset": "0xc9d154",
+      "address": "0x6125d154",
+      "text": "[%s] %s: [app]heartrate heartrate_page_create() error: main_zoon_obj_t == NULL || user_data"
+    },
+    {
+      "offset": "0xc9d204",
+      "address": "0x6125d204",
+      "text": "S:/resource/app/heartrate/hr_zone.bin"
+    },
+    {
+      "offset": "0xc9d290",
+      "address": "0x6125d290",
+      "text": "[%s] %s: heartrate_write_settings heartrate_settings_t"
+    },
+    {
+      "offset": "0xc9d370",
+      "address": "0x6125d370",
+      "text": "S:/resource/app/heartrate/hr_S_anim_"
+    },
+    {
+      "offset": "0xc9d398",
+      "address": "0x6125d398",
+      "text": "S:/resource/app/heartrate/hr_M_anim_"
+    },
+    {
+      "offset": "0xc9d3c0",
+      "address": "0x6125d3c0",
+      "text": "S:/resource/app/heartrate/hr_L_anim_"
+    },
+    {
+      "offset": "0xc9d580",
+      "address": "0x6125d580",
+      "text": "heartrate_measure_reminder_cb"
+    },
+    {
+      "offset": "0xc9d688",
+      "address": "0x6125d688",
+      "text": "heartrate_rest"
+    },
+    {
+      "offset": "0xc9d740",
+      "address": "0x6125d740",
+      "text": "heartrate_setting_page"
+    },
+    {
+      "offset": "0xc9d7f0",
+      "address": "0x6125d7f0",
+      "text": "heartrate_setting"
+    },
+    {
+      "offset": "0xc9db88",
+      "address": "0x6125db88",
+      "text": "heartrate_reminder"
+    },
+    {
+      "offset": "0xc9dbd8",
+      "address": "0x6125dbd8",
+      "text": "S:/resource/app/launcher/heartrate.bin"
+    },
+    {
+      "offset": "0xc9dc00",
+      "address": "0x6125dc00",
+      "text": "S:/resource/app/notifications/heartrate.bin"
+    },
+    {
+      "offset": "0xc9dd1c",
+      "address": "0x6125dd1c",
+      "text": "S:/resource/app/heartrate/hr_remind_icon.bin"
+    },
+    {
+      "offset": "0xc9dd4c",
+      "address": "0x6125dd4c",
+      "text": "S:/resource/app/heartrate/hr_remind_bigicon.bin"
+    },
+    {
+      "offset": "0xc9ddbc",
+      "address": "0x6125ddbc",
+      "text": "[%s] %s: heartrate off, timer create"
+    },
+    {
+      "offset": "0xc9dde4",
+      "address": "0x6125dde4",
+      "text": "[%s] %s: heartrate off, timer create, uid = %d"
+    },
+    {
+      "offset": "0xc9de30",
+      "address": "0x6125de30",
+      "text": "[%s] %s: heartrate_global_reminder false"
+    },
+    {
+      "offset": "0xc9deec",
+      "address": "0x6125deec",
+      "text": "heartrate_health_reminder"
+    },
+    {
+      "offset": "0xc9e000",
+      "address": "0x6125e000",
+      "text": "com.xiaomi.miwear.heartrate"
+    },
+    {
+      "offset": "0xca4038",
+      "address": "0x61264038",
+      "text": "ave_heartrate.sleep"
+    },
+    {
+      "offset": "0xca4640",
+      "address": "0x61264640",
+      "text": "[%s] %s: date = %lu, valid_sleep_time = %lu, start_ts = %lu, stop_ts = %lu, data->tzoff = %d, ave_heart_rate = %d, ave_blood_oxygen = %d"
+    },
+    {
+      "offset": "0xcb798c",
+      "address": "0x6127798c",
+      "text": "[%s] %s: height = %u, max_heartrate = %u, maximal_met = %f, weight = %f, sex = %u "
+    },
+    {
+      "offset": "0xcb8610",
+      "address": "0x61278610",
+      "text": "S:/resource/app/nfccard/transit_card_lingnanshaozhou.bin"
+    },
+    {
+      "offset": "0xcb89d0",
+      "address": "0x612789d0",
+      "text": "S:/resource/app/nfccard/transit_card_jiangsukunshan.bin"
+    },
+    {
+      "offset": "0xcca488",
+      "address": "0x6128a488",
+      "text": "[%s] %s: rpk file [%s] installed, cleanup it."
+    },
+    {
+      "offset": "0xcca4b8",
+      "address": "0x6128a4b8",
+      "text": "[%s] %s: rpk install failed: %d"
+    },
+    {
+      "offset": "0xcca4dc",
+      "address": "0x6128a4dc",
+      "text": "[%s] %s: install rpk now: %s"
+    },
+    {
+      "offset": "0xcca4fc",
+      "address": "0x6128a4fc",
+      "text": "[%s] %s: rpk file [%s] installed"
+    },
+    {
+      "offset": "0xcca548",
+      "address": "0x6128a548",
+      "text": "[%s] %s: prepared to receive rpk file."
+    },
+    {
+      "offset": "0xcca5a8",
+      "address": "0x6128a5a8",
+      "text": "[%s] %s: start to install rpkfile: %s"
+    },
+    {
+      "offset": "0xcca634",
+      "address": "0x6128a634",
+      "text": "[%s] %s: start to install rpkfiles[%lu]: %s"
+    },
+    {
+      "offset": "0xcca664",
+      "address": "0x6128a664",
+      "text": "[%s] %s: uninstall rpk now."
+    },
+    {
+      "offset": "0xcca6ac",
+      "address": "0x6128a6ac",
+      "text": "[%s] %s: rpk removed."
+    },
+    {
+      "offset": "0xcca770",
+      "address": "0x6128a770",
+      "text": "rpk_install_status_locally"
+    },
+    {
+      "offset": "0xcca7a8",
+      "address": "0x6128a7a8",
+      "text": "quickapp_rpk_install_cleanup"
+    },
+    {
+      "offset": "0xcca7dc",
+      "address": "0x6128a7dc",
+      "text": "rpk_install_status"
+    },
+    {
+      "offset": "0xcca8f8",
+      "address": "0x6128a8f8",
+      "text": "rpk_install_result_callback"
+    },
+    {
+      "offset": "0xcca930",
+      "address": "0x6128a930",
+      "text": "/quickapp/rpk_info.json"
+    },
+    {
+      "offset": "0xcca954",
+      "address": "0x6128a954",
+      "text": "[%s] %s: Cannot open rpk_info.json"
+    },
+    {
+      "offset": "0xcca998",
+      "address": "0x6128a998",
+      "text": "[%s] %s: fread rpk_info.json failed"
+    },
+    {
+      "offset": "0xccb318",
+      "address": "0x6128b318",
+      "text": "[%s] %s: skip quickapp rpk scanner."
+    },
+    {
+      "offset": "0xccb3e4",
+      "address": "0x6128b3e4",
+      "text": "[%s] %s: /quickapp/rpk_info.jsonopen failed: %zd"
+    },
+    {
+      "offset": "0xccb418",
+      "address": "0x6128b418",
+      "text": "[%s] %s: /quickapp/rpk_info.jsonstat failed: %zu"
+    },
+    {
+      "offset": "0xccb684",
+      "address": "0x6128b684",
+      "text": "[%s] %s: /quickapp/rpk_info.json not exists"
+    },
+    {
+      "offset": "0xccba40",
+      "address": "0x6128ba40",
+      "text": "[%s] %s: got rpk file at: [%s]"
+    },
+    {
+      "offset": "0xcce514",
+      "address": "0x6128e514",
+      "text": "[%s] %s: pre heartrate mode %d"
+    },
+    {
+      "offset": "0xcce534",
+      "address": "0x6128e534",
+      "text": "[%s] %s: curr heartrate mode %d"
+    },
+    {
+      "offset": "0xcce644",
+      "address": "0x6128e644",
+      "text": "[%s] %s: heartrate state %d"
+    },
+    {
+      "offset": "0xcce890",
+      "address": "0x6128e890",
+      "text": "[%s] %s: heartrate not off"
+    },
+    {
+      "offset": "0xccecd8",
+      "address": "0x6128ecd8",
+      "text": "[%s] %s: heartrate update"
+    },
+    {
+      "offset": "0xccefb8",
+      "address": "0x6128efb8",
+      "text": "heartrate_record"
+    },
+    {
+      "offset": "0xccefcc",
+      "address": "0x6128efcc",
+      "text": "heartrate_measure_enable"
+    },
+    {
+      "offset": "0xccefe8",
+      "address": "0x6128efe8",
+      "text": "heartrate_measure_disable"
+    },
+    {
+      "offset": "0xccf13c",
+      "address": "0x6128f13c",
+      "text": "[%s] %s: heartrate cccd enable [%s]"
+    },
+    {
+      "offset": "0xccf160",
+      "address": "0x6128f160",
+      "text": "[%s] %s: Heartrate CONNECTED"
+    },
+    {
+      "offset": "0xccf180",
+      "address": "0x6128f180",
+      "text": "[%s] %s: heartrate adv does not start"
+    },
+    {
+      "offset": "0xccf1a8",
+      "address": "0x6128f1a8",
+      "text": "[%s] %s: heartrate cccd disable [%s]"
+    },
+    {
+      "offset": "0xccf1d0",
+      "address": "0x6128f1d0",
+      "text": "[%s] %s: heartrate service register fail:%d"
+    },
+    {
+      "offset": "0xccf200",
+      "address": "0x6128f200",
+      "text": "[%s] %s: heartrate already init"
+    },
+    {
+      "offset": "0xccf220",
+      "address": "0x6128f220",
+      "text": "[%s] %s: heartrate adv already started"
+    },
+    {
+      "offset": "0xccf294",
+      "address": "0x6128f294",
+      "text": "[%s] %s: heartrate dev disconnected [%s]"
+    },
+    {
+      "offset": "0xccf2c0",
+      "address": "0x6128f2c0",
+      "text": "[%s] %s: Heartrate DISCONNECTED"
+    },
+    {
+      "offset": "0xccf2e0",
+      "address": "0x6128f2e0",
+      "text": "[%s] %s: heartrate BLE mac and miwear mac same, so not disconnect."
+    },
+    {
+      "offset": "0xccf324",
+      "address": "0x6128f324",
+      "text": "[%s] %s: empty heartrate addr"
+    },
+    {
+      "offset": "0xccf36c",
+      "address": "0x6128f36c",
+      "text": "app_heartrate_disconnect_dev"
+    },
+    {
+      "offset": "0xccf38c",
+      "address": "0x6128f38c",
+      "text": "app_heartrate_stop_adv"
+    },
+    {
+      "offset": "0xccf3a4",
+      "address": "0x6128f3a4",
+      "text": "heartrate_notify_bpm"
+    },
+    {
+      "offset": "0xccf3bc",
+      "address": "0x6128f3bc",
+      "text": "app_heartrate_init"
+    },
+    {
+      "offset": "0xccf484",
+      "address": "0x6128f484",
+      "text": "send_bt_heartrate_conn2app"
+    },
+    {
+      "offset": "0xccf4c0",
+      "address": "0x6128f4c0",
+      "text": "heartrate_get_bluetooth_name"
+    },
+    {
+      "offset": "0xccf4e0",
+      "address": "0x6128f4e0",
+      "text": "app_heartrate_service_register"
+    },
+    {
+      "offset": "0xccf500",
+      "address": "0x6128f500",
+      "text": "heartrate_gap_adv_started_callback"
+    },
+    {
+      "offset": "0xccf524",
+      "address": "0x6128f524",
+      "text": "heartrate_gap_adv_stopped_callback"
+    },
+    {
+      "offset": "0xccf548",
+      "address": "0x6128f548",
+      "text": "app_heartrate_start_adv"
+    },
+    {
+      "offset": "0xccf560",
+      "address": "0x6128f560",
+      "text": "app_heartrate_deinit"
+    },
+    {
+      "offset": "0xce565c",
+      "address": "0x612a565c",
+      "text": "free_sparring"
+    },
+    {
+      "offset": "0xce566c",
+      "address": "0x612a566c",
+      "text": "free_sparring.sport"
+    },
+    {
+      "offset": "0xce5680",
+      "address": "0x612a5680",
+      "text": "swordsmanship"
+    },
+    {
+      "offset": "0xce5690",
+      "address": "0x612a5690",
+      "text": "swordsmanship.sport"
+    },
+    {
+      "offset": "0xceaab8",
+      "address": "0x612aaab8",
+      "text": "S:/resource/app/sport_widgets/heartrate.bin"
+    },
+    {
+      "offset": "0xcebd88",
+      "address": "0x612abd88",
+      "text": "S:/resource/app/sport_reminder/heartrate_high.bin"
+    },
+    {
+      "offset": "0xcebf74",
+      "address": "0x612abf74",
+      "text": "heartrate_high.sport"
+    },
+    {
+      "offset": "0xced2d4",
+      "address": "0x612ad2d4",
+      "text": "target_heartrate_zone.sport"
+    },
+    {
+      "offset": "0xced2f0",
+      "address": "0x612ad2f0",
+      "text": "reminder_heartrate_high.sport"
+    },
+    {
+      "offset": "0xcf1f50",
+      "address": "0x612b1f50",
+      "text": "S:/resource/app/sport_widgets/heartrate_zone_arrow.bin"
+    },
+    {
+      "offset": "0xcf2090",
+      "address": "0x612b2090",
+      "text": "refresh_heartrate_5zones"
+    },
+    {
+      "offset": "0xcf5194",
+      "address": "0x612b5194",
+      "text": "[%s] %s: hr->bpm:%d report_timestamp:%llu get_timestamp_sec:%llu heartrate_measure_step:%d"
+    },
+    {
+      "offset": "0xcf56a4",
+      "address": "0x612b56a4",
+      "text": "[%s] %s: heartrate_measure_cb time out"
+    },
+    {
+      "offset": "0xcf5c34",
+      "address": "0x612b5c34",
+      "text": "heartrate_measure_cb"
+    },
+    {
+      "offset": "0xcfc888",
+      "address": "0x612bc888",
+      "text": "watch.heartrate"
+    },
+    {
+      "offset": "0xcfd72c",
+      "address": "0x612bd72c",
+      "text": "MEASURE_HEART_RATE"
+    },
+    {
+      "offset": "0xd0df30",
+      "address": "0x612cdf30",
+      "text": "heartRate.watchface"
+    },
+    {
+      "offset": "0xd12b6c",
+      "address": "0x612d2b6c",
+      "text": "[%s] %s: wechat_pay wechat_rpk_monitor_cb"
+    },
+    {
+      "offset": "0xd12c94",
+      "address": "0x612d2c94",
+      "text": "wechat_rpk_monitor_cb"
+    },
+    {
+      "offset": "0xd155a0",
+      "address": "0x612d55a0",
+      "text": "S:/resource/app/common/warring.bin"
+    },
+    {
+      "offset": "0xd27908",
+      "address": "0x612e7908",
+      "text": "NSHInitVol"
+    },
+    {
+      "offset": "0xf52ada",
+      "address": "0x61512ada",
+      "text": "QMJS9/7jOvdqdzXQ2o3rXhhqMcceujwbKNZrVMaqW9eiLBsZzKIC9ptZvTdrhrVtgrrY6slWvKk2"
+    },
+    {
+      "offset": "0xf549ea",
+      "address": "0x615149ea",
+      "text": "MJPpGovgc2PZapKUSU60rUqFxKMiMPwJ7Wgic6aIDFUhWMXhOp8q3crhkODZc6tsgLjoC2SToJyM"
+    },
+    {
+      "offset": "0xf567e1",
+      "address": "0x615167e1",
+      "text": "epsZGD3/cVE8MC5fvj13c7JdBmzDI1aaK4UmkhynArPkPw2vCHmCuDY96pzTNbO8acr1zJ3o/WSN"
+    },
+    {
+      "offset": "0xf5dbb0",
+      "address": "0x6151dbb0",
+      "text": "KOg4ZyYr8dW1P2WT+DZdjo2NQCCHGervJ8A9tDkPJXtoUHRVnAxZfVo9QZQlUgjgRywVMRnVvwdV"
+    },
+    {
+      "offset": "0xf5fbfc",
+      "address": "0x6151fbfc",
+      "text": "a8PPgGrUSBgsexkuMCUWI2h0dHA6Ly9sb2dvLnZlcmlzaWduLmNvbS92c2xvZ28uZ2lmMB0GA1Ud"
+    },
+    {
+      "offset": "0xf60d8d",
+      "address": "0x61520d8d",
+      "text": "trzQ1aTsr1SIJSQ8p22xcik/Plemf1WvbibG/ufMQFxRRIEKeN5KzlW/HdXZt1bv8Hb/C3m1r737"
+    },
+    {
+      "offset": "0xf62eac",
+      "address": "0x61522eac",
+      "text": "saS8I8nkvof/uZS2+F0gStRf571oe2XyFR7SOqkt6dhrJKyXWERHrVkY8SFlcN7ONGCoQPHzPKTD"
+    },
+    {
+      "offset": "0xf65bca",
+      "address": "0x61525bca",
+      "text": "rMnUVN+HL8cisibMn1lUaJ/8viovxFUcdUBgF4UCVTmLfwUCAwEAAaNCMEAwDwYDVR0TAQH/BAUw"
+    },
+    {
+      "offset": "0xf67727",
+      "address": "0x61527727",
+      "text": "Zt3hrvJBW8qYVoNzcOSGGtIxQbovvi0TWnZvTuhOgQ4/WwMioBK+ZlgRSssDxLQqKi2WF+A5VLxI"
+    },
+    {
+      "offset": "0xf688f8",
+      "address": "0x615288f8",
+      "text": "l+axofjk70YllJyJ22k4vuxcDlbHZVHlUIiIv0LVKz3l+bqeLrPK9HOSAgu+TGbrIP65y7WZf+a2"
+    },
+    {
+      "offset": "0xf6a9b9",
+      "address": "0x6152a9b9",
+      "text": "AAOCAgEAACAjQTUEkMJAYmDv4jVM1z+s4jSQuKFvdvoWFqRINyzpkMLyPPgKn9iB5btb2iUspKdV"
+    },
+    {
+      "offset": "0xf6ba32",
+      "address": "0x6152ba32",
+      "text": "BF9bfsyjxiupQB7ZNoTWSPOSHjRGICTBpFGOShrvUD9pXRl/RcPHAY9RySPocq60vFYJfxLLHLGv"
+    },
+    {
+      "offset": "0xf6da4c",
+      "address": "0x6152da4c",
+      "text": "sy2sbZCilaLOz9qC5wc0GZbpuCGqKX6mOL6OKUohZnkfs8O1CWfe1tQHRvMq2uYiN2DLgbYPoA/p"
+    },
+    {
+      "offset": "0xf6f7d6",
+      "address": "0x6152f7d6",
+      "text": "bNshMBgGA1UdIAQRMA8wDQYLKwYBBAGwLQMEAQEwDgYDVR0PAQH/BAQDAgGGMA0GCSqGSIb3DQEB"
+    },
+    {
+      "offset": "0xf7102e",
+      "address": "0x6153102e",
+      "text": "dSHBd575euFgndOtBBj0fOtek49TSiIp+EgrPk2GrFt/ywaZWWDYWGWVjUTR939+J399roD1B0y2"
+    },
+    {
+      "offset": "0xf729b9",
+      "address": "0x615329b9",
+      "text": "G48BtieVU+i2iW1bvGjUI+iLUaJW+fCmgKDWHrO8Dw9TdSmq6hN35N6MgSGtBxBHEa2HPQfRdbzP"
+    },
+    {
+      "offset": "0xf77f7a",
+      "address": "0x61537f7a",
+      "text": "ckm1/zuVnsHMyAHs6A6KCpbns6aH5db5BSsNl0BwPLqsdVqc1U2dAgrSS5tmS0YHF2Wtn2yIANwi"
+    },
+    {
+      "offset": "0xf7ae5c",
+      "address": "0x6153ae5c",
+      "text": "fLC6HM783k81ds8P+HgfajZRRidhW+mez/CiVX18JYpvL7TFz4QuK/0NURBs+18bvBt+xa47mAEx"
+    },
+    {
+      "offset": "0xf7bdfc",
+      "address": "0x6153bdfc",
+      "text": "+Et8szAdBgNVHQ4EFgQU/xgodvlIBSyhrvErGyuyU/hLfLMwDQYJKoZIhvcNAQELBQADggIBAGoZ"
+    },
+    {
+      "offset": "0xf7ff44",
+      "address": "0x6153ff44",
+      "text": "grRIxutbPK6DuEGSMxSkb3/pKszGsIhrxbaJ0cay/xTOURQh7ErdG1rG1ofuTToVBu1kZguSgMpE"
+    },
+    {
+      "offset": "0xf8202a",
+      "address": "0x6154202a",
+      "text": "oni9kmugow2ifsqTs6bRjDXVdfkX9s9FxeV67HeToI8jrg4aA3++1NDtLnurRiNb/yzmVHqUwCoV"
+    },
+    {
+      "offset": "0xf82077",
+      "address": "0x61542077",
+      "text": "8MmNsHo7JOHXaOIxPAYzRrZUEaalLyJUKlgNAQLx+hVRZ2zA+te2G3/RVogvGjqNO7uCEeBHANBS"
+    },
+    {
+      "offset": "0xf85f4e",
+      "address": "0x61545f4e",
+      "text": "<GTOScript name=\"eUAP Servcie V1.3\">PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iSVNPLTg4NTktMSI/Pgo8R1RPU2NyaXB0IHZlcnNpb249IjIwMjEwMzI2IiBmb3JtYXQ9IjIuMCI+CjxkZXNjcmlwdGlvbj5zZXJ2aWNlIGV1YXAgYXBwbGV0IGluc3RhbGwgbm8gZGVwZW5kZW50IG9uIEZEIHZhbHVlPC9kZXNjcmlwdGlvbj4KPGNvbnRleHQ+PHByb3RvY29sPmFwZHU8L3Byb3RvY29sPjwvY29udGV4dD4KPGluaXQ+CjwhLS0gQ2hlY2sgc2VydmljZSBpcyB0byBiZSB1cGRhdGVkIC0tPgogICAgPG9wZW4+PGFpZD5BMDAwMDAwMDMwRkY1NTUwMDE8L2FpZD48cmVjZWl2ZT4qOTAwMDwvcmVjZWl2ZT48L29wZW4+CjwhLS0gQ2hlY2sgU0UgdmVyc2lvbiBpcyB0aGUgcmlnaHQgb25lIC0tPgkKCTxzd2l0Y2gtdHJhbnNtaXQ+CgkJPHNlbmQ+ODBDQTAwRkQwMDwvc2VuZD4KCQk8cmVzcG9uc2Ugb25NYXRjaD0iYXBwbHlTZXJ2aWNlVXBkYXRlIj5GRDA0MDAwMDAwMDA5MDAwPC9yZXNwb25zZT4KCTwvc3dpdGNoLXRyYW5zbWl0Pgo8L2luaXQ+CjxzZXF1ZW5jZSBuYW1lPSJhcHBseVNlcnZpY2VVcGRhdGUiIG9uU3VjY2Vzcz0iY2hlY2tTZXJ2aWNlSGFzQmVlblVwZGF0ZWQiPgoJPG9wZW4+PGFpZD5BMDAwMDAwMDMwRkY1NTUwMDE8L2FpZD48cmVjZWl2ZT4qOTAwMDwvcmVjZWl2ZT48L29wZW4+CjwhLS0gaW1wbGVtZW50IGJlbG93IHlvdXIgc2VydmljZSB1cGRhdGUgLS0+CgkJPHRyYW5zbWl0PjxzZW5kPjgwNTAzMDAwMDg3NDgxMkU0ODQxNTkwRjhEPC9zZW5kPjxyZWNlaXZlPio8L3JlY2VpdmU+PC90cmFuc21pdD4KCQk8dHJhbnNtaXQ+PHNlbmQ+ODQ4MjAzMDAxMDA2QzdFMTg3MDczQUMxQTM3NkNGRTdEODUyNTA0OUUzPC9zZW5kPjxyZWNlaXZlPio8L3JlY2VpdmU+PC90cmFuc21pdD4KCQk8dHJhbnNtaXQ+PHNlbmQ+ODRFNjAyMDA1ODdCOUFGNDNFQTQ0QUE3Q0JGRTlENjhEMDRDMDg0QjczOTVDNTc4Q0MyMzk0N0FFNEYwMTA3MUM2RDg4RjQyNjg1QTNDNDNFNjU0NjA2REI4RTI3RENGQjdGNTI3OTE4QkQ5ODVEQzAxRjk4QkVCRjZDOEQyMDZDOUIyMzczMzg5MjE3OUZBMjdGODlDNDY3NzE4QUNCMDhBODhCNTlERkRFQjc0OEVDMjkzMDY0NjdCPC9zZW5kPjxyZWNlaXZlPio8L3JlY2VpdmU+PC90cmFuc21pdD4KCQk8dHJhbnNtaXQ+PHNlbmQ+ODRFODAwMDBGODIyOUMzNjAzN0MxNzEyQURFQjRCMkYzODVCMjJDNDgzNTcwRTA4REM5MEQ5N0YwQjVFN0RDRjlBQ0E1MDY4NzZEQUVBNzQ4RjczRDI2Q0VBQ0U0RkNBRjMxNjNEQjRDRkQzQjBFMTM4RDhCNjYxMkZFN0I2QUM2MUZDMDg5MkJEQ0NDOUIwN0JDRTcxOTBEMUMzMDczRjc5MDkwNUNENkNBRTM0NEQyOUQ0ODIwNUQ5MUM2QzEzREZCOUFBNDgzNDgyMTMyQTZGQzU4NkY4QTBBNDI4QjREM0M5MUQyODVFQTgzQ0I1NERGMkVGRjZBQjUzQzdCQjA5RUVENTQ4NzkyMTA0MDk3NUQ0NzdFMjk2RkJGMUVDQjY1RTdDQTQ1QTc3QjNFMzVENkU1NkYyRUNBNkM3OTBCRTQ3M0JFN0ZGNEZBQTMzRkMwNjQ3QTg3MkNENkQ0QkM5RTExN0VCRjFCQjNBMzFGNTFBODkxMkE1NTk5OUJDQUUxNTlENzQwRTY4REQ0QUM3ODZGMDMzMDA4RUMwNUFCMjQwOEVDNzRCQUJFODhBNzkyRjFBQzExRTU0RDExQUM4NzNBOEE2NzYyNjIwRUIyNzNGNENDNzc2REJGQjZDRUVDRjFEM0Q2NTJENUI1QzUzMTJGRDM3NzI8L3NlbmQ+PHJlY2VpdmU+KjwvcmVjZWl2ZT48L3RyYW5zbWl0PgoJCTx0cmFuc21pdD48c2VuZD44NEU4MDAwMUY4NzE5Mzg1Qjk5OERFOEFBMjYxNEM0QzU2NkZCRTAyQkIxQTk3MjlFOTBERTQxNTlBMzJEQjgzMzkzOUIyQzg3NkY0MTlERUU5M0RFMEQ2NTc2NkY2OUQ1RjIzMzJEQUFCMDA3NkRFMTBFNURGOUNGQTg4RDA4Mzc2MkUzQ0VENDZDMTY5N0EwNENBNUQ3MkY5QTY2NzdGQjEyRjY1RjdBMzVGQzIzODg0RkI5MTg2NjNCOTRCMzgyQUMxOUExNDY2QUZDQzY5MkJDNEI0QTk1QzU3QjQ1NzQxMDgzMDNGRkNDM0M4QzQ5REE3OUNCNUEzNEM5QTUxMzA0NzdFRjI3OEZBQ0FGMTdFNjJBRkYxRTlFQ0FGMjM5RjFBRkM0OTkxNDM2ODYyNTJDRUJFMzFBRERDMjE3NUFERDlFN0ZBNDAxMEY0NThBRTJBNzc4ODlGQjJDOTc0QTJBRUY4NjA2MjNBOUFGQ0JDMzAyOTA0M0NGMDBFMzVCMzIzNEMyQkU1RjMyNTZCMkMxMkVGOTlBM0E5NjVDQTUzRjZGQzUzNjIzQjZEMDE5RDdDNDRDNjQwODlFMDVENTlERTZCMEZBMTg2QjM5MDkyRDlGQkNFNUFDRjlCMkI5NDkyNUEzMkJGMUUzNzkzNEFFMjBERDAwMzwvc2VuZD48cmVjZWl2ZT4qPC9yZWNlaXZlPjwvdHJhbnNtaXQ+CgkJPHRyYW5zbWl0PjxzZW5kPjg0RTgwMDAyRjgzQzYyNzVEQkZCQ0YwNkRFQ0Q3MzBFOTg1RkY3QzhEOTFBM0I4Nzk1MEE2N0Q0MUJFMTM2MjUyMjcyQTgyODdBNkRDMzIxNDRCNzMzMTA4MUMwMUFCQTQyOTkzM0YxOEVENDk2N0ZDMTE3MjNCQkI3NTVGRjQ4NTkyRDgyOThCRkJCMDg0Q0E4QTQyNzlGQ0E1RDUyRTE4MjQ3QkY5NTkyMkU5RDAyMjY2NDVEMTRFOUYxQzc3QjFFM0I2QTczRUE2QUE2MDYwRjY4QTQ0QTdCOEJGNjIyMzBCMTk2REQyMzFBMkJBQjZEOTM4NEY0NDA5RjhBQzI5QTk0RjFEODNENjg0RUJBNEFBODQ0NTE0NDZGQUZEOTEzMTUyODI0ODBBQkQ0NDY1OTEyMUJEQ0FEQkQyQkU2QUYxMTdBRjgxNzE3MkE1NzExNUY3ODlEQUJEMkU3NUQ0NkQzMjQzMzZGNjAxNDNGMzgwRTFCNDM2RTBBREZDNzRDREFFNkU2OEYxNDhEQjQyNUJERjJEMTVGRkI2RjRDOTE1REM1MjEwNDQ2NzI5OTA5REE0MTEyRDgxRUQ1QUY2Qjg3QzBDNUFFMTcwRTc2OEEyMEI4MjUyRDEwNTZDMzc0MDJBOTk4RkFEMTMwRDFCRjQwM0I2RjNGPC9zZW5kPjxyZWNlaXZlPio8L3JlY2VpdmU+PC90cmFuc21pdD4KCQk8dHJhbnNtaXQ+PHNlbmQ+ODRFODAwMDNGOEQwMTZEMDUwQTdCNERDMkJGNjg5RjczQjIxNDYyREEwNzI5NDNEMjIxNkY1NDZEMzM2MEZEODhCNzY1RTc5MUI0M0JGQjQ2MkVGRkM3ODMwNzIwMjI2ODc0MjZFRUZEOUUzMzQ1RDU0MjNFNDcwQzEwMTE5MTBDRUZDRDQyOTQ1RkIzRDlCQURFMkI5N0I2MDQ5MjA4REVEQTE1RDI3REVGMDZCMkUyMDVGMUVBOUFBN0MyNjBEMTcxOTU3MDc0NThDRTg0RjhEODQxNTk2MDEzMDA5QUEwQzczNUQwNjQ1MDFBMjM0N0Q4OTM2MThEOUVDQzZENkU2QUYzM0RFMEFERkExN0JBNjQ5RTU5RUZEQjRBMzZBNEZDRUU1NkI0M0E2NzhFMUIyQTYwMTA0RTgyRjhBRTQ3RTBBMEY3OUQzRDU4NDlDMEEyRENCNzE3NUMwOUM2RDI2MjE5MjQ1QjQ3NUI0RTdDNjYyMjYyMDM5NDVCODgwNjgzNjEyMjQyODU5QjY3RUFCNDkwMzg3RDFFRUZGQzFDQzdBNDFBRTYwNTYzM0NDRjZDOTNEMzFEMDIzQzcxNDQ0MDhBN0JBODREMDNFMzU3MEYxNUM1NjcyMkQzRDM3QjMwRkUxMDExQjM4RDk2MUU3RkFGMjM1MjA8L3NlbmQ+PHJlY2VpdmU+KjwvcmVjZWl2ZT48L3RyYW5zbWl0PgoJCTx0cmFuc21pdD48c2VuZD44NEU4MDAwNEY4RkYwQTFBNEZFODY2MkU1NDUzOTU1OTA1MjgxQTA3NUIyMkUxODUxNkVEQjc3N0ExMzI5OTg0MzM2RjhEMkUyMzdGQUVBRkJBMUYyMDBFM0VCQkUwRTczNkUxNjg0OUUwREQ4NjZFOEQ0QkQyQUUwNzkxNUQ0MUIyREY0QUQ0MjNGNTYzM0E2QTJFMTJBRkJDMzE0NDQ3RTYyMTIwQ0M2MTM1MDJBNjQ0NzEyNkUxNDg1REU4RjBBMDA4MEMwRkFGNDgwOTc4RkM5QTA3MTUxNTNCM0NBNjg3RURFQTBCNDc2RDY4QUQ5MDEzMkVCNDdDNEUxMzhGOTY1OTFFQzZEQ0VCMDU3MDJBMTlCNEQ5MDk5M0M1MTg5RDBGQTZCOTgxQjRDQzcwQUZDREU1NDFDRjAzMUNBQjEzQTZFQ0Y1OTIyNTAyMzRGREJDMzk4MjlFREIzRjMxMUNGQ0IxNEQwRUFDRUY2MjU5NjI2RUE2OENFN0JDREVFMEU2QzNCQzdCMEY4RkFBQkU3OEY3N0ZBNkRCRkZCNzIwQTZEQkFBN0FDMTU2OEREMTY0RDcwMUU4NTgzNkVCNkNEN0ZFQTk4MTYwNzBBM0UyMDkwOTc0QkFFQTQ3NTIzNEE2ODg1NTc5OUM3OUEzMDdEODFGN0Q1Mzwvc2VuZD48cmVjZWl2ZT4qPC9yZWNlaXZlPjwvdHJhbnNtaXQ+CgkJPHRyYW5zbWl0PjxzZW5kPjg0RTgwMDA1RjhCRjdCMTE1MzA5OUE2NDU2Q0M0NkZDQUM4MDA2MzcyQTFBNjNEQjFFQUU3MUJFNEI0NTAyOTVDNjI5Q0Q2MENGNTYzMkRGQzY2Qjg2MzNFMTMyRTkwREEyRjQ4QjBBODUwQkYwMUYwNzJEQTU3MEIyRUM2NDkyMkJGODQ5M0QwMDRFMThBQjE1RDE3M0FCNEI3QzFFNzcwMDI1QkJEMDk4QUFBRjAyRDY3NUVFNTE0QjgyNzFFM0Q0MzRENjQyN0UxNzY1NzM0QzM0QkQzRDZBQkUzNjVEN0I5RkFCNDI0MEM4QUU3QzUxQzU4QzY2NkUzRkE0NDJEQjFFQTYwRDg4NUEwNTJBRTZGQTAxQUFCRTRDMzQxNDdBRkM5OEEyQzNENEIyREEzRDg1RjUwNjE1RDkwQTM5ODkxODVEQzA3REJBMzg5NEY3NUNDNUEzM0U4QTk3MjU1OEJFMTM2NEJCRUQ3NkJBMzM0N0RGNzBBMjVENkEyODVDQkI2NjJFMTZBQjFFMTY5MkUzMUREQTIyOEJEMDc4Mzg5MUNCRkI2ODQ1NUM4QjQ2NUU1OTc2Q0MyM0QyNEQzMDE1RTM1Qzk3M0RDQjdDREFBRjFGNzEzOEE5QkIzNzg4QzQ2MTc0QkUzOTU3MkIwNEU0OTE1MDgyPC9zZW5kPjxyZWNlaXZlPio8L3JlY2VpdmU+PC90cmFuc21pdD4KCQk8dHJhbnNtaXQ+PHNlbmQ+ODRFODAwMDZGOEQ2NzEwRTMzRDJDRjBCRjJBRUJFMzRBMTE5RDJENjkxQTNCRTE5RjkzNDk4NkU0MTdEQzJFNTA1MUFDRDgzRkE1QjgyMDBCNDgxMkQ5QjQyNkQwRTJFRjJBN0FERUI1NTkyOUM4NDMzMjg5RUQyMTlGQjI5QTA2NzZFRDdEODExNTM5NjUwNzkyQkI0OTA0QUI2NTAzQUQ0RkM2QTUzMEMzODMxNkY3NjlERkI5NkU5NUNGQ0FDNUFGNzA0NEI1NUFDQUYzODk2MEQ0MUFERUVBOTg4MkM4NjEzNzQyNUIyQ0RDOTJBREFCRkI5NzMzQzFEQkY3NzU0MDk4RDAyNDdFNDY3MTlGQjhDQkVFRTQzMEREMEY0NDQ2MDVDMjA3NkJFM0I3MUFDQ0M1RUI3QkMzN0ZEQUVDNkU5RkQxODdCNUMyMTI0REEwNzYyNkQ5ODY4REZDM0JCMTFBNjQwNDhEMTMyN0Q4M0Q1RThENTkwMkYyMjFCMjAzRTc4RDVEQzNGRTlCNEJGMjJCOTVDNDREREQxMEQ0RjUzODhCRTRGNkU3RUJERkZFNEQxODUxRTQ3RTBGMUVCNUUwOThDRjBBMUI1NTkxNTYyNkU2OTU5RDg0N0MzNzVEMThFMzZCQkQzOEQ1OTQwQTI5NEZCRTU8L3NlbmQ+PHJlY2VpdmU+KjwvcmVjZWl2ZT48L3RyYW5zbWl0PgoJCTx0cmFuc21pdD48c2VuZD44NEU4MDAwN0Y4QUYxMzgxNzZGM0E5ODVCMTFBQjk2NDI2QkZCREVFNDNBNUVFQUUxMkJDNDc3QzlFQkQ0MzIzMERDQTZEOEQ0QTE1M0RGMkEyN0U5MTQyNzYwQjlGMjE0Njg3RDI4NEYxODNCRTNDQ0IyMzVEMDA4QUMxQjgyMjE4RDMyQTdDN0EwNUUzMTE2REVCOTUxNTI0Q0E1RDNGREU3NDg0MDc5QzdBODg5OUY4RTgyMERFN0RCMTQ5MUNCMDREQUQwMDY3RjREQUFFNkYyRTMyRkNBQTkyNjlDNzFDODRCMDkwNzg0ODFCRkNFQ0IyNThCOUIwNUY0RDJGMUM1N0U2QzMyNDNEMzExNTlCMzQyQzIxNEJEMzM5ODZDNjFGRUFGOUE3REMwNTY4MzMzRUIxRkUxMjI2REQ2NTI3MjQxM0RFMTQ5NkZDQTZEQzIzMDUxOTI4NkQ3MkIyNjFBMjUyNkJGRTYyMDc0Q0Y0REI1MzdEMkRCODEyMENGMzhEMDk4Qzg3QzVGRThEMkZCNTJGQTRCNUFFMkZEQTBGMzRGODRBMjFGMUYyODRBMjc4RUVBNDQ3MDQ5NTk1QTlFMTBBODBFNEUxQ0E3RUQwQkYxMDVFNzZFMzU3NjE1RTZBMjFDRTMyNDQzRUVENEJDMkMwNTI5NDwvc2VuZD48cmVjZWl2ZT4qPC9yZWNlaXZlPjwvdHJhbnNtaXQ+CgkJPHRyYW5zbWl0PjxzZW5kPjg0RTgwMDA4RjgyMDYyQTI1NzJCMUIwQ0ZFN0E2NEIyNUFFNjNCMjg5QTdCNTJGODBGM0I3OTk0RTcyOUY3QzBBRjQ2RDA3NDc4Q0MxQkI2N0Y2RTZFOTcyNDg3M0FDMDE1QjBDNUEwNjMwNEQ0MEZGOEZBRjgyNTc3OTk5MjVFRDNBQzFEMjcwRDhFRjM2RDI0QjREMjU2MzA2MTUyRDg1NzBBN0FCRjExMDQ3MDAzNjYyQjM0Q0ExNkM0NkRBRDgwNThFQkNDQ0M5QjBFMTk5Q0U4Q0Q5QzgxOTJEQTg0NTY4Mzc5MzJFODlEMzFDRUE3NzIyMUIwMkZCQzU0Qjc3QUI4OEMyNDc2RUM1RTY3MTlDNjlENEYwNjNDRjEyMzIxQTFDM0MwQUUyOUU0NEI5NDREMEY5OEM0QjlEOTBFMTgxQTY1N0ZFNkVFOTZDNjMwOEMyNUJCRjczNjg1MkMxMTNEMkQ1QkYxMkVENUU3QjY4NDU3NUE5RDlFMjQ4QUY3MTZCOUQxNzBCRTA3MEVBODdCMkQ4MTUzMTYyMDVFOTVEQTFEMzNDREY2M0U0REM1QzkxOEUwRjBCQjY1MjJGOUQxMUVGNzU0MEREQTcwRjBEMjRGMUVBOEQzMjIzRUJBNDBEQUMyRjdEQ0M5NkMzQ0ZGNDcxOUY3PC9zZW5kPjxyZWNlaXZlPio8L3JlY2VpdmU+PC90cmFuc21pdD4KCQk8dHJhbnNtaXQ+PHNlbmQ+ODRFODAwMDlGODI1MzExRTJFOTU3QkVGRDY4NjY3M0M0MTJBNkI3QTk4QTJFREM2RkQ1RDY5MjQ3NjNEQTlENTA3MzBFMkY0RUM0MjI2Q0IxODIyRDNFNzJFOUEyMERBMTc5MjQ3MEI0QTJERUIxQ0MxQzEyQjE0N0MzQUQxQUFDNzE3MTBDRTExN0I0NjUwQTRBMEFEQjExRENBRkREODNCNDQyMEVCODI0Mjg4QjQ4RjRFQUJGNzAxQzY5RTMxOTJERjIxMTU2QUU2RjlFOEY5MjBDNkRGN0RDMDI3MTkxOUQ0ODUxRjlBMjYxMENCRjAzQjRERkE4RjFENUZGQkFFQ0IwOTc0RjA2NEJDMDU2OTBGRjYwNjEwMzRGNzQ0NzgxQ0Q1NTUzMUQwMzUxOTk1NUQ0QURBMkU1RUU0NDFEOEI1QTQwQ0VBNzE5Njc1MTAzNjdGOUVCNTZEMDdGNTBBMDIyRTEyOUM5QjFDQzQ1N0FCRDVBRjMxOUNCRjU0Mzc0NUQ5MDg1M0VGMDczNURFQURCNjYwQTFDNTM4ODc1NkQyODI0NzA0N0JBNTQ5MEM3OUYwNzY1QTg4NzFENEM2Q0IyNTZGN0I0REM1QUIzNUMyNTY3QkYzQ0EzNDk5QkI5NTVCNjAxMjZGQ0Q5OEIyNjhDMDE3OTE8L3NlbmQ+PHJlY2VpdmU+KjwvcmVjZWl2ZT48L3RyYW5zbWl0PgoJCTx0cmFuc21pdD48c2VuZD44NEU4MDAwQUY4NkYwMzBDMzhFN0ZCNkFERDk5REVEMTcyMzRDMzM1MzBDMTExRTcxRkJERTlBMDNGRUQzQjNBOTA4NkQ2Q0ZFMjMwMTBBQ0YxNkY4NkM5M0U2NzdEQTM3OUQ0QTU4QUVCNDUyMzNFODhFMUM1MzIyOUQ0RUI3QjY5MkI1QkI1Q0E4MDI5QUMyQjI1OEQzQjFEMTA5NUQ3MDBBQUZBQUNDMDQ5QkU2RjIxNEFBRjgyNjgyMzdBQzgzQjkxMjVGN0JGNzNFNzhCRjFCN0E3OEJFMkJBMTAyMDgwNDlCQTkzMzNEREU3NzgwRDIyREVEMkQyMDY0NEQ1OTNCNjBBMTg0QkM1NzNCMjIyOEUwRDAyODBCNTFEQ0ZDNzBCMjYyOTJEOTExMDY3RDBFMkNEOUEyNDBEODY4RUFDMzkzMkJCNzkxM0MzRkEwMzg4RDczNDdDRTNBMUIyQjYxQUYxOUYxNjU3Qzc4RkM5NUIwMzRCNUIwODY5REZBQ0Q0NDA0ODg5RjU1RTQ1NzJGNjlFM0YzRDJCRTE3RjI5MkIxODBGOTkwNkI3MEY2MEJDNEZBMDJGOTkyMENDOUQyRTNEMTgyQzEzMUFBNEVGQUJDQzFBMjYzOTY0MTBGRTY0NDUzQ0MyQjlDNEJBQzhEMTk4QkRBMjwvc2VuZD48cmVjZWl2ZT4qPC9yZWNlaXZlPjwvdHJhbnNtaXQ+CgkJPHRyYW5zbWl0PjxzZW5kPjg0RTgwMDBCRjgzMTM2RkE0RjFBMDgzNDI5REYxQTk0QTg0QTNDMkIzQzQxNDQ1MzYzNzA2OUEwMTlCRTZDMTBFMTEzQUY3QUVGMTZBQUQ1N0QyN0RDRDM1M0NDMTMwRTc3RDA0QTc4Q0MzRTY0MzlCNzhEQUNGNTJFQjE4RDUxRjQ0NzUyODE4QTYxMjVEMEU0RUI1RDA3RjhCRTQ5RjRBNzUwRkY0OUVERjc1MzJCRjkwQTU5RjMxQTREN0FGODFCOUJFRTEwQThDREQ2QzBCRDIwMTRGQzAwQkZBQ0JGODk1OEZCMjYwMUI2NTUxODI3NUVGOTg2RTREQjAzMEJEQzM5RUNFRThGNjRGNjExNjI3MUJEQzBFNDUxQ0U3MkQxNjg1NTA5RjM0MTE2MjM2RjcxQTY5MTAzNEYzOEExNjE4QTc2NEEzODA1MUJGOEY1QzhFRkQ1RUJFQTVBRTY0Q0FEMDRDNkZEMjkwMkM1NEI0NjEzRjMzNzNDNjAwOTM1RDg3OTU1MzNBRDlBM0MwMDU3RjhDQkVERkU0RjAwQzk1NjA3NDE2QTQxMTkyODlERTU5QjAxNEIxNEJGNkJBQ0M1MzUzRjQzRjFFRERDNjQ1QUJBQUFFRTdDODNERTQ5NTA5N0JFMjI0QUQ3QkFDQjNEQzFBODBFPC9zZW5kPjxyZWNlaXZlPio8L3JlY2VpdmU+PC90cmFuc21pdD4KCQk8dHJhbnNtaXQ+PHNlbmQ+ODRFODAwMENGOEQwMkNFODNBNjEzRkIxRDhFODhCQUEzODc1RDBEOUI4NkRFOTM4NDZCNDFFODU0MTM2Q0ZGQzZGNjk0Q0JBRUE4QjI5MkYwRkU0MDg0RTcxNTM2OUIyNDk1NjlERDIzMDczN0Y2QzFGN0NGOEU2QjFEQkNENEFERDhBNjgxNTBDM0Q4QjE0RkExODlFRkYwRkQ5QUFGRTFDRjVFRDA2NzExMUVCMDgwNzZCNDc0MUNBRDZDRjdCRTMyNjdENUI2NzJBMDdFOTlBNDBDNEIyMzdBMEJFRkJCMkQ4RTNDMkQyMjA2OEM0OUYxQUYxMEY4OEI0RDgxNjk5OTg5Q0JBQzFCRjczRDQ1MkJFOTE2QzE1NkJDQ0Q3OUFFRjdBNjYxMjEwQkY1NUFCNjdCMDE4NTM0RTU4QjFCQzlDQjQ0QTg2RDVCQjk3MEY0RjRFQjgwMzc0NTc5NkYzRDA4NDhFNzNGRDU2RjExQzNFN0FBMkJFNUYzQjAwMDgyNDE1RDg0QTJCRkE5NjZCQTI0NDMyRENERDE5MTM0MUQyMTAxNjc0NzZFNDgyNTU5NEVBN0JFNzE1ODUwNjVGOTVBM0JBODU3QjgwRjdGMTBDQ0RENzY2Nzg1NzQ1N0QxQzlGOTUwODFGN0FBRjMxMUM3Q0QyODA8L3NlbmQ+PHJlY2VpdmU+KjwvcmVjZWl2ZT48L3RyYW5zbWl0PgoJCTx0cmFuc21pdD48c2VuZD44NEU4ODAwREU4ODNBNDQzNUNDN0REOUE0RjE2MTZFNkE0NjE0M0NDNDlCRDdDQjg3MjBGNkJFNDRFRDgxMjVFQkYyRTlFN0EwNUJGN0FGOEQ0OEUxQzUwRUJFM0Y0Nzk5NUI1QTlBRDA5MzRDMURCMDMyMDQwNjQ2MkY0MTE4NUU5ODAyN0U1QTcxMTE3RkI1NDk5NDkxNjJCQUU0REJEQTlEM0NGMjhEMUZDNTQzRUU2NDk1NTYyQzcwRkFDMTAyQTBCRDBBREVEMkUzMTg1NTI0NzNGQjQ4RUIzQTk5QzhCMjlDNTVGOUQ2MzRDMjQxQjM3NjcxNzFGOEY0Rjg3NjM2M0YyOEM0MDkwNUI4MTRBNUEwMkU4QkQ5NTYxMjE0OTk2QzNDN0RBRkZGM0NENzRGRjc4RThFMjdCMTZENzBGQTBGNTFGNkE0OTE5QTQxMzA4RUE2QzZEQjFFNUJEMzA3NEQxNkZBM0VERDRBRTEwNDc5MkMxNTRGODlDRUVDRTQ2OEIwRDZGRkEzQTFCMzlCNUMwMjU5N0IzOEQ4OTAzOEZBREQ2M0U3NzA3MTE5QzM5NzE4ODQ0RjU3NUEzNUQ5M0Y4QUE2RjRDQzBGNUQ0QjYwQ0YyOTg8L3NlbmQ+PHJlY2VpdmU+KjwvcmVjZWl2ZT48L3RyYW5zbWl0PgoJCTx0cmFuc21pdD48c2VuZD44MDUwMzAwMDA4MEM0RTAxODhENzMwMzBGNjwvc2VuZD48cmVjZWl2ZT4qPC9yZWNlaXZlPjwvdHJhbnNtaXQ+CgkJPHRyYW5zbWl0PjxzZW5kPjg0ODIwMzAwMTA3RjJGRDEwODVBMDEwNEY3OEMxRkRGQzJEMDVGNjQyMTwvc2VuZD48cmVjZWl2ZT4qPC9yZWNlaXZlPjwvdHJhbnNtaXQ+CgkJPHRyYW5zbWl0PjxzZW5kPjg0RTYwQzAwNDgwQkU5NEI2NThDMUIwNDI0OEI5NEEwMEIwNUFGOEE0MURENjBCQ0IxRDJDOUY2ODM0QjEzOEVCQ0QzRjUyRUU3ODM3MDIzNjI4MzZFMEMxQzkyMTg5NEI1M0E4NjAzNUU2RDQwQzNENTQ0N0ZCNTlFMDkzNzE4MDEzRjhDN0M2QTg0QkNFNEVEOUU3MEYwNUM8L3NlbmQ+PHJlY2VpdmU+KjwvcmVjZWl2ZT48L3RyYW5zbWl0PgoJCTx0cmFuc21pdD48c2VuZD44MDUwMzAwMDA4MEM0RTAxODhENzMwMzBGNjwvc2VuZD48cmVjZWl2ZT4qPC9yZWNlaXZlPjwvdHJhbnNtaXQ+CgkJPHRyYW5zbWl0PjxzZW5kPjg0ODIwMzAwMTA3RjJGRDEwODVBMDEwNEY3OEMxRkRGQzJEMDVGNjQyMTwvc2VuZD48cmVjZWl2ZT4qPC9yZWNlaXZlPjwvdHJhbnNtaXQ+CgkJPHRyYW5zbWl0PjxzZW5kPjg0RTYyMDAwMjgwNjlGREI3RDY3OUU4NUExQzkyMzZBRjAzMTMwMEM1NkYwOTM1M0QxQzRFODhFNUZCNDUwNEFBMDRBMUFEOTAzM0FBMDJENDg0QUUxNTYyMjwvc2VuZD48cmVjZWl2ZT4qPC9yZWNlaXZlPjwvdHJhbnNtaXQ+CgkJPHRyYW5zbWl0PjxzZW5kPjg0RTIxMDAwRjhBREFBQkNFQTUwNzgxMkRGMEIyRjE0MDg4NjE4NEIwMkY5QkYxNDEzOEIzNDMxMUU1QUU3QjIzMzRBREYyQ0E4M0QwMEI0OEQ5RjlFMUI5MzkyNDRBNjc2NENDODkwQjY1ODE2NEFBMUJBMUFEODFDOTI4Mjk1NkQ5OEIyRTM5MUZBQjI3RTA4OUY2MjZEOTJEQzVDRkJBRjNCQ0EzMDI0MkJDQzNBQTdCNDRERDJGREY3MzFDRTUyMDYyODAxNTE4MzE3MzY4OTc1RkQ4MzNFREZGQzJCMUYzQ0Q1NTYzMzgxQkU0M0IyOUFDMTQ4QjQ1REFCMjk1RUE2ODMzRjU0MkE4NkRCQ0E3OUZBNDc4OEMwRjFFRERDQTJGRUJERENCNUEzNDk3NDMwMUZDQTVBMDJEOThBNEUxRkUxQUEwQjk0ODY0MzVDQjAyREQxREM3NUZBRDNFRjNGRDY0NDFDNkI3QzU5ODE4Q0RGQzhDMjk3RERDMjJCNDc0MjA2NTlCODVGRUNGREIyRjIxNzJDQzI1QjQ0ODIxODMxMjYwQTJEREJFMTY3MDY4RjIzQjA1NzJCQTg2NzNBMzU2REIzNDA5OThBODg5RDMxQjMyMDFDRjA1NTVBMjlFMjhCRDA1ODZDQzU3NzI5ODhCQTBDPC9zZW5kPjxyZWNlaXZlPio8L3JlY2VpdmU+PC90cmFuc21pdD4KCQk8dHJhbnNtaXQ+PHNlbmQ+ODRFMjkwMDEyODc4MjE1MEE3NDA1MzdBMjU3RUU4Nzg0MTNCMUUyMEZBMjRBMDFGRTdEOTE4OUI0OEVCOUFFNjVGMTA4OUUxNzIyMDBFMUU0MjI5Qjc3MDI2PC9zZW5kPjxyZWNlaXZlPio8L3JlY2VpdmU+PC90cmFuc21pdD4KPC9zZXF1ZW5jZT4KPHNlcXVlbmNlIG5hbWU9ImNoZWNrU2VydmljZUhhc0JlZW5VcGRhdGVkIj4KCTxvcGVuPjxhaWQ+QTAwMDAwMDg0NDQ0RjEyODMxODYwMTAxMDE8L2FpZD48cmVjZWl2ZT4qOTAwMDwvcmVjZWl2ZT48L29wZW4+Cjwvc2VxdWVuY2U+CjwvR1RPU2NyaXB0Pg==</GTOScript>"
+    },
+    {
+      "offset": "0xf896c5",
+      "address": "0x615496c5",
+      "text": "qdOofonod.aot"
+    },
+    {
+      "offset": "0xf8b7da",
+      "address": "0x6154b7da",
+      "text": "Disabling all barring successful, but query was not"
+    },
+    {
+      "offset": "0xf8d8d1",
+      "address": "0x6154d8d1",
+      "text": "AllBarringServices"
+    },
+    {
+      "offset": "0xf8f152",
+      "address": "0x6154f152",
+      "text": "spn override : %s, mcc : %s, mnc : %s"
+    },
+    {
+      "offset": "0xf8f8c7",
+      "address": "0x6154f8c7",
+      "text": "ofono_call_barring_driver_register"
+    },
+    {
+      "offset": "0xf91ead",
+      "address": "0x61551ead",
+      "text": "ss:set callbarring:disable all"
+    },
+    {
+      "offset": "0xf936f9",
+      "address": "0x615536f9",
+      "text": "ss:request callbarring"
+    },
+    {
+      "offset": "0xf93710",
+      "address": "0x61553710",
+      "text": "Operator determined barring"
+    },
+    {
+      "offset": "0xf9372c",
+      "address": "0x6155372c",
+      "text": "org.ofono.CallBarring"
+    },
+    {
+      "offset": "0xf940a6",
+      "address": "0x615540a6",
+      "text": "BarringActive"
+    },
+    {
+      "offset": "0xf94698",
+      "address": "0x61554698",
+      "text": "ofono_call_barring_create"
+    },
+    {
+      "offset": "0xf964b6",
+      "address": "0x615564b6",
+      "text": "ss:set callbarring:change password"
+    },
+    {
+      "offset": "0xf984b7",
+      "address": "0x615584b7",
+      "text": "check_disconnected_message_arrived_unlocked"
+    },
+    {
+      "offset": "0xf9a40a",
+      "address": "0x6155a40a",
+      "text": "ril_call_barring_set_passwd_cb"
+    },
+    {
+      "offset": "0xf9adaa",
+      "address": "0x6155adaa",
+      "text": "ss:set callbarring:UNKNOW"
+    },
+    {
+      "offset": "0xf9b23b",
+      "address": "0x6155b23b",
+      "text": "OFONO_CALL_BARRING_INTERFACE_SUPPORT"
+    },
+    {
+      "offset": "0xf9be8e",
+      "address": "0x6155be8e",
+      "text": "NO CARRIER"
+    },
+    {
+      "offset": "0xf9eaf4",
+      "address": "0x6155eaf4",
+      "text": "RIL_REQUEST_CHANGE_BARRING_PASSWORD"
+    },
+    {
+      "offset": "0xfa5b04",
+      "address": "0x61565b04",
+      "text": "context contains a carriage return"
+    },
+    {
+      "offset": "0xfa7bf1",
+      "address": "0x61567bf1",
+      "text": "%s : not support for call barring! "
+    },
+    {
+      "offset": "0xfee16b",
+      "address": "0x615ae16b",
+      "text": "ppGa)"
+    },
+    {
+      "offset": "0xfee1f6",
+      "address": "0x615ae1f6",
+      "text": ")ppG()"
+    },
+    {
+      "offset": "0x100a493",
+      "address": "0x615ca493",
+      "text": "\"BPpG"
+    },
+    {
+      "offset": "0x10bc207",
+      "address": "0x6167c207",
+      "text": "DQppG"
+    },
+    {
+      "offset": "0x10f27ad",
+      "address": "0x616b27ad",
+      "text": "<apn value=\"airtelnet.es\">"
+    },
+    {
+      "offset": "0x112eb77",
+      "address": "0x616eeb77",
+      "text": "set OFONO_CALL_BARRING_INTERFACE_SUPPORT 0"
+    },
+    {
+      "offset": "0x112ed15",
+      "address": "0x616eed15",
+      "text": "  iwasm --disable-bounds-checks --max-threads=1 /etc/ofonod.aot &"
+    },
+    {
+      "offset": "0x112ed7e",
+      "address": "0x616eed7e",
+      "text": "  run_xril -- -d serial:/dev/ttyRIL_SIM1 -d serial:/dev/ttyOneTrack &"
+    },
+    {
+      "offset": "0x112f1d1",
+      "address": "0x616ef1d1",
+      "text": "ro.product.device.screenshape=rect"
+    },
+    {
+      "offset": "0x1130ff7",
+      "address": "0x616f0ff7",
+      "text": "  <!-- This is included last so local configuration can override what's"
+    },
+    {
+      "offset": "0x1147068",
+      "address": "0x61707068",
+      "text": "0x0B66[MITSUBISHI_ELECTRIC_AUTOMATION_THAILAND_COMPANY_LIMITED],0x0B65[THE_APACHE_SOFTWARE_FOUNDATION],0x0B64[NING_BO_KLITE_ELECTRIC_MANUFACTURE_CO_LTD],0x0B63[INNOLUX_CORPORATION],0x0B62[NOVEA_ENERGIES],0x0B61[SENTEK_PTY_LTD],0x0B60[RATOC_SYSTEMS_INC],0x0B5F[RIVIEH_INC],0x0B5E[CELLCONTROL_INC],0x0B5D[FUJIAN_NEWLAND_AUTO_ID_TECH_CO_LTD],0x0B5C[EXPONENTIAL_POWER_INC],0x0B5B[SHENZHEN_IMAGINE_VISION_TECHNOLOGY_LIMITED],0x0B5A[H_P_SHELBY_MANUFACTURING_LLC],0x0B59[VERSA_GROUP_B_V],0x0B58[TOKAI_DENSHI_INC],0x0B57[CONVERTRONIX_TECHNOLOGIES_AND_SERVICES_LLP],0x0B56[BORA_VERTRIEBS_GMB_H_CO_KG],0x0B55[H_G_M_AUTOMOTIVE_ELECTRONICS_INC],0x0B54[EMOTION_FITNESS_GMB_H_CO_KG],0x0B53[SHENZHEN_KAADAS_INTELLIGENT_TECHNOLOGY_CO_LTD],0x0B52[ZIIP_INC],0x0B51[FUN_FACTORY_GMB_H],0x0B50[MESH_SYSTEMS_LLC],0x0B4F[BREEZI_IO_INC],0x0B4E[ICP_SYSTEMS_B_V]"
+    },
+    {
+      "offset": "0x11527c4",
+      "address": "0x617127c4",
+      "text": "0x04F3[CEREVAST_MEDICAL],0x04F2[IN_DREAMER_TECHSOL_PRIVATE_LIMITED],0x04F1[THEBEN_AG],0x04F0[KOSI_LIMITED],0x04EF[DAISY_WORKS_INC],0x04EE[AUXIVIA],0x04ED[R9_TECHNOLOGY_INC],0x04EC[MOTOROLA_SOLUTIONS],0x04EB[BIRD_HOME_AUTOMATION_GMB_H],0x04EA[PACIFIC_BIOSCIENCE_LABORATORIES_INC],0x04E9[BUSCH_JAEGER_ELEKTRO_GMB_H],0x04E8[STABILO_INTERNATIONAL],0x04E7[REHABTRONICS_INC],0x04E6[SMART_SOLUTION_TECHNOLOGY_INC],0x04E5[AVACK_OY],0x04E4[WOODENSHARK],0x04E3[UNDER_ARMOUR],0x04E2[ELLIE_GRID],0x04E1[REACTEC_LIMITED],0x04E0[GUARDTEC_INC],0x04DF[EMERSON],0x04DE[LUTRON_ELECTRONICS_CO_INC],0x04DD[4MOD_TECHNOLOGY],0x04DC[IOTTIVE_OPC_PRIVATE_LIMITED],0x04DB[ENGINEERED_AUDIO_LLC]"
+    },
+    {
+      "offset": "0x1156180",
+      "address": "0x61716180",
+      "text": "0x02CD[BMA_ERGONOMICS_B_V],0x02CC[EIJKELKAMP_SOIL_WATER],0x02CB[AINA_WIRELESS_INC],0x02CA[ABOV_SEMICONDUCTOR],0x02C9[PAY_RANGE_INC],0x02C8[ONE_SPAN],0x02C7[ELECTRONICS_TOMORROW_LIMITED],0x02C6[AYATAN_SENSORS],0x02C5[LENOVO_SINGAPORE_PTE_LTD],0x02C4[WILSON_SPORTING_GOODS],0x02C3[TECHTRONIC_POWER_TOOLS_TECHNOLOGY_LIMITED],0x02C2[GUILLEMOT_CORPORATION],0x02C1[LINE_CORPORATION],0x02C0[DASH_ROBOTICS],0x02BF[REDBIRD_FLIGHT_SIMULATIONS],0x02BE[SEGURO_TECHNOLOGY_SP_Z_O_O],0x02BD[CHEMTRONICS],0x02BC[GENEVAC_LTD],0x02BB[KOHA_CO_LTD],0x02BA[SWISSPRIME_TECHNOLOGIES_AG],0x02B9[RINNAI_CORPORATION],0x02B8[CHRONO_THERAPEUTICS],0x02B7[OORT_TECHNOLOGIES_LLC],0x02B6[SCHNEIDER_ELECTRIC],0x02B5[HANSHIN_ELECTRIC_RAILWAY_CO_LTD]"
+    },
+    {
+      "offset": "0x11570cc",
+      "address": "0x617170cc",
+      "text": "0x0237[MSHELI_S_R_L],0x0236[PITPATPET_LTD],0x0235[QRIO_INC],0x0234[FENG_FAN_BEI_JING_TECHNOLOGY_CO_LTD],0x0233[SHENZHEN_SU_LONG_COMMUNICATION_LTD],0x0232[X_SENSO_SOLUTIONS_KFT],0x0231[ETA_SA],0x0230[FOSTER_ELECTRIC_COMPANY_LTD],0x022F[HUAMI_SHANGHAI_CULTURE_COMMUNICATION_CO_LTD],0x022E[SIEMENS_AG],0x022D[LUPINE],0x022C[PHARYNKS_CORPORATION],0x022B[TESLA_MOTORS],0x022A[STAMER_MUSIKANLAGEN_GMBH],0x0229[MUOVERTI_LIMITED],0x0228[TWOCANOES_LABS_LLC],0x0227[LIFE_BEAM_TECHNOLOGIES],0x0226[MERLINIA_A_S],0x0225[NESTL_NESPRESSO_S_A],0x0224[COMARCH_SA],0x0223[PHILIP_MORRIS_PRODUCTS_S_A],0x0222[PRAXIS_DYNAMICS],0x0221[MOBIQUITY_NETWORKS_INC],0x0220[MANUS_MACHINA_BV],0x021F[LUSTER_LEAF_PRODUCTS_INC]"
+    },
+    {
+      "offset": "0x117ca2c",
+      "address": "0x6173ca2c",
+      "text": "The Flow Specification command is used to specify the flow parameters for the traffic carried over the ACL connection identified by the Connection_Handle."
+    },
+    {
+      "offset": "0x118f280",
+      "address": "0x6174f280",
+      "text": "NO CARRIER"
+    },
+    {
+      "offset": "0x11a162d",
+      "address": "0x6176162d",
+      "text": "sv?\"sv?Hrv?oqv?"
+    },
+    {
+      "offset": "0x11d6385",
+      "address": "0x61796385",
+      "text": "pv?oqv?Hrv?\"sv?"
+    },
+    {
+      "offset": "0x12559d4",
+      "address": "0x618159d4",
+      "text": "rc_override_count"
+    },
+    {
+      "offset": "0x1257f57",
+      "address": "0x61817f57",
+      "text": "adlua"
+    },
+    {
+      "offset": "0x1279074",
+      "address": "0x61839074",
+      "text": "Error when evaluating the volume expression '%s'"
+    },
+    {
+      "offset": "0x12791d8",
+      "address": "0x618391d8",
+      "text": "specify when to evaluate expressions"
+    },
+    {
+      "offset": "0x1279d6c",
+      "address": "0x61839d6c",
+      "text": "Error when evaluating the expression '%s' for enable"
+    },
+    {
+      "offset": "0x127e158",
+      "address": "0x6183e158",
+      "text": "Error when evaluating the expression '%s'."
+    },
+    {
+      "offset": "0x128589c",
+      "address": "0x6184589c",
+      "text": "set custom HTTP headers, can override built in default headers"
+    },
+    {
+      "offset": "0x1285910",
+      "address": "0x61845910",
+      "text": "override User-Agent header"
+    },
+    {
+      "offset": "0x128593c",
+      "address": "0x6184593c",
+      "text": "override referer header"
+    },
+    {
+      "offset": "0x1285c1c",
+      "address": "0x61845c1c",
+      "text": "Override the HTTP method or set the expected HTTP method from a client"
+    },
+    {
+      "offset": "0x1286a10",
+      "address": "0x61846a10",
+      "text": "(lua`"
+    },
+    {
+      "offset": "0x1286a28",
+      "address": "0x61846a28",
+      "text": "@luah"
+    },
+    {
+      "offset": "0x1291b48",
+      "address": "0x61851b48",
+      "text": "Override major brand"
+    },
+    {
+      "offset": "0x129c890",
+      "address": "0x6185c890",
+      "text": "Not received any RTCP packets yet, inferring peer port from the RTP port"
+    },
+    {
+      "offset": "0x129c8dc",
+      "address": "0x6185c8dc",
+      "text": "Not received any RTP packets yet, inferring peer port from the RTCP port"
+    },
+    {
+      "offset": "0x12b5af0",
+      "address": "0x61875af0",
+      "text": "crypto.sign convert to absoluate path failed"
+    },
+    {
+      "offset": "0x12b5f34",
+      "address": "0x61875f34",
+      "text": "screenShape"
+    },
+    {
+      "offset": "0x12b7dc4",
+      "address": "0x61877dc4",
+      "text": "onShow"
+    },
+    {
+      "offset": "0x12bb420",
+      "address": "0x6187b420",
+      "text": "org.ofono.CallBarring"
+    },
+    {
+      "offset": "0x12bbec8",
+      "address": "0x6187bec8",
+      "text": "CallBarring"
+    },
+    {
+      "offset": "0x12bbf48",
+      "address": "0x6187bf48",
+      "text": "ss:request callbarring"
+    },
+    {
+      "offset": "0x12bbf60",
+      "address": "0x6187bf60",
+      "text": "failed to request callbarring "
+    },
+    {
+      "offset": "0x12bbf80",
+      "address": "0x6187bf80",
+      "text": "ss:set callbarring"
+    },
+    {
+      "offset": "0x12bbfa0",
+      "address": "0x6187bfa0",
+      "text": "failed to set callbarring "
+    },
+    {
+      "offset": "0x12bbfbc",
+      "address": "0x6187bfbc",
+      "text": "ss:set callbarring:change password"
+    },
+    {
+      "offset": "0x12bbff0",
+      "address": "0x6187bff0",
+      "text": "failed to change callbarring passward "
+    },
+    {
+      "offset": "0x12bc018",
+      "address": "0x6187c018",
+      "text": "ss:set callbarring:disable all"
+    },
+    {
+      "offset": "0x12bc044",
+      "address": "0x6187c044",
+      "text": "failed to disable all callbarring "
+    },
+    {
+      "offset": "0x12bc068",
+      "address": "0x6187c068",
+      "text": "ss:set callbarring:disable all incoming"
+    },
+    {
+      "offset": "0x12bc0c8",
+      "address": "0x6187c0c8",
+      "text": "ss:set callbarring:disable all outgoing"
+    },
+    {
+      "offset": "0x12bc608",
+      "address": "0x6187c608",
+      "text": "OFONO_CALL_BARRING_INTERFACE_SUPPORT"
+    },
+    {
+      "offset": "0x12bcd88",
+      "address": "0x6187cd88",
+      "text": "call barring service %s changed to %s in slot[%d] "
+    },
+    {
+      "offset": "0x12c169c",
+      "address": "0x6188169c",
+      "text": "request-callbarring"
+    },
+    {
+      "offset": "0x12c16b0",
+      "address": "0x618816b0",
+      "text": "request callbarring (enter example : request-callbarring 0 )"
+    },
+    {
+      "offset": "0x12c16f0",
+      "address": "0x618816f0",
+      "text": "set-callbarring"
+    },
+    {
+      "offset": "0x12c1700",
+      "address": "0x61881700",
+      "text": "set callbarring (enter example : set-callbarring 0 AI 1234 [slot_id][facility][pin2])"
+    },
+    {
+      "offset": "0x12c1758",
+      "address": "0x61881758",
+      "text": "get-callbarring"
+    },
+    {
+      "offset": "0x12c1768",
+      "address": "0x61881768",
+      "text": "get callbarring (enter example : get-callbarring 0 VoiceIncoming [slot_id][call barring key])"
+    },
+    {
+      "offset": "0x12c17c8",
+      "address": "0x618817c8",
+      "text": "change-callbarring-passwd"
+    },
+    {
+      "offset": "0x12c17e4",
+      "address": "0x618817e4",
+      "text": "change callbarring passwd (enter example : change-callbarring-passwd 0 1234 2345 [slot_id][old passwd][new passwd])"
+    },
+    {
+      "offset": "0x12c1858",
+      "address": "0x61881858",
+      "text": "disable-all-callbarrings"
+    },
+    {
+      "offset": "0x12c1874",
+      "address": "0x61881874",
+      "text": "disable all callbarrings (enter example : disable-all-callbarrings 0 2345 [slot_id][passwd])"
+    },
+    {
+      "offset": "0x12c2364",
+      "address": "0x61882364",
+      "text": "telephonytool_cmd_disable_all_call_barrings"
+    },
+    {
+      "offset": "0x12c3398",
+      "address": "0x61883398",
+      "text": "telephonytool_cmd_set_call_barring"
+    },
+    {
+      "offset": "0x12c33bc",
+      "address": "0x618833bc",
+      "text": "telephonytool_cmd_get_call_barring"
+    },
+    {
+      "offset": "0x12c33e0",
+      "address": "0x618833e0",
+      "text": "telephonytool_cmd_change_call_barring_passwd"
+    },
+    {
+      "offset": "0x12e75c8",
+      "address": "0x618a75c8",
+      "text": "unshift"
+    },
+    {
+      "offset": "0x12ebae0",
+      "address": "0x618abae0",
+      "text": "onShow"
+    },
+    {
+      "offset": "0x12ef114",
+      "address": "0x618af114",
+      "text": "_onShow"
+    },
+    {
+      "offset": "0x12ef130",
+      "address": "0x618af130",
+      "text": "lifecycle hook function onShow executed!"
+    },
+    {
+      "offset": "0x12ef170",
+      "address": "0x618af170",
+      "text": "page's lifecycle hook function onShow executed error"
+    },
+    {
+      "offset": "0x12f007c",
+      "address": "0x618b007c",
+      "text": "HEART_RATE"
+    },
+    {
+      "offset": "0x12f59a0",
+      "address": "0x618b59a0",
+      "text": "app's lifecycle hook function onShow executed!"
+    },
+    {
+      "offset": "0x12f59e4",
+      "address": "0x618b59e4",
+      "text": "app's lifecycle hook function onShow executed error"
+    },
+    {
+      "offset": "0x12f8208",
+      "address": "0x618b8208",
+      "text": "borderRightWidth"
+    },
+    {
+      "offset": "0x12f9098",
+      "address": "0x618b9098",
+      "text": "_onShow"
+    },
+    {
+      "offset": "0x12f99e8",
+      "address": "0x618b99e8",
+      "text": "borderRightColor"
+    },
+    {
+      "offset": "0x12f9b90",
+      "address": "0x618b9b90",
+      "text": "indicatorRight"
+    },
+    {
+      "offset": "0x12fc668",
+      "address": "0x618bc668",
+      "text": "processOnShowLifecycle"
+    },
+    {
+      "offset": "0x13007a8",
+      "address": "0x618c07a8",
+      "text": "deleteRpkFiles"
+    },
+    {
+      "offset": "0x1300a1c",
+      "address": "0x618c0a1c",
+      "text": "[AIOTJS] [%s:%d] %s: override dir"
+    },
+    {
+      "offset": "0x1300ba0",
+      "address": "0x618c0ba0",
+      "text": "rpk_install_"
+    },
+    {
+      "offset": "0x1300d40",
+      "address": "0x618c0d40",
+      "text": "installRpk"
+    },
+    {
+      "offset": "0x1300d4c",
+      "address": "0x618c0d4c",
+      "text": "(rpkfiles) != (nullptr)"
+    },
+    {
+      "offset": "0x1300d64",
+      "address": "0x618c0d64",
+      "text": "bool ferry::PackageManager::installRpk(uv_loop_t*, ferry::FrameworkExt*, const char**, int, ferry::rpk_install_callback_param*)"
+    },
+    {
+      "offset": "0x1300e24",
+      "address": "0x618c0e24",
+      "text": "(rpkfiles_size) >= (1)"
+    },
+    {
+      "offset": "0x1300e98",
+      "address": "0x618c0e98",
+      "text": "(strlen(rpkfiles[i])) < (256)"
+    },
+    {
+      "offset": "0x1300f98",
+      "address": "0x618c0f98",
+      "text": "[AIOTJS] [%s:%d] rpkfile can't get package name!"
+    },
+    {
+      "offset": "0x1301034",
+      "address": "0x618c1034",
+      "text": "[AIOTJS] [%s:%d] %s: rpkfile: %s not exist !"
+    },
+    {
+      "offset": "0x1301064",
+      "address": "0x618c1064",
+      "text": "/rpk_install_XXXXXX"
+    },
+    {
+      "offset": "0x13013a4",
+      "address": "0x618c13a4",
+      "text": "[AIOTJS] [%s:%d] rpkfile: can't get package name!"
+    },
+    {
+      "offset": "0x13013d8",
+      "address": "0x618c13d8",
+      "text": "[AIOTJS] [%s:%d] rpk fingerprint copied."
+    },
+    {
+      "offset": "0x13014fc",
+      "address": "0x618c14fc",
+      "text": "[AIOTJS] [%s:%d] %s: rpk install: %s %s success"
+    },
+    {
+      "offset": "0x1302088",
+      "address": "0x618c2088",
+      "text": "[AIOTJS] [%s:%d] dom_get_element_attr error: style function not evaluated"
+    },
+    {
+      "offset": "0x131614c",
+      "address": "0x618d614c",
+      "text": "override"
+    },
+    {
+      "offset": "0x1316970",
+      "address": "0x618d6970",
+      "text": "[%s] %s: id: %lu, name: %s, state turn to false, reset override"
+    },
+    {
+      "offset": "0x13169b4",
+      "address": "0x618d69b4",
+      "text": "[%s] %s: id: %lu, name: %s, state turn to true, reset override"
+    },
+    {
+      "offset": "0x1317288",
+      "address": "0x618d7288",
+      "text": "dnd_rule_refresh_override"
+    },
+    {
+      "offset": "0x131c350",
+      "address": "0x618dc350",
+      "text": "Failed servers list element #%llu: No more server address to evaluate"
+    },
+    {
+      "offset": "0x131e3c0",
+      "address": "0x618de3c0",
+      "text": "Level of allowedOperator MCC/MNC is higher or equal than previously evaluated one"
+    },
+    {
+      "offset": "0x131e720",
+      "address": "0x618de720",
+      "text": "Level of rule MCC/MNC is lower than previously evaluated allowedOperator, PPAR allowedOperator discarded"
+    },
+    {
+      "offset": "0x131e7c0",
+      "address": "0x618de7c0",
+      "text": "Level of GID's is higher or equal than previously evaluated one, PPR validated with actual levels and use PPAR condition for User Consent"
+    },
+    {
+      "offset": "0x131e84c",
+      "address": "0x618de84c",
+      "text": "Level of allowedOperator GID's is lower than previously evaluated rule, PPAR allowedOperator discarded"
+    },
+    {
+      "offset": "0x132884c",
+      "address": "0x618e884c",
+      "text": "extractBitsSetListInStaticASN1BitString: Evaluated bit number overflows output list capabilities (Value above 255)"
+    },
+    {
+      "offset": "0x133bcf0",
+      "address": "0x618fbcf0",
+      "text": "[%s] %s: timer arrived, executing period=%d"
+    },
+    {
+      "offset": "0x133d0cc",
+      "address": "0x618fd0cc",
+      "text": "[%s] %s: Now durring procedural task."
+    },
+    {
+      "offset": "0x134e184",
+      "address": "0x6190e184",
+      "text": "/dev/ttyS%lu"
+    },
+    {
+      "offset": "0x135d470",
+      "address": "0x6191d470",
+      "text": "/dev/ttyS3"
+    },
+    {
+      "offset": "0x135d5c4",
+      "address": "0x6191d5c4",
+      "text": "/dev/ttyBT%d"
+    },
+    {
+      "offset": "0x1361a40",
+      "address": "0x61921a40",
+      "text": "/dev/ttyMODEMD"
+    },
+    {
+      "offset": "0x1361a78",
+      "address": "0x61921a78",
+      "text": "/dev/ttySENSORD"
+    },
+    {
+      "offset": "0x1378406",
+      "address": "0x61938406",
+      "text": "NO CARRIER"
+    },
+    {
+      "offset": "0x13787e4",
+      "address": "0x619387e4",
+      "text": "/dev/ttyACM2"
+    },
+    {
+      "offset": "0x1378824",
+      "address": "0x61938824",
+      "text": "/dev/ttyS15"
+    },
+    {
+      "offset": "0x1378858",
+      "address": "0x61938858",
+      "text": "/dev/ttyS16"
+    },
+    {
+      "offset": "0x137888c",
+      "address": "0x6193888c",
+      "text": "/dev/ttyS17"
+    },
+    {
+      "offset": "0x13788c4",
+      "address": "0x619388c4",
+      "text": "/dev/ttyS18"
+    },
+    {
+      "offset": "0x1386ab8",
+      "address": "0x61946ab8",
+      "text": "/suspend_nsh"
+    },
+    {
+      "offset": "0x1386ac8",
+      "address": "0x61946ac8",
+      "text": "nsh blocking..... please wait switch to xr-log tool"
+    },
+    {
+      "offset": "0x1386b00",
+      "address": "0x61946b00",
+      "text": "nsh resume !"
+    },
+    {
+      "offset": "0x138a124",
+      "address": "0x6194a124",
+      "text": "/dev/ttyACM0"
+    },
+    {
+      "offset": "0x138a1c4",
+      "address": "0x6194a1c4",
+      "text": "/dev/ttyDiagCP"
+    },
+    {
+      "offset": "0x13a8954",
+      "address": "0x61968954",
+      "text": "NSH CMD NOT SUPPORT"
+    },
+    {
+      "offset": "0x13a908c",
+      "address": "0x6196908c",
+      "text": "req_change_barring_password data is null!"
+    },
+    {
+      "offset": "0x13ade9c",
+      "address": "0x6196de9c",
+      "text": "Debug port: set barring password"
+    },
+    {
+      "offset": "0x13aea8c",
+      "address": "0x6196ea8c",
+      "text": "REQUEST_CHANGE_BARRING_PASSWORD"
+    },
+    {
+      "offset": "0x13b62d8",
+      "address": "0x619762d8",
+      "text": "%c/%s: Ppg pointer is not null, free firstly"
+    },
+    {
+      "offset": "0x13b6308",
+      "address": "0x61976308",
+      "text": "%c/%s: Ppg packet malloc failed"
+    },
+    {
+      "offset": "0x13b6328",
+      "address": "0x61976328",
+      "text": "%c/%s: Ppg data buffer malloc failed, free ppg pointer"
+    },
+    {
+      "offset": "0x13f6a58",
+      "address": "0x619b6a58",
+      "text": "/dev/ttyBT0"
+    },
+    {
+      "offset": "0x14104a4",
+      "address": "0x619d04a4",
+      "text": "check_disconnected_message_arrived_unlocked"
+    },
+    {
+      "offset": "0x1411dfc",
+      "address": "0x619d1dfc",
+      "text": "context contains a carriage return"
+    }
+  ]
+}

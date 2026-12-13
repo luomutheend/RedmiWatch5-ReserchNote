@@ -1,0 +1,50 @@
+
+/var/folders/3k/xqjqzx350jv7g9c7fwml72bm0000gn/T/tmp3jqxyos2/slice.o:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+6091f034 <snippet>:
+6091f034: b480         	push	{r7}
+6091f036: f8d0 309c    	ldr.w	r3, [r0, #0x9c]
+6091f03a: af00         	add	r7, sp, #0x0
+6091f03c: 3b0a         	subs	r3, #0xa
+6091f03e: 2b16         	cmp	r3, #0x16
+6091f040: bf8e         	itee	hi
+6091f042: 2000         	movhi	r0, #0x0
+6091f044: 4a03         	ldrls	r2, [pc, #0xc]          @ 0x20 <snippet+0x20>
+6091f046: f852 0023    	ldrls.w	r0, [r2, r3, lsl #2]
+6091f04a: 46bd         	mov	sp, r7
+6091f04c: f85d 7b04    	ldr	r7, [sp], #4
+6091f050: 4770         	bx	lr
+6091f052: bf00         	nop
+6091f054: 2024         	movs	r0, #0x24
+6091f056: 6123         	str	r3, [r4, #0x10]
+6091f058: b480         	push	{r7}
+6091f05a: f8d0 309c    	ldr.w	r3, [r0, #0x9c]
+6091f05e: af00         	add	r7, sp, #0x0
+6091f060: 3b11         	subs	r3, #0x11
+6091f062: 2b0f         	cmp	r3, #0xf
+6091f064: bf8e         	itee	hi
+6091f066: 2000         	movhi	r0, #0x0
+6091f068: 4a03         	ldrls	r2, [pc, #0xc]          @ 0x44 <snippet+0x44>
+6091f06a: f852 0023    	ldrls.w	r0, [r2, r3, lsl #2]
+6091f06e: 46bd         	mov	sp, r7
+6091f070: f85d 7b04    	ldr	r7, [sp], #4
+6091f074: 4770         	bx	lr
+6091f076: bf00         	nop
+6091f078: 2080         	movs	r0, #0x80
+6091f07a: 6123         	str	r3, [r4, #0x10]
+6091f07c: b480         	push	{r7}
+6091f07e: f8d0 309c    	ldr.w	r3, [r0, #0x9c]
+6091f082: af00         	add	r7, sp, #0x0
+6091f084: 3b0a         	subs	r3, #0xa
+6091f086: 2b13         	cmp	r3, #0x13
+6091f088: bf8e         	itee	hi
+6091f08a: 2000         	movhi	r0, #0x0
+6091f08c: 4a02         	ldrls	r2, [pc, #0x8]          @ 0x64 <snippet+0x64>
+6091f08e: 5cd0         	ldrbls	r0, [r2, r3]
+6091f090: 46bd         	mov	sp, r7
+6091f092: f85d 7b04    	ldr	r7, [sp], #4
+6091f096: 4770         	bx	lr
+6091f098: 20c0         	movs	r0, #0xc0
+6091f09a: 6123         	str	r3, [r4, #0x10]

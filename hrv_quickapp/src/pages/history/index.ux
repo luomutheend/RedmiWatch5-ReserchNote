@@ -1,0 +1,300 @@
+<template>
+  <div class="root">
+    <div class="header">
+      <div class="nav-btn" onclick="goBack">
+        <text class="nav-btn-text">返回</text>
+      </div>
+      <text class="page-title">历史记录</text>
+      <div class="nav-btn export-btn" onclick="openExport">
+        <text class="export-btn-text">导出</text>
+      </div>
+    </div>
+
+    <list class="rec-list" if="{{ records.length > 0 }}">
+      <list-item type="rec" class="rec-item" for="{{ records }}">
+        <div class="rec-top">
+          <div class="rec-left">
+            <text class="rec-rmssd">{{ $item.rmssdText }} ms</text>
+            <text class="rec-raw-badge" if="{{ $item.hasRaw }}">RAW</text>
+          </div>
+          <text class="rec-time">{{ $item.timeText }}</text>
+        </div>
+        <text class="rec-sub">{{ $item.subText }}</text>
+      </list-item>
+      <list-item type="footer" class="footer-item" onclick="handleClearTap">
+        <text class="clear-footer-text {{ confirmClear ? 'clear-confirm' : '' }}">{{ confirmClear ? '再次点击确认清空全部' : '清空全部记录与缓存' }}</text>
+      </list-item>
+    </list>
+
+    <div class="empty-box" else>
+      <text class="empty-text">暂无 HRV 测量记录</text>
+    </div>
+  </div>
+</template>
+
+<script>
+import storage from '@system.storage'
+import file from '@system.file'
+import router from '@system.router'
+
+const HISTORY_KEY = 'hrv_history'
+
+function pad2(n) {
+  return n < 10 ? `0${n}` : String(n)
+}
+
+function formatTs(ts) {
+  const d = new Date(ts)
+  return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
+function cleanupStoredFiles() {
+  try {
+    file.list({
+      uri: 'internal://files',
+      success: (res) => {
+        const list = (res && res.fileList) || []
+        for (let i = 0; i < list.length; i++) {
+          const item = list[i]
+          const uri = typeof item === 'string' ? item : item && item.uri
+          if (!uri) continue
+          if (uri.indexOf('/s_') >= 0 || uri.indexOf('/qr_') >= 0 || uri.indexOf('s_') === 0 || uri.indexOf('qr_') === 0) {
+            const target = uri.indexOf('internal://') === 0 ? uri : `internal://files/${uri}`
+            try {
+              file.delete({ uri: target, fail: () => {} })
+            } catch (e) {}
+          }
+        }
+      },
+      fail: () => {}
+    })
+  } catch (e) {}
+}
+
+export default {
+  private: {
+    records: [],
+    confirmClear: false,
+  },
+
+  clearConfirmTimer: null,
+
+  onShow() {
+    this.confirmClear = false
+    this.loadHistory()
+  },
+
+  onHide() {
+    if (this.clearConfirmTimer) {
+      clearTimeout(this.clearConfirmTimer)
+      this.clearConfirmTimer = null
+    }
+  },
+
+  loadHistory() {
+    storage.get({
+      key: HISTORY_KEY,
+      success: (val) => {
+        if (!val) {
+          this.records = []
+          return
+        }
+        try {
+          const parsed = JSON.parse(val)
+          if (Array.isArray(parsed)) {
+            const shown = parsed.slice(0, 150)
+            this.records = shown.map((r) => {
+              let modeTag = ''
+              if (r.mode === 'auto') {
+                modeTag = r.sleep === 1 ? '[睡眠] ' : (r.sleep === 0 ? '[清醒] ' : '[自动] ')
+              } else if (r.mode === 'manual') {
+                modeTag = '[手动] '
+              }
+              const rmssdText = r.rmssd !== null && r.rmssd !== undefined ? Number(r.rmssd).toFixed(1) : '--'
+              const sdnnText = r.sdnn !== null && r.sdnn !== undefined ? Number(r.sdnn).toFixed(1) : '--'
+              const pnn50Text = r.pnn50 !== null && r.pnn50 !== undefined ? `${Number(r.pnn50).toFixed(0)}%` : '--'
+              const bpmText = r.bpm !== null && r.bpm !== undefined ? String(r.bpm) : '--'
+              const rrPart = r.rrCount ? ` | RR ${r.rrCount}` : ''
+              return {
+                ts: r.ts || 0,
+                hasRaw: Boolean(r.rawFile),
+                rmssdText,
+                timeText: `${modeTag}${r.ts ? formatTs(r.ts) : '--'}`,
+                subText: `心率 ${bpmText} | SDNN ${sdnnText} | pNN50 ${pnn50Text}${rrPart}`,
+              }
+            })
+          }
+        } catch (e) {
+          this.records = []
+        }
+      },
+      fail: () => {
+        this.records = []
+      }
+    })
+  },
+
+  openExport() {
+    router.push({ uri: 'pages/export' })
+  },
+
+  handleClearTap() {
+    if (!this.confirmClear) {
+      this.confirmClear = true
+      if (this.clearConfirmTimer) clearTimeout(this.clearConfirmTimer)
+      this.clearConfirmTimer = setTimeout(() => {
+        this.clearConfirmTimer = null
+        this.confirmClear = false
+      }, 3000)
+      return
+    }
+    if (this.clearConfirmTimer) {
+      clearTimeout(this.clearConfirmTimer)
+      this.clearConfirmTimer = null
+    }
+    this.confirmClear = false
+    cleanupStoredFiles()
+    storage.delete({
+      key: HISTORY_KEY,
+      success: () => {
+        this.records = []
+      }
+    })
+  },
+
+  goBack() {
+    router.back()
+  }
+}
+</script>
+
+<style>
+.root {
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+  flex-direction: column;
+  padding: 28px 18px 24px 18px;
+}
+
+.header {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.page-title {
+  color: #ffffff;
+  font-size: 26px;
+  font-weight: bold;
+}
+
+.nav-btn {
+  background-color: #1a242c;
+  border-radius: 24px;
+  padding: 10px 20px;
+}
+
+.export-btn {
+  background-color: #169c89;
+}
+
+.nav-btn-text {
+  color: #e2edf2;
+  font-size: 20px;
+}
+
+.export-btn-text {
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.rec-list {
+  width: 100%;
+  flex: 1;
+}
+
+.rec-item {
+  width: 100%;
+  background-color: #11181e;
+  border-radius: 20px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  flex-direction: column;
+}
+
+.rec-top {
+  width: 100%;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.rec-left {
+  flex-direction: row;
+  align-items: center;
+}
+
+.rec-rmssd {
+  color: #26e0c6;
+  font-size: 30px;
+  font-weight: bold;
+}
+
+.rec-raw-badge {
+  color: #11181e;
+  background-color: #26e0c6;
+  font-size: 14px;
+  font-weight: bold;
+  padding: 2px 8px;
+  border-radius: 10px;
+  margin-left: 8px;
+}
+
+.rec-time {
+  color: #8c9ba5;
+  font-size: 19px;
+}
+
+.rec-sub {
+  color: #c2d0d8;
+  font-size: 18px;
+  margin-top: 6px;
+}
+
+.footer-item {
+  width: 100%;
+  padding: 14px 16px;
+  margin-top: 4px;
+  margin-bottom: 16px;
+  border-radius: 20px;
+  background-color: #1f1416;
+  align-items: center;
+  justify-content: center;
+}
+
+.clear-footer-text {
+  color: #d98282;
+  font-size: 20px;
+}
+
+.clear-confirm {
+  color: #ff6b6b;
+  font-weight: bold;
+}
+
+.empty-box {
+  width: 100%;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+.empty-text {
+  color: #6b7c88;
+  font-size: 24px;
+}
+</style>

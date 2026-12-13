@@ -1,0 +1,223 @@
+name: Build & Release o65m Firmware, HRV QuickApp & Docker
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      firmware_url:
+        description: "Optional direct URL for stock 3.110.078.zip (defaults to prerelease asset stock-3.110.078)"
+        required: false
+        default: ""
+      publish_release:
+        description: "Publish a GitHub Release from this manual run"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  build-firmware:
+    name: Build Modded Firmware & Cycling Watchface
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch stock 3.110.078.zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FW_URL: ${{ inputs.firmware_url }}
+        run: |
+          if [ -n "$FW_URL" ]; then
+            echo "Downloading stock firmware from custom URL..."
+            curl -fL --retry 3 -o 3.110.078.zip "$FW_URL"
+          else
+            echo "Downloading stock firmware from release tag stock-3.110.078..."
+            gh release download stock-3.110.078 -p "3.110.078.zip" -O 3.110.078.zip
+          fi
+          ls -lh 3.110.078.zip
+
+      - name: Patch firmware & cycling watchface
+        run: |
+          mkdir -p out
+          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all -o out/3.110.078_o65m_hrv_mod.zip
+          python3 scripts/patch_watchface_cycling_hr.py \
+            --from-firmware 3.110.078.zip \
+            --new-id 120917345996 \
+            -o out/vital_flow_cycling_hr_120917345996.bin
+          ls -lh out/
+
+      - name: Upload firmware & watchface artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-and-watchface
+          path: out/*
+          if-no-files-found: error
+
+  build-rpk:
+    name: Test & Build HRV QuickApp (.rpk)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run unit tests (DSP & sleep scheduler)
+        working-directory: hrv_quickapp
+        run: npm test
+
+      - name: Install aiot-toolkit & prepare signing keys
+        working-directory: hrv_quickapp
+        env:
+          RPK_PRIVATE_KEY: ${{ secrets.RPK_PRIVATE_KEY }}
+          RPK_CERTIFICATE: ${{ secrets.RPK_CERTIFICATE }}
+        run: |
+          npm install --no-audit --no-fund --registry=https://registry.npmjs.org
+          mkdir -p sign/release
+          if [ -n "$RPK_PRIVATE_KEY" ] && [ -n "$RPK_CERTIFICATE" ]; then
+            printf '%s\n' "$RPK_PRIVATE_KEY" > sign/release/private.pem
+            printf '%s\n' "$RPK_CERTIFICATE" > sign/release/certificate.pem
+          else
+            echo "::notice::RPK secrets not set; generating ephemeral self-signed release certificate"
+            openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+              -subj "/CN=hrv.o65m.local/O=HRVWatch/C=CN" \
+              -keyout sign/release/private.pem \
+              -out sign/release/certificate.pem
+          fi
+
+      - name: Build release RPK
+        working-directory: hrv_quickapp
+        run: |
+          npm run release
+          ls -lh dist/*.rpk
+
+      - name: Upload RPK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hrv-quickapp-rpk
+          path: hrv_quickapp/dist/*.rpk
+          if-no-files-found: error
+
+  build-docker:
+    name: Build & Push Multi-Arch Docker Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Syntax-check Python server & entrypoint
+        run: |
+          python3 -m py_compile \
+            scripts/hrv_export_server.py \
+            scripts/hrv_dashboard.py \
+            deploy/hrv-server/entrypoint.py
+
+      - name: Setup QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/xxvinciaxx/redmiwatch5-hrv-server
+          tags: |
+            type=raw,value=latest
+            type=ref,event=tag
+            type=sha,prefix=sha-
+
+      - name: Build & push multi-arch Docker image (amd64 + arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/hrv-server/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  publish-release:
+    name: Publish GitHub Release Bundle
+    needs: [build-firmware, build-rpk, build-docker]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+          merge-multiple: true
+
+      - name: Compute SHA-256 checksums
+        working-directory: release_assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VER=$(python3 -c 'import json; print(json.load(open("hrv_quickapp/src/manifest.json"))["versionName"])')
+            TAG="v${VER}"
+          fi
+          cat > release_notes.md << 'EOF'
+          ## REDMI Watch 5 eSIM (`o65m`, FW `3.110.078`) — Complete Build __TAG__
+
+          ### Release Assets
+          - **Modded Firmware**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, Watchface Compass → HR Broadcast, snappy LVGL touch)
+          - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键直达心率广播)
+          - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Cascaded 0.5–3.5 Hz Butterworth DSP, warmup-locked cubic skewness polarity, cumulative-sample PLL de-jittering, sleep-aware 5/15 min scheduler, Wi-Fi incremental Raw/PPG export)
+          - **Checksums**: `SHA256SUMS.txt`
+
+          ### Multi-Arch Docker Dashboard & Receiver (`linux/amd64` + `linux/arm64`)
+          ```bash
+          docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:__TAG__
+          # or latest:
+          docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest
+          ```
+          EOF
+          sed -i "s/__TAG__/${TAG}/g" release_notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release_assets/* --clobber
+            gh release edit "$TAG" -F release_notes.md
+          else
+            gh release create "$TAG" release_assets/* --title "$TAG" -F release_notes.md
+          fi
