@@ -92,6 +92,47 @@ WF_CLICK_LIT_OFF = 0x96F97C  # VA 0x60F2F97C: "com.synapsor.watch.xiaomi" -> 0x0
 WF_CLICK_LIT_EXPECT = bytes.fromhex("207d9061")
 WF_CLICK_LIT_NEW = bytes.fromhex("38001600")
 
+# Persistent background Heart Rate Broadcast (--hr-broadcast-bg):
+# 1) Unblock crown/key hijack in hook_on_keyevent (VA 0x60B4EF5A: bne -> nop)
+HR_BG_KEYHOOK_OFF = 0x58EF5A
+HR_BG_KEYHOOK_EXPECT = bytes.fromhex("78d12b68")
+HR_BG_KEYHOOK_NEW = bytes.fromhex("00bf")
+
+# 2) Compact hr_boardcasting on_destroy (VA 0x60A544D4..0x60A5450F):
+#    zeroes all 7 UI pointers and returns without stopping BLE HRS or clearing g_hr_broadcast_running;
+#    places explicit hr_broadcast_stop() helper at VA 0x60A544F8 (stop_adv + disconnect + deinit + flag=0)
+HR_BG_DESTROY_OFF = 0x4944D4
+HR_BG_DESTROY_EXPECT = bytes.fromhex(
+    "01f016f901f042f900f0baff0c490d4b0c600d480d4a0e490e4d0f4e1c600460"
+    "0e4b14600c6006200d4a0e4934602c60b2f730f00c4b1c70f8bd00bf"
+)
+HR_BG_DESTROY_NEW = bytes.fromhex(
+    "0f4b1c600f4b1c600f4b1c600f4b1c600f4b1c600f4b1c600f4b1c60f8bd00bf"
+    "00bf00bf08b501f003f901f02ff900f0a7ff00220c4b1a7008bd00bf"
+)
+
+# 3) Explicit Quit button in hr.boardcast (hr_quit.settings callback, VA 0x60A54AAC):
+#    calls hr_broadcast_stop() (VA 0x60A544F8) when user taps Quit, then closes page
+HR_BG_QUIT_BNE_OFF = 0x494AB8
+HR_BG_QUIT_BNE_EXPECT = bytes.fromhex("0ad12c22")
+HR_BG_QUIT_BNE_NEW = bytes.fromhex("0cd1")
+
+HR_BG_QUIT_TAIL_OFF = 0x494AD0
+HR_BG_QUIT_TAIL_EXPECT = bytes.fromhex("3037bd4680bd00bf")
+HR_BG_QUIT_TAIL_NEW = bytes.fromhex("fff712fd0cb080bd")
+
+# Watchface Compass widget (app_id 0x18) -> Start HR Broadcast + Launch Outdoor Cycling (sport_id=6):
+# Calls app_heartrate_init (0x60A5531C) + app_heartrate_start_adv (0x60A554C4), sets g_hr_broadcast_running=1,
+# then calls launch_sport_checked(6) (0x60AB140C, ride_outdoor.sport)
+WF_RIDE_BODY_OFF = 0x96F8D6  # VA 0x60F2F8D6..0x60F2F8FB (38 bytes)
+WF_RIDE_BODY_EXPECT = bytes.fromhex(
+    "3d1d2c2200212846c5f693dd09222549264b2846c7e905132549254b79629b683a739847d5e7"
+)
+WF_RIDE_BODY_NEW = bytes.fromhex(
+    "25f721f525f7f3f5274b01221a70062081f791f53d1ddce700bf00bf00bf00bf00bf00bf00bf"
+)
+WF_RIDE_LIT_NEW = bytes.fromhex("e0d5b861")  # VA 0x61B8D5E0 (g_hr_broadcast_running)
+
 # LVGL indev interaction responsiveness defaults (VA 0x60A0A49C)
 UI_INDEV_PARAMS_OFF = 0x44A49C
 UI_INDEV_PARAMS_EXPECT = bytes.fromhex("0a0a033290016400")
@@ -322,7 +363,73 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
             )
         )
 
-    if args.wf_compass_hr_broadcast:
+    if args.hr_broadcast_bg:
+        notes.append(
+            patch_bytes(
+                buf,
+                HR_BG_KEYHOOK_OFF,
+                HR_BG_KEYHOOK_EXPECT,
+                HR_BG_KEYHOOK_NEW,
+                "hook_on_keyevent -> unblock crown/home key during HR broadcast",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                HR_BG_DESTROY_OFF,
+                HR_BG_DESTROY_EXPECT,
+                HR_BG_DESTROY_NEW,
+                "hr_boardcasting on_destroy -> keep BLE HRS alive in BG + embed hr_broadcast_stop()",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                HR_BG_QUIT_BNE_OFF,
+                HR_BG_QUIT_BNE_EXPECT,
+                HR_BG_QUIT_BNE_NEW,
+                "hr_quit.settings callback -> adjust non-click branch target",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                HR_BG_QUIT_TAIL_OFF,
+                HR_BG_QUIT_TAIL_EXPECT,
+                HR_BG_QUIT_TAIL_NEW,
+                "hr_quit.settings Quit button -> call hr_broadcast_stop() before exit",
+            )
+        )
+
+    if args.wf_compass_ride_hr:
+        notes.append(
+            patch_bytes(
+                buf,
+                WF_CLICK_CMP_OFF,
+                WF_CLICK_CMP_EXPECT,
+                WF_CLICK_CMP_NEW,
+                "Watchface image_click_cb cmp app_id 0x42 -> 0x18 (Compass widget)",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                WF_RIDE_BODY_OFF,
+                WF_RIDE_BODY_EXPECT,
+                WF_RIDE_BODY_NEW,
+                "Watchface Compass tap -> start HR broadcast (0x180D) + launch Outdoor Cycling (sport_id=6)",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                WF_CLICK_LIT_OFF,
+                WF_CLICK_LIT_EXPECT,
+                WF_RIDE_LIT_NEW,
+                "Watchface image_click_cb literal -> 0x61B8D5E0 (g_hr_broadcast_running)",
+            )
+        )
+    elif args.wf_compass_hr_broadcast:
         notes.append(
             patch_bytes(
                 buf,
@@ -511,6 +618,16 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         help="Redirect Watchface Compass widget tap (0x18) to Heart Rate Broadcast (0x00160038)",
     )
     p.add_argument(
+        "--hr-broadcast-bg",
+        action="store_true",
+        help="Keep BLE HR broadcast running in background after leaving page/entering sport; stop via Quit button in Settings -> HR Broadcast",
+    )
+    p.add_argument(
+        "--wf-compass-ride-hr",
+        action="store_true",
+        help="Redirect Watchface Compass widget tap (0x18) to start BLE HR broadcast + launch Outdoor Cycling (sport_id=6)",
+    )
+    p.add_argument(
         "--ui-snappy",
         action="store_true",
         help="Tune LVGL touch responsiveness (scroll_limit=6, scroll_throw=7, gesture=40, longpress=300ms)",
@@ -562,7 +679,8 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         args.hr_broadcast_direct = True
         args.ppg_via_humidity = True
         args.qapp_bg_keepalive = True
-        args.wf_compass_hr_broadcast = True
+        args.hr_broadcast_bg = True
+        args.wf_compass_ride_hr = True
         args.ui_snappy = True
         args.ios_quickapp_keep = True
         args.qapp_bg_timers = True
@@ -578,6 +696,8 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             args.ppg_via_humidity,
             args.qapp_bg_keepalive,
             args.wf_compass_hr_broadcast,
+            args.hr_broadcast_bg,
+            args.wf_compass_ride_hr,
             args.ui_snappy,
             args.ios_quickapp_keep,
             args.qapp_bg_timers,

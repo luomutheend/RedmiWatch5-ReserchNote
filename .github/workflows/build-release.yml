@@ -262,9 +262,9 @@ jobs:
           ## REDMI Watch 5 eSIM (`o65m`, FW `3.110.078`) — Complete Build __TAG__
 
           ### Release Assets
-          - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, Watchface Compass → HR Broadcast, snappy LVGL touch, `onetrack` telemetry disabled)
+          - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, persistent background HR Broadcast + Watchface Compass → HR Broadcast & Outdoor Cycling, snappy LVGL touch, `onetrack` telemetry disabled)
           - **Modded + Debloated Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m`)
-          - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键直达心率广播)
+          - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
           - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Cascaded 0.5–3.5 Hz Butterworth DSP, warmup-locked cubic skewness polarity, cumulative-sample PLL de-jittering, sleep-aware 5/15 min scheduler, Wi-Fi incremental Raw/PPG export)
           - **Checksums**: `SHA256SUMS.txt`
 
