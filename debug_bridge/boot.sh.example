@@ -1,13 +1,16 @@
 # Example boot.sh — place at /data/quickapp/files/com.hrv.o65m/boot.sh
 # Requires firmware patched with `--enable-boot-hook`.
+#
+# ANTI-BOOTLOOP GUARD (keep these first two lines when testing experimental code!):
+# Renaming boot.sh before running experimental binaries guarantees that if a
+# crash triggers a reboot, the next boot skips boot.sh and recovers cleanly.
+mv /data/quickapp/files/com.hrv.o65m/boot.sh /data/quickapp/files/com.hrv.o65m/boot.sh.ran
+sleep 15
 
-# 1. Optional: start built-in FTP server for file push/pull over Wi-Fi or bt-net
-# ftpd_start &
-
-# 2. Optional: start WAMR reverse-TCP debug agent (replace with your host/relay IP)
+# 1. Start WAMR reverse-TCP debug agent (replace with your host/relay IP reachable via bt-net/tun0)
 # iwasm --interp /data/quickapp/files/com.hrv.o65m/debug_agent.wasm 192.168.1.10 9999 &
 
-# 3. Optional: run an additional script in /data/boot.sh if present
+# 2. Optional: run an additional script in /data/boot.sh if present
 if [ -f /data/boot.sh ]; then
   sh /data/boot.sh &
 fi
