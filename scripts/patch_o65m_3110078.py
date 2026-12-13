@@ -127,6 +127,33 @@ RCS_MODEM_OFF = 0x112EAD6  # VA 0x616EEAD6
 RCS_MODEM_EXPECT = b'set run_modemservice `getprop persist.autorun.modemservice`'
 RCS_MODEM_NEW = b'set run_modemservice 0 #                                   '
 
+# Persistent native boot hook in embedded rcS tail (replaces 159B tail, disables onetrack,
+# preserves healthd/chargerd/charger_manage/power_log/rm -r /data/running/miwear_algo_service)
+RCS_BOOT_HOOK_OFF = 0x112EF78  # VA 0x616EEF78
+RCS_BOOT_HOOK_EXPECT = (
+    b"healthd &\n"
+    b"chargerd &\n"
+    b"charger_manage &\n"
+    b"power_log &\n"
+    b"onetrack &\n"
+    b"if [ -d /data/running ]; then\n"
+    b"rm -r /data/running\n"
+    b"fi\n"
+    b"miwear_algo_service &\n"
+    b'echo "rc init stop..."\n'
+)
+RCS_BOOT_HOOK_NEW = (
+    b"healthd &\n"
+    b"chargerd &\n"
+    b"charger_manage &\n"
+    b"power_log &\n"
+    b"rm -r /data/running\n"
+    b"miwear_algo_service &\n"
+    b"sh /data/quickapp/files/com.hrv.o65m/boot.sh &\n"
+    b"#                  \n"
+)
+assert len(RCS_BOOT_HOOK_NEW) == len(RCS_BOOT_HOOK_EXPECT)
+
 
 def patch_bytes(buf: bytearray, off: int, expected: bytes, repl: bytes, label: str) -> str:
     actual = bytes(buf[off : off + len(expected)])
@@ -378,7 +405,17 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
     if len(buf) != EXPECTED_AP_SIZE:
         raise AssertionError("Patched vela_ap.bin size changed unexpectedly")
 
-    if args.disable_onetrack:
+    if args.enable_boot_hook:
+        notes.append(
+            patch_bytes(
+                buf,
+                RCS_BOOT_HOOK_OFF,
+                RCS_BOOT_HOOK_EXPECT,
+                RCS_BOOT_HOOK_NEW,
+                "Install rcS boot hook (disables onetrack + runs /data/quickapp/files/com.hrv.o65m/boot.sh)",
+            )
+        )
+    elif args.disable_onetrack:
         notes.append(
             patch_bytes(
                 buf,
@@ -499,6 +536,11 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         help="Opt-in: force run_modemservice=0 in rcS to disable eSIM/ofono/xril for lower standby power",
     )
     p.add_argument(
+        "--enable-boot-hook",
+        action="store_true",
+        help="Opt-in: install rcS tail hook to run /data/quickapp/files/com.hrv.o65m/boot.sh & (supersedes --disable-onetrack)",
+    )
+    p.add_argument(
         "--all",
         action="store_true",
         help="Enable all standard patches (limits, HR broadcast, PPG, BG keepalive, iOS QuickApps, BG timers, watchface shortcut, UI snappy)",
@@ -541,6 +583,7 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             args.qapp_bg_timers,
             args.disable_onetrack,
             args.disable_modem,
+            args.enable_boot_hook,
         ]
     ):
         p.error("No patch options selected (specify --all or individual flags)")

@@ -1,0 +1,13 @@
+# Example boot.sh — place at /data/quickapp/files/com.hrv.o65m/boot.sh
+# Requires firmware patched with `--enable-boot-hook`.
+
+# 1. Optional: start built-in FTP server for file push/pull over Wi-Fi or bt-net
+# ftpd_start &
+
+# 2. Optional: start WAMR reverse-TCP debug agent (replace with your host/relay IP)
+# iwasm --interp /data/quickapp/files/com.hrv.o65m/debug_agent.wasm 192.168.1.10 9999 &
+
+# 3. Optional: run an additional script in /data/boot.sh if present
+if [ -f /data/boot.sh ]; then
+  sh /data/boot.sh &
+fi
