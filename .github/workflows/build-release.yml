@@ -176,11 +176,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download build artifacts
+      - name: Download firmware & watchface artifacts
         uses: actions/download-artifact@v4
         with:
+          name: firmware-and-watchface
           path: release_assets
-          merge-multiple: true
+
+      - name: Download RPK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: hrv-quickapp-rpk
+          path: release_assets
 
       - name: Compute SHA-256 checksums
         working-directory: release_assets
