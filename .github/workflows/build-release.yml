@@ -54,7 +54,7 @@ jobs:
           python3 scripts/patch_watchface_cycling_hr.py \
             --from-firmware 3.110.078.zip \
             --new-id 120917345996 \
-            -o out/vital_flow_cycling_hr_120917345996.bin
+            --output out/vital_flow_cycling_hr_120917345996.bin
           ls -lh out/
 
       - name: Upload firmware & watchface artifact
