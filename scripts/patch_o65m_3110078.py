@@ -116,6 +116,17 @@ QAPP_STOP_TIMER_OFF = 0x7AAD18
 QAPP_STOP_TIMER_EXPECT = bytes.fromhex("2de9f04385b0")
 QAPP_STOP_TIMER_NEW = bytes.fromhex("012001217047")  # movs r0, #1; movs r1, #1; bx lr (JS_TRUE)
 
+# Disable Xiaomi telemetry daemon (`onetrack &`) inside embedded NSHInitVol /etc/init.d/rcS
+# File payload lies >4 MB past the 512-byte ROMFS superblock checksum region (zero checksum impact)
+RCS_ONETRACK_OFF = 0x112EFAA  # VA 0x616EEFAA
+RCS_ONETRACK_EXPECT = b"onetrack &\nif [ -d /data/running ]"
+RCS_ONETRACK_NEW = b"#onetrack "
+
+# Optional: disable eSIM/modem service startup in embedded rcS (boots lightweight `miniap &`)
+RCS_MODEM_OFF = 0x112EAD6  # VA 0x616EEAD6
+RCS_MODEM_EXPECT = b'set run_modemservice `getprop persist.autorun.modemservice`'
+RCS_MODEM_NEW = b'set run_modemservice 0 #                                   '
+
 
 def patch_bytes(buf: bytearray, off: int, expected: bytes, repl: bytes, label: str) -> str:
     actual = bytes(buf[off : off + len(expected)])
@@ -367,6 +378,28 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
     if len(buf) != EXPECTED_AP_SIZE:
         raise AssertionError("Patched vela_ap.bin size changed unexpectedly")
 
+    if args.disable_onetrack:
+        notes.append(
+            patch_bytes(
+                buf,
+                RCS_ONETRACK_OFF,
+                RCS_ONETRACK_EXPECT,
+                RCS_ONETRACK_NEW,
+                "Disable onetrack telemetry daemon in rcS (`onetrack &` -> `#onetrack `)",
+            )
+        )
+
+    if args.disable_modem:
+        notes.append(
+            patch_bytes(
+                buf,
+                RCS_MODEM_OFF,
+                RCS_MODEM_EXPECT,
+                RCS_MODEM_NEW,
+                "Disable eSIM/modem service in rcS (force run_modemservice=0 -> miniap)",
+            )
+        )
+
     return buf, notes
 
 
@@ -456,6 +489,16 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         help="Keep QuickApp JS timers running in background/screen-off (nop stopTimer/resumeTimer)",
     )
     p.add_argument(
+        "--disable-onetrack",
+        action="store_true",
+        help="Comment out `onetrack &` telemetry daemon in embedded rcS",
+    )
+    p.add_argument(
+        "--disable-modem",
+        action="store_true",
+        help="Opt-in: force run_modemservice=0 in rcS to disable eSIM/ofono/xril for lower standby power",
+    )
+    p.add_argument(
         "--all",
         action="store_true",
         help="Enable all standard patches (limits, HR broadcast, PPG, BG keepalive, iOS QuickApps, BG timers, watchface shortcut, UI snappy)",
@@ -481,6 +524,7 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         args.ui_snappy = True
         args.ios_quickapp_keep = True
         args.qapp_bg_timers = True
+        args.disable_onetrack = True
 
     if not any(
         [
@@ -495,6 +539,8 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             args.ui_snappy,
             args.ios_quickapp_keep,
             args.qapp_bg_timers,
+            args.disable_onetrack,
+            args.disable_modem,
         ]
     ):
         p.error("No patch options selected (specify --all or individual flags)")
