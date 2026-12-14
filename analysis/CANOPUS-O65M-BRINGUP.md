@@ -81,3 +81,18 @@ insmod /data/canopus/supervisor.elf canopus_supervisor
 2. 模块加载与蓝牙链路：`insmod` 加载成功，**AstroBox** 经蓝牙 `L2 0x43` 正常识别 Supervisor 并读取模块列表。
 3. 模块全流程：通过 WAMR `cpc_send.wasm` / `cpc_open_mgr.wasm` 完成 `ui_demo` 安装（`ui_demo.ko` / `ui_demo.cmi` 晋升）、启用、激活，并通过 `CANOPUS_CMD_NATIVE_STAGE` + `OPEN_MGR` 拉起原生 Canopus Manager。
 4. 实机交互：Canopus 管理器入口、`ui_demo` 页面渲染、按钮点击计数每次严格 **`+1`**、Toggle 开关、详情子页跳转与返回表盘全部正常无 panic。
+
+---
+
+## 五、冷启动自动加载与持久化集成踩坑（实机验证）
+
+1. **NuttX NSH `if` 嵌套深度限制（`CONFIG_NSH_NESTDEPTH = 3`）**：
+   - 在实机测试 `/data/quickapp/files/com.hrv.o65m/boot.sh` 时，第 4 段原本使用 4 层嵌套 `if`，NuttX NSH 直接报错 **`nsh: if: nesting too deep`** 并中止整段（`.loading` 也不会写入），而前 3 段（2 层嵌套）可正常执行。
+   - **解法**：使用 `/tmp/.canopus_go` 等状态标记将脚本中的 `if` 嵌套拍平到 **`<= 2` 层**，即可稳定在冷启动后执行 `insmod` 与 `cpc_boot_init.wasm`。
+2. **`/data/app/system/uninstall_app.db` 导致图标被系统自动收回**：
+   - 实机验证中发现 `cpc_boot_init.wasm` 5 步全部返回 `result=5`、`"Canopus 已加载，管理器可用。"` 通知也已弹出，但应用列表无图标且回收表 `list1` 计数每次 `+1`。
+   - 反汇编 `vela_ap.bin` 中事件 `27` 监听函数 **`install_app_cb @ 0x60adcdc0`** 确认：若包名曾被用户卸载删除并写入 `/data/app/system/uninstall_app.db`（内存链表 `0x61a72450`），系统会在 `app_install` 广播后毫秒级自动调用 `app_launcher_del @ 0x609f336c` 与 `packagemanager_app_unregister @ 0x60f03335` 删图标并移入 `list1`。
+   - **解法**：备份后清理 `/data/app/system/uninstall_app.db` 并从内存 `uninstall_list` 摘除 `com.canopus.manager`，实机重跑 `cpc_boot_init.wasm` 后图标立刻恢复且重启后持续保留。
+3. **免手动安装固件集成（`3.110.078_o65m_hrv_debloat_canopus_mod.zip`）**：
+   - 通过 [patch_quickapp_romfs.py](../scripts/patch_quickapp_romfs.py) 的 `--inject-canopus-supervisor`、`--inject-canopus-icon`、`--inject-canopus-init` 参数，将 [canopus/canopus_supervisor.elf](../canopus/canopus_supervisor.elf)、[canopus/manager_icon.bin](../canopus/manager_icon.bin) 与 CI 编译的 `cpc_boot_init.wasm` 直接预埋入 `/quickapp/` ROMFS。
+   - 开机后由 `/quickapp/u.sh` 自动将 `manager_icon.bin` 释放到 `/data/canopus/`（若不存在），并按 **用户 `/data/canopus/` 覆盖优先、ROMFS `/quickapp/` 保底** 的顺序完成 `insmod` 与静默注册，日志写入 `/data/canopus/boot.log`（保留 `/data/no_canopus` 一键关闭开关、`~/.loading` 防重启循环锁及 `/tmp/.canopus_started` 防与 `boot.sh` 重复加载标记）。

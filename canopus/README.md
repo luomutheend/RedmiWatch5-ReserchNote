@@ -1,0 +1,25 @@
+# Canopus Pre-Bake Binaries (`o65m`, FW `3.110.078`)
+
+This directory stores the hardware-verified Canopus runtime binaries pre-baked into `/quickapp/` ROMFS for `3.110.078_o65m_hrv_debloat_canopus_mod.zip`.
+
+## Provenance & Checksums
+
+- Source repository: [`xxvinciaxx/Canopus` (`feat/o65m`)](https://github.com/xxvinciaxx/Canopus/tree/feat/o65m), commit `af13069d`
+- Target: `redmi-watch-5-esim-3.110.078`
+
+| File | Size (bytes) | SHA-256 | Role |
+|---|---:|---|---|
+| `canopus_supervisor.elf` | `128748` | `5fd3e0512de14ee5193aec3dee797ae67968c05ff49ec9815b3dad88f873fb6b` | `ET_REL` NuttX kernel module (`insmod` entry `module_initialize`), provides `L2 0x43`, `/dev/canopus`, and native Manager UI |
+| `manager_icon.bin` | `54768` | `d0573a7caae7e6534934f7567c2060be92dae2bc0fa7cd8e7026b1e46848452c` | LVGL v9 ARGB8888 launcher/notification icon (`lv_image_header_t` magic `0x19`), staged to `/data/canopus/manager_icon.bin` |
+
+## Zero-Manual-Install Boot Flow (`/quickapp/u.sh`)
+
+When built via `scripts/patch_quickapp_romfs.py --inject-canopus-supervisor ... --inject-canopus-icon ... --inject-canopus-init ...`, `/quickapp/u.sh` automatically runs after boot (`--enable-ui-boost` / `--all` `rcS` hook) and performs:
+
+1. Marks `/tmp/.canopus_started` so user `boot.sh` does not double-load Canopus.
+2. Starts `/quickapp/ui_boost.wasm` (if embedded).
+3. Creates `/data/canopus/` and copies `/quickapp/manager_icon.bin` -> `/data/canopus/manager_icon.bin` if missing.
+4. Checks kill-switch `/data/no_canopus` and anti-bootloop guard `/data/canopus/.loading` (keeps `if` nesting `<= 2` levels for NuttX NSH `CONFIG_NSH_NESTDEPTH=3`).
+5. Loads `/data/canopus/supervisor.elf` (user override priority) or `/quickapp/canopus_supervisor.elf` (ROMFS fallback) via `insmod`.
+6. Executes `/data/canopus/cpc_boot_init.wasm` (user override) or `/quickapp/cpc_boot_init.wasm` (ROMFS fallback) via `iwasm --interp --heap-size=16384`.
+7. Logs output to `/data/canopus/boot.log` and removes `/data/canopus/.loading` on completion.

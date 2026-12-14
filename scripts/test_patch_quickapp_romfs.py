@@ -143,8 +143,96 @@ class TestPatchQuickappRomfs(unittest.TestCase):
         self.assertIsNotNone(sf)
         self.assertEqual(wf.data, fake_wasm)
         self.assertTrue(sf.executable)
+        self.assertEqual(sf.data, b"sleep 12\niwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &\n")
         self.assertIn(b"/quickapp/ui_boost.wasm", sf.data)
         self.assertTrue(any("Embedded UI Boost daemon" in n for n in notes))
+
+    @staticmethod
+    def _max_nsh_if_depth(script: str) -> int:
+        depth = 0
+        max_depth = 0
+        for raw in script.splitlines():
+            line = raw.strip()
+            if line.startswith("if "):
+                depth += 1
+                if depth > max_depth:
+                    max_depth = depth
+            elif line == "fi":
+                depth -= 1
+        assert depth == 0, f"unbalanced if/fi: depth={depth}"
+        return max_depth
+
+    def test_inject_canopus_with_and_without_ui_boost(self) -> None:
+        raw = make_fixture_romfs()
+        fake_wasm = b"\x00asm\x01\x00\x00\x00" + b"\x00" * 64
+        fake_elf = b"\x7fELF" + b"\x00" * 64
+        fake_icon = bytes([0x19, 0x10, 0x00, 0x00]) + b"\x00" * 32
+        fake_init = b"\x00asm\x01\x00\x00\x00" + b"\x01" * 32
+
+        with tempfile.TemporaryDirectory() as td:
+            ui_path = os.path.join(td, "ui_boost.wasm")
+            elf_path = os.path.join(td, "canopus_supervisor.elf")
+            icon_path = os.path.join(td, "manager_icon.bin")
+            init_path = os.path.join(td, "cpc_boot_init.wasm")
+            bad_path = os.path.join(td, "bad.bin")
+            for p_path, data in [
+                (ui_path, fake_wasm),
+                (elf_path, fake_elf),
+                (icon_path, fake_icon),
+                (init_path, fake_init),
+                (bad_path, b"BAD_MAGIC_BYTES_1234567890123456789012345678901234567890"),
+            ]:
+                with open(p_path, "wb") as f:
+                    f.write(data)
+
+            # Combined with UI boost
+            patched_both, _ = pq.transform_quickapp_romfs(
+                raw,
+                debloat=True,
+                ui_boost_wasm_path=ui_path,
+                canopus_supervisor_path=elf_path,
+                canopus_icon_path=icon_path,
+                canopus_init_wasm_path=init_path,
+            )
+            pq.verify_quickapp_romfs(patched_both)
+            _, root_both, _ = pq.parse_romfs(patched_both, verify_checksums=True)
+            self.assertEqual(root_both.get_file("ui_boost.wasm").data, fake_wasm)
+            self.assertEqual(root_both.get_file("canopus_supervisor.elf").data, fake_elf)
+            self.assertEqual(root_both.get_file("manager_icon.bin").data, fake_icon)
+            self.assertEqual(root_both.get_file("cpc_boot_init.wasm").data, fake_init)
+            u_both = root_both.get_file("u.sh").data.decode("utf-8")
+            self.assertLessEqual(self._max_nsh_if_depth(u_both), 2)
+            self.assertNotIn("2>&1", u_both)
+            self.assertNotIn("&&", u_both)
+            self.assertIn("echo 1 > /tmp/.canopus_started", u_both)
+            self.assertIn("/quickapp/ui_boost.wasm", u_both)
+            self.assertIn("/quickapp/canopus_supervisor.elf", u_both)
+            self.assertIn("/quickapp/cpc_boot_init.wasm", u_both)
+
+            # Canopus without UI boost
+            patched_only, _ = pq.transform_quickapp_romfs(
+                raw,
+                canopus_supervisor_path=elf_path,
+                canopus_icon_path=icon_path,
+                canopus_init_wasm_path=init_path,
+            )
+            pq.verify_quickapp_romfs(patched_only)
+            _, root_only, _ = pq.parse_romfs(patched_only, verify_checksums=True)
+            self.assertIsNone(root_only.get_file("ui_boost.wasm"))
+            u_only = root_only.get_file("u.sh").data.decode("utf-8")
+            self.assertLessEqual(self._max_nsh_if_depth(u_only), 2)
+            self.assertIn("sleep 15", u_only)
+            self.assertNotIn("ui_boost.wasm", u_only)
+
+            # Header validation checks
+            with self.assertRaises(ValueError):
+                pq.transform_quickapp_romfs(raw, canopus_icon_path=icon_path)
+            with self.assertRaises(ValueError):
+                pq.transform_quickapp_romfs(raw, canopus_supervisor_path=bad_path)
+            with self.assertRaises(ValueError):
+                pq.transform_quickapp_romfs(raw, canopus_supervisor_path=elf_path, canopus_icon_path=bad_path)
+            with self.assertRaises(ValueError):
+                pq.transform_quickapp_romfs(raw, canopus_supervisor_path=elf_path, canopus_init_wasm_path=bad_path)
 
 
 if __name__ == "__main__":

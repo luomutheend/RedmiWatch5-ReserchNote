@@ -10,7 +10,7 @@
 > - **HRV 与原生调试**：`v0.9.5` 已在物理设备 **REDMI Watch 5 eSIM (`o65m`)** 上完成冷启与后台独立运行实机验证：原生 WAMR 双通道 HRV 后台引擎 [hrv_daemon.wasm](debug_bridge/hrv_daemon.wasm)（`25 Hz` `ppgd1+ppgd2` 相干对齐融合）由 `--enable-boot-hook` 的 [boot.sh.example](debug_bridge/boot.sh.example) 开机自启常驻，搭配零后台薄 UI 快应用 `v1.0.0`（`com.hrv.o65m` 关闭页面后即退出后台进程，仅留 `hrv_daemon.wasm` 以 `0.0%` CPU 待机），并同步验证离线动态 **333.3 MHz / 750 mV** UI Boost 及 `bt-net` 交互式 `ap>` root NuttX 终端（详见 [analysis/NATIVE-DEBUG-AND-WAMR.md](analysis/NATIVE-DEBUG-AND-WAMR.md)）。
 > - **Canopus 原生模块生态**：已在实机成功跑通 **Canopus Supervisor (`L2 0x43`) + Native Manager UI + `ui_demo`** 全链路（`insmod` `ET_REL`、`pmconfig stay normal` + MPU Region 1 `XN/PXN` 放行、AstroBox 识别与单次 `+1` 交互正常），移植代码见 [xxvinciaxx/Canopus (`feat/o65m`)](https://github.com/xxvinciaxx/Canopus/tree/feat/o65m)，详细排障记录见 [analysis/CANOPUS-O65M-BRINGUP.md](analysis/CANOPUS-O65M-BRINGUP.md)。
 > 日常使用推荐 `3.110.078_o65m_hrv_debloat_mod.zip`（若需保留全部原厂预装快应用可选 `3.110.078_o65m_hrv_mod.zip`）；
-> 需要原生 `ap>` 调试终端时刷入 `3.110.078_o65m_hrv_debloat_debug_mod.zip`；需要 **Canopus 原生模块深睡持久化**（免 `pmconfig stay normal`）时刷入 `3.110.078_o65m_hrv_debloat_canopus_mod.zip`。
+> 需要原生 `ap>` 调试终端时刷入 `3.110.078_o65m_hrv_debloat_debug_mod.zip`；需要 **免手动安装开箱即用 Canopus 原生模块生态**（已预埋 `supervisor.elf`、`manager_icon.bin`、`cpc_boot_init.wasm` 并解除深睡 MPU 限制）时刷入 `3.110.078_o65m_hrv_debloat_canopus_mod.zip`。
 ## 一、核心成果总览
 
 1. **AP 魔改固件（[scripts/patch_o65m_3110078.py](scripts/patch_o65m_3110078.py)）**  
@@ -26,7 +26,7 @@
    - **可选进阶项**：`--disable-modem`（关闭 eSIM/ofono/xril 蜂窝栈改跑轻量 `miniap` 省电）；`--enable-boot-hook`（在 `rcS` 末尾植入一次性常驻引导钩子，开机执行 `/data/quickapp/files/com.hrv.o65m/boot.sh &`）；`--enable-canopus`（在 `xr_mpu_init @ 0x60f5e2d4` 精确修改 2 字节以清除 Region 1 的 `XN+PXN` 位，冷启动与深睡唤醒后均保持 `0x63xxxxxx` 模块可执行，无需 `pmconfig stay normal`）
 2. **预装快应用精简与自定义 RPK 预埋（[scripts/patch_quickapp_romfs.py](scripts/patch_quickapp_romfs.py)）**  
    - 零外部依赖的纯 Python `genromfs -a 512` 解包/重打包与全量校验工具，支持直接处理 `vela_quickapp.bin` 或完整 OTA `.zip`。
-   - 自动清理原版 `/quickapp` 中未登记在 `rpk_info.json` 内的 3 个冗余旧版 `.rpk`（约 2.03 MB），支持 `--debloat`（默认精简 17 个轻应用/小游戏，节省约 **6.49 MB**）、`--debloat-aggressive`（节省约 **8.82 MB** 并自动清理无用的 `framework-patches/wchat_65/`）、`--inject <app.rpk>` 预埋自制快应用以及 `--inject-ui-boost debug_bridge/ui_boost.wasm` 内置离线动态 333.3 MHz 加速守护。
+   - 自动清理原版 `/quickapp` 中未登记在 `rpk_info.json` 内的 3 个冗余旧版 `.rpk`（约 2.03 MB），支持 `--debloat`（默认精简 17 个轻应用/小游戏，节省约 **6.49 MB**）、`--debloat-aggressive`（节省约 **8.82 MB** 并自动清理无用的 `framework-patches/wchat_65/`）、`--inject <app.rpk>` 预埋自制快应用、`--inject-ui-boost debug_bridge/ui_boost.wasm` 内置离线动态 333.3 MHz 加速守护，以及 `--inject-canopus-*` 直接把 Canopus 运行时与启动脚本预埋进 `/quickapp/` ROMFS 实现免手动安装。
 3. **无调试口下的 WAMR 原生调试与动态加载桥（[debug_bridge/](debug_bridge/)）**  
    - 经逆向与实机验证本设备无 WLAN 硬件/驱动且 `adbd` 仅编译 USB 通道；联网依赖蓝牙隧道 `bt-net`（实机 `10.1.10.2 -> 10.1.10.1`）或 eSIM。
    - 基于固件内置 `iwasm`（支持 `--interp` 与 `thumbv8m.main` AOT v3，导出 **691 个原生 C/POSIX/Socket/`posix_spawn`/`insmod`/`dlopen`/`dlsymtab` 符号**），提供主动出站反向 TCP 调试代理源码及预编译模块（[debug_agent.c](debug_bridge/debug_agent.c) / [debug_agent.wasm](debug_bridge/debug_agent.wasm)，5.6 KB，已修复 NuttX `open`/`O_TRUNC`/`posix_spawn`/Vela 文件覆盖截断等全部 ABI 坑）、零依赖宿主机下发+调试控制台（[debug_server.py](debug_bridge/debug_server.py)）与带防重启死循环自毁保护的引导模板（[boot.sh.example](debug_bridge/boot.sh.example)）。
@@ -52,9 +52,9 @@
 - `build-debloat-firmware`：对 AP 魔改固件与 Boot-Hook 调试版固件分别执行 `/quickapp` 精简并预埋刚构建好的 HRV 快应用及离线 `333.3 MHz` UI Boost 守护（`ui_boost.wasm`），生成：
   - `3.110.078_o65m_hrv_debloat_mod.zip`（AP 魔改 + 预装快应用精简 + 预埋 HRV 快应用 + **离线动态 333.3 MHz UI Boost**）
   - `3.110.078_o65m_hrv_debloat_debug_mod.zip`（同上 + `--enable-boot-hook` 常驻引导钩子，用于启动 WAMR 反向 TCP 调试终端）
-  - `3.110.078_o65m_hrv_debloat_canopus_mod.zip`（同上 + `--enable-canopus` 清除 MPU Region 1 `XN+PXN`，支持深睡后免锁持久化运行 Canopus Supervisor 与原生模块）
+  - `3.110.078_o65m_hrv_debloat_canopus_mod.zip`（同上 + `--enable-canopus` 清除 MPU Region 1 `XN+PXN` + 在 `/quickapp/` 预埋 `canopus_supervisor.elf`、`manager_icon.bin` 与 `cpc_boot_init.wasm`，刷机后免手动安装直接开机自启，支持 `/data/no_canopus` 与 `/data/canopus/` 覆盖）
 - `build-docker`：多架构构建并推送 `ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest`（`linux/amd64` + `linux/arm64`）
-- `publish-release`：在 `v*` 标签或勾选发布的手动构建时，自动发布上述全部固件/表盘/RPK 产物以及 `hrv_daemon.wasm`、`ui_boost.wasm`、`cpc_boot_init.wasm`、`boot.sh.example` 和 `SHA256SUMS.txt`。
+- `publish-release`：在 `v*` 标签或勾选发布的手动构建时，自动发布上述全部固件/表盘/RPK 产物以及 `hrv_daemon.wasm`、`ui_boost.wasm`、`canopus_supervisor.elf`、`manager_icon.bin`、`cpc_boot_init.wasm`、`boot.sh.example` 和 `SHA256SUMS.txt`。
 
 ---
 
@@ -103,6 +103,7 @@ python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 999
 ## 四、仓库结构与逆向笔记索引
 
 - [patch_rmw5.py](patch_rmw5.py)：原上游基础补丁脚本
+- [canopus/](canopus/)：实机验证版 `canopus_supervisor.elf` 与 `manager_icon.bin`（供固件 `/quickapp/` ROMFS 免手动预埋使用）
 - [scripts/](scripts/)：`o65m 3.110.078` AP 补丁、`/quickapp` ROMFS 精简/预埋工具、表盘补丁、符号扫描与反汇编审计工具、接收端与看板后端
 - [debug_bridge/](debug_bridge/)：基于内置 `iwasm`（WAMR）的反向 TCP 调试代理源码、Canopus CPC2 设备写入辅助（[cpc_send.c](debug_bridge/cpc_send.c)、[cpc_open_mgr.c](debug_bridge/cpc_open_mgr.c)、[cpc_boot_init.c](debug_bridge/cpc_boot_init.c)）、Python 宿主机控制台与防 Bootloop `boot.sh` 模板
 - [analysis/](analysis/)：逆向分析文档与反汇编审计证据

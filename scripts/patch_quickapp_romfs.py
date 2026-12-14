@@ -350,6 +350,97 @@ def verify_quickapp_romfs(buf: bytes, max_size: int = STOCK_QUICKAPP_MAX_SIZE) -
     }
 
 
+def _build_u_sh(
+    *,
+    has_ui_boost: bool,
+    has_canopus: bool,
+    has_canopus_icon: bool,
+    has_canopus_init: bool,
+) -> bytes:
+    """Build `/quickapp/u.sh` with <= 2 nested `if` levels for NuttX NSH."""
+    if has_ui_boost and not has_canopus:
+        return b"sleep 12\niwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &\n"
+
+    lines: List[str] = ["echo 1 > /tmp/.canopus_started"]
+    if has_ui_boost:
+        lines.extend(
+            [
+                "sleep 12",
+                "iwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &",
+                "sleep 3",
+            ]
+        )
+    else:
+        lines.append("sleep 15")
+
+    lines.extend(
+        [
+            "if [ ! -d /data/canopus ]; then",
+            "  mkdir /data/canopus",
+            "fi",
+        ]
+    )
+    if has_canopus_icon:
+        lines.extend(
+            [
+                "if [ ! -f /data/canopus/manager_icon.bin ]; then",
+                "  cp /quickapp/manager_icon.bin /data/canopus/manager_icon.bin",
+                "fi",
+            ]
+        )
+
+    lines.extend(
+        [
+            "if [ -f /tmp/.canopus_go ]; then",
+            "  rm /tmp/.canopus_go",
+            "fi",
+            "if [ ! -f /data/no_canopus ]; then",
+            "  echo 1 > /tmp/.canopus_go",
+            "fi",
+            "if [ -f /tmp/.canopus_go ]; then",
+            "  if [ -f /data/canopus/.loading ]; then",
+            '    echo "canopus: previous boot crashed during load, skipping" > /data/canopus/boot.log',
+            "    rm /tmp/.canopus_go",
+            "  fi",
+            "fi",
+            "if [ -f /tmp/.canopus_go ]; then",
+            "  echo 1 > /data/canopus/.loading",
+            '  echo "canopus: boot start" > /data/canopus/boot.log',
+            "  if [ -f /data/canopus/supervisor.elf ]; then",
+            "    insmod /data/canopus/supervisor.elf canopus_supervisor >> /data/canopus/boot.log",
+            "  else",
+            "    insmod /quickapp/canopus_supervisor.elf canopus_supervisor >> /data/canopus/boot.log",
+            "  fi",
+        ]
+    )
+    if has_canopus_init:
+        lines.extend(
+            [
+                "  if [ -f /data/canopus/cpc_boot_init.wasm ]; then",
+                "    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                "  else",
+                "    iwasm --interp --heap-size=16384 /quickapp/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                "  fi",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "  if [ -f /data/canopus/cpc_boot_init.wasm ]; then",
+                "    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                "  fi",
+            ]
+        )
+    lines.extend(
+        [
+            "  rm /data/canopus/.loading",
+            "  rm /tmp/.canopus_go",
+            "fi",
+        ]
+    )
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
 def transform_quickapp_romfs(
     qa_bytes: bytes,
     *,
@@ -359,6 +450,9 @@ def transform_quickapp_romfs(
     keep_targets: Optional[List[str]] = None,
     inject_paths: Optional[List[str]] = None,
     ui_boost_wasm_path: Optional[str] = None,
+    canopus_supervisor_path: Optional[str] = None,
+    canopus_icon_path: Optional[str] = None,
+    canopus_init_wasm_path: Optional[str] = None,
     prune_orphans: bool = True,
 ) -> Tuple[bytes, List[str]]:
     vol_name, root, _ = parse_romfs(qa_bytes, verify_checksums=True)
@@ -455,18 +549,51 @@ def transform_quickapp_romfs(
         )
         notes.append(f"  + Injected custom RPK: {pkg} v{ver_name} (code {ver_code}, {len(rpk_data):,} B) as {fname}")
 
-    # 5. Embed offline dynamic 333.3MHz UI boost (/quickapp/ui_boost.wasm + /quickapp/u.sh)
+    # 5. Embed offline dynamic 333.3MHz UI boost and/or Canopus Supervisor into /quickapp/
+    if (canopus_icon_path or canopus_init_wasm_path) and not canopus_supervisor_path:
+        raise ValueError("Canopus icon/init requires canopus_supervisor_path")
+
     if ui_boost_wasm_path:
         with open(ui_boost_wasm_path, "rb") as f:
             wasm_data = f.read()
         if len(wasm_data) < 8 or wasm_data[:4] != b"\x00asm":
             raise ValueError(f"Invalid WASM module (missing \\x00asm header): {ui_boost_wasm_path}")
-        u_sh = b"sleep 12\niwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &\n"
         root.set_file("ui_boost.wasm", wasm_data, executable=False)
-        root.set_file("u.sh", u_sh, executable=True)
-        notes.append(
-            f"  + Embedded UI Boost daemon: /quickapp/ui_boost.wasm ({len(wasm_data):,} B) + /quickapp/u.sh ({len(u_sh)} B)"
+        notes.append(f"  + Embedded UI Boost daemon: /quickapp/ui_boost.wasm ({len(wasm_data):,} B)")
+
+    if canopus_supervisor_path:
+        with open(canopus_supervisor_path, "rb") as f:
+            sup_data = f.read()
+        if len(sup_data) < 52 or sup_data[:4] != b"\x7fELF":
+            raise ValueError(f"Invalid ELF module (missing \\x7fELF header): {canopus_supervisor_path}")
+        root.set_file("canopus_supervisor.elf", sup_data, executable=False)
+        notes.append(f"  + Embedded Canopus Supervisor: /quickapp/canopus_supervisor.elf ({len(sup_data):,} B)")
+
+        if canopus_icon_path:
+            with open(canopus_icon_path, "rb") as f:
+                icon_data = f.read()
+            if len(icon_data) < 12 or icon_data[0] != 0x19:
+                raise ValueError(f"Invalid LVGL v9 image header (magic != 0x19): {canopus_icon_path}")
+            root.set_file("manager_icon.bin", icon_data, executable=False)
+            notes.append(f"  + Embedded Canopus icon: /quickapp/manager_icon.bin ({len(icon_data):,} B)")
+
+        if canopus_init_wasm_path:
+            with open(canopus_init_wasm_path, "rb") as f:
+                init_wasm = f.read()
+            if len(init_wasm) < 8 or init_wasm[:4] != b"\x00asm":
+                raise ValueError(f"Invalid WASM module (missing \\x00asm header): {canopus_init_wasm_path}")
+            root.set_file("cpc_boot_init.wasm", init_wasm, executable=False)
+            notes.append(f"  + Embedded Canopus boot init: /quickapp/cpc_boot_init.wasm ({len(init_wasm):,} B)")
+
+    if ui_boost_wasm_path or canopus_supervisor_path:
+        u_sh = _build_u_sh(
+            has_ui_boost=bool(ui_boost_wasm_path),
+            has_canopus=bool(canopus_supervisor_path),
+            has_canopus_icon=bool(canopus_icon_path),
+            has_canopus_init=bool(canopus_init_wasm_path),
         )
+        root.set_file("u.sh", u_sh, executable=True)
+        notes.append(f"  + Generated /quickapp/u.sh ({len(u_sh)} B)")
 
     # 6. Update rpk_info.json
     new_info = {"appList": app_list}
@@ -530,6 +657,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--keep", action="append", default=[], help="Keep package name or .rpk filename (overrides debloat)")
     p.add_argument("--inject", action="append", default=[], help="Inject custom .rpk into /quickapp (repeatable)")
     p.add_argument("--inject-ui-boost", metavar="WASM", help="Embed ui_boost.wasm + launcher u.sh into /quickapp")
+    p.add_argument(
+        "--inject-canopus-supervisor",
+        metavar="ELF",
+        help="Embed canopus_supervisor.elf into /quickapp and auto-load via /quickapp/u.sh",
+    )
+    p.add_argument("--inject-canopus-icon", metavar="BIN", help="Embed manager_icon.bin into /quickapp")
+    p.add_argument("--inject-canopus-init", metavar="WASM", help="Embed cpc_boot_init.wasm into /quickapp")
     p.add_argument("--no-prune-orphans", action="store_true", help="Keep orphaned .rpk files not in rpk_info.json")
     p.add_argument("--dry-run", action="store_true", help="Build and verify in memory without writing output")
     args = p.parse_args(argv)
@@ -570,6 +704,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         or args.remove
         or args.inject
         or args.inject_ui_boost
+        or args.inject_canopus_supervisor
         or not args.no_prune_orphans
     ):
         p.error("No modification specified")
@@ -588,6 +723,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         keep_targets=args.keep,
         inject_paths=args.inject,
         ui_boost_wasm_path=args.inject_ui_boost,
+        canopus_supervisor_path=args.inject_canopus_supervisor,
+        canopus_icon_path=args.inject_canopus_icon,
+        canopus_init_wasm_path=args.inject_canopus_init,
         prune_orphans=not args.no_prune_orphans,
     )
     summary = verify_quickapp_romfs(new_qa)
