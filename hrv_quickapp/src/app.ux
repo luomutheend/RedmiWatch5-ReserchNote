@@ -664,7 +664,7 @@ function applySchedMode(mode, persist) {
 
 export default {
   onCreate() {
-    console.info('HRV Monitor QuickApp v0.6.4 onCreate')
+    console.info('HRV Monitor QuickApp v0.6.6 onCreate')
     try {
       storage.get({
         key: SLEEP_STATE_KEY,

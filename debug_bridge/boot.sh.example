@@ -1,16 +1,24 @@
 # Example boot.sh — place at /data/quickapp/files/com.hrv.o65m/boot.sh
 # Requires firmware patched with `--enable-boot-hook`.
 #
-# ANTI-BOOTLOOP GUARD (keep these first two lines when testing experimental code!):
+# Target `<host>:<port>` is read from:
+#   /data/quickapp/files/com.hrv.o65m/debug_target.txt
+# (Both files and `debug_agent.wasm` are staged automatically by the
+#  HRV QuickApp `安装调试桥` button against `debug_server.py --stage-port 9998`.)
+#
+# ANTI-BOOTLOOP GUARD (keep this line when testing experimental code!):
 # Renaming boot.sh before running experimental binaries guarantees that if a
 # crash triggers a reboot, the next boot skips boot.sh and recovers cleanly.
 mv /data/quickapp/files/com.hrv.o65m/boot.sh /data/quickapp/files/com.hrv.o65m/boot.sh.ran
+
+# Note: NuttX NSH does not support `2>&1` redirection.
+echo "boot.sh start" > /data/quickapp/files/com.hrv.o65m/boot.log
 sleep 15
 
-# 1. Start WAMR reverse-TCP debug agent (replace with your host/relay IP reachable via bt-net/tun0)
-# iwasm --interp /data/quickapp/files/com.hrv.o65m/debug_agent.wasm 192.168.1.10 9999 &
+# Start WAMR reverse-TCP debug agent (`--interp --heap-size=16384` verified on o65m)
+iwasm --interp --heap-size=16384 /data/quickapp/files/com.hrv.o65m/debug_agent.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
 
-# 2. Optional: run an additional script in /data/boot.sh if present
+# Optional: run an additional script in /data/boot.sh if present
 if [ -f /data/boot.sh ]; then
   sh /data/boot.sh &
 fi

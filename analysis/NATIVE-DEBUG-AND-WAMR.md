@@ -56,3 +56,45 @@ sh /data/quickapp/files/com.hrv.o65m/boot.sh &
 ```
 
 Because QuickApps can write files to `internal://files/...` (mapped to `/data/quickapp/files/<package>/...`, verified via `0x612D30B8`), you can update `boot.sh`, `debug_agent.wasm`, `.aot`, or `.so` modules over Wi-Fi via your QuickApp without ever reflashing full firmware again.
+
+## 6. Real-Hardware Verification (`v0.9.1`) & Verified ABI Pitfalls
+
+Tested live on a physical REDMI Watch 5 eSIM (`miwear.watch.o65m`) running `3.110.078_o65m_hrv_debloat_debug_mod.zip` (`v0.9.1`) with the `debug_bridge/debug_agent.wasm` reverse-TCP agent over `bt-net`.
+
+### Live Hardware Telemetry (`2026-12-14`)
+
+- **`uname -a`**: `NuttX REDMI Watch 5 eSIM 64B1 0.0.0 280016c9 Aug 10 2026 22:45:51 arm ap`
+- **`free`**:
+  - `Umem`: `34,725,360 B` total (~33.1 MiB; `22,389,260 B` used / `12,336,100 B` free)
+  - `GImageCache`: `13,631,488 B` total (`8,543,856 B` free)
+  - `uncache`: `524,288 B` total (`509,388 B` free)
+- **`df`**:
+  - `/data`: `63,056 x 32 KB` blocks (`57,592` blocks / ~1.80 GB free)
+  - `/quickapp`: `4,876 x 512 B` blocks (`2,496,512 B` / ~2.38 MB total — confirming `/quickapp` ROMFS debloat)
+  - **`/tmp`: `31 x 512 B` (`15,872 B` / 15.5 KB total tmpfs!)** — temporary files written to `/tmp` (such as command input/output buffers) must remain tiny and always be unlinked immediately after use.
+- **`ifconfig`**:
+  - `bt-net`: `Link encap:TUN at RUNNING mtu 1518`, `inet addr:10.1.10.2`, `DRaddr:10.1.10.1`, `Mask:255.255.255.0`, zero errors — outbound reverse-TCP rides cleanly over the phone-tethered `bt-net` NAT tunnel.
+  - `cell-net` / `cell-mms`: `DOWN`; `lo`: `127.0.0.1`
+- **`ps`**: Active system processes verified concurrently alongside `com.hrv.o65m` and `debug_agent.wasm`: `nsh_main`, `rptun` (`APTEE`, `CPSYS`, `SENSYS`, `AUDSYS`, `CPAT`), `iwasm --disable-bounds-checks --max-threads=1 /etc/ofonod.aot`, `miwear`, `healthd`, `miwear_algo_service`, `iwasm --interp --heap-size=16384 /data/quickapp/files/com.hrv.o65m/debug_agent.wasm`, `com.hrv.o65m`, `/bin/sh`.
+
+### Five Critical NuttX / WAMR / Vela ABI Pitfalls Discovered & Fixed
+
+1. **NuttX `fcntl.h` Flags & WAMR `open_wrapper @ 0x607CF17C`**:
+   - NuttX defines `O_RDONLY=0x0001`, `O_WRONLY=0x0002`, `O_CREAT=0x0004`, `O_EXCL=0x0008`, `O_APPEND=0x0010`, **`O_TRUNC=0x0020`** (NOT Linux `0x0200`/`0x0040`; passing `0x0010` activates `O_APPEND`, which replays previous command output instead of truncating).
+   - Disassembly of `open_wrapper` (`0x607CF17C`) shows it dereferences a non-NULL 3rd argument (`ldr r2, [r4]`). Callers must pass `&mode` (a pointer to `int mode = 0644`), never `(void *)0644`.
+2. **WAMR `posix_spawn_wrapper @ 0x607CF1E8` & `/bin/sh` vs `/bin/nsh`**:
+   - `posix_spawn_wrapper` passes `argv[]` / `envp[]` element pointers directly to NuttX without WASM-to-native pointer translation. Callers must pass `argv=NULL, envp=NULL` to `/bin/sh` and supply commands via redirected `fd 0/1/2` (`/tmp/dbg_in.sh` ending in `\r\nexit\r\n` and `/tmp/dbg_out.txt`, unlinking both beforehand).
+   - Always spawn `/bin/sh` (`0x6084F9CD`, invokes `nsh_consolemain` with `is_sh=1`), NOT `/bin/nsh` (`0x6084F985`, which runs `nsh_initialize()` and blocks on console I/O).
+3. **WAMR `-nostdlib` Entry Signature**:
+   - Export `int main(void)` and read `<ip>:<port>` from `/data/quickapp/files/com.hrv.o65m/debug_target.txt` rather than relying on WAMR `argc`/`argv` guest heap allocation; invoke with `iwasm --interp --heap-size=16384`.
+4. **Xiaomi Vela `@system.file.writeArrayBuffer`**:
+   - Vela's JS shim accesses `.buffer` on the passed object, so it expects a `Uint8Array` (passing a raw `ArrayBuffer` throws `ArrayBuffer Object Expected`).
+   - `file.writeArrayBuffer` does **not** truncate an existing longer file, leaving trailing stale bytes that break WAMR magic/section validation (`WASM module load failed: unexpected end`). Always call `file.delete` before `file.writeArrayBuffer`.
+5. **NuttX NSH Shell Syntax**:
+   - NSH does not support `2>&1` (redirect stdout only with `>> .../boot.log &`), and built-in `ls` rejects `-a` (`nsh: ls: argument invalid`; use `ls -l`).
+
+### One-Tap Wi-Fi Staging Workflow
+
+1. Run `python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 9998` on your computer (HTTP staging on `:9998`, reverse-TCP console on `:9999`).
+2. In the HRV QuickApp (`v0.6.6+`, **导出** page), enter your computer's LAN IP and tap **「安装调试桥」** to fetch `/debug/bundle` and stage `boot.sh`, `debug_target.txt`, and `debug_agent.wasm` into `/data/quickapp/files/com.hrv.o65m/`.
+3. Reboot the watch; `rcS` invokes `boot.sh` (`boot.sh` consumes itself first via `mv` to prevent bootloops), waits 15 seconds for `bt-net`, and launches `debug_agent.wasm`, connecting an interactive `ap>` root NuttX shell to `debug_server.py`.

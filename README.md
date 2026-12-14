@@ -5,7 +5,9 @@
 > 本项目仅针对 **REDMI Watch 5 eSIM (`miwear.watch.o65m`，固件 `3.110.078`)**。刷机及原生调试均存在风险，请先核对设备型号与固件版本并自行承担风险。
 
 ---
-## 注意v0.7.0以及以后版本都为开发版本固件 请勿刷入 目前只有v0.6.4经过实机测试不会变砖
+> [!NOTE]
+> **实机验证状态（2026-12-14）**：`v0.9.1`（`3.110.078_o65m_hrv_debloat_debug_mod.zip`，含 AP 魔改、`/quickapp` 精简、`--enable-boot-hook` 与 WAMR 反向 TCP 调试壳）及 HRV 快应用 `v0.6.6` 已在物理设备 **REDMI Watch 5 eSIM (`o65m`)** 上完成实机刷入与正常运行验证，并成功通过 `bt-net` 获取交互式 `ap>` root NuttX 终端（详见 [analysis/NATIVE-DEBUG-AND-WAMR.md](analysis/NATIVE-DEBUG-AND-WAMR.md)）。
+> 日常使用推荐 `3.110.078_o65m_hrv_debloat_mod.zip`（若需保留全部原厂预装快应用可选 `3.110.078_o65m_hrv_mod.zip`）；需要原生 `ap>` 调试终端时刷入 `3.110.078_o65m_hrv_debloat_debug_mod.zip`。
 ## 一、核心成果总览
 
 1. **AP 魔改固件（[scripts/patch_o65m_3110078.py](scripts/patch_o65m_3110078.py)）**  
@@ -22,8 +24,9 @@
    - 零外部依赖的纯 Python `genromfs -a 512` 解包/重打包与全量校验工具，支持直接处理 `vela_quickapp.bin` 或完整 OTA `.zip`。
    - 自动清理原版 `/quickapp` 中未登记在 `rpk_info.json` 内的 3 个冗余旧版 `.rpk`（约 2.03 MB），支持 `--debloat`（默认精简 17 个轻应用/小游戏，节省约 **6.49 MB**）、`--debloat-aggressive`（节省约 **8.82 MB** 并自动清理无用的 `framework-patches/wchat_65/`），以及 `--inject <app.rpk>` 直接将自制快应用预埋进系统分区并更新 `rpk_info.json`。
 3. **无调试口下的 WAMR 原生调试与动态加载桥（[debug_bridge/](debug_bridge/)）**  
-   - 经逆向确认本设备无 WLAN 硬件/驱动且 `adbd` 仅编译 USB 通道；联网依赖蓝牙隧道 `bt-net`/`tun0` 或 eSIM。
-   - 基于固件内置 `iwasm`（支持 `--interp` 与 `thumbv8m.main` AOT v3，导出 **691 个原生 C/POSIX/Socket/`posix_spawn`/`insmod`/`dlopen`/`dlsymtab` 符号**），提供主动出站反向 TCP 调试代理（[debug_agent.c](debug_bridge/debug_agent.c)）、零依赖宿主机控制台（[debug_server.py](debug_bridge/debug_server.py)）与带防重启死循环自毁保护的引导模板（[boot.sh.example](debug_bridge/boot.sh.example)）。
+   - 经逆向与实机验证本设备无 WLAN 硬件/驱动且 `adbd` 仅编译 USB 通道；联网依赖蓝牙隧道 `bt-net`（实机 `10.1.10.2 -> 10.1.10.1`）或 eSIM。
+   - 基于固件内置 `iwasm`（支持 `--interp` 与 `thumbv8m.main` AOT v3，导出 **691 个原生 C/POSIX/Socket/`posix_spawn`/`insmod`/`dlopen`/`dlsymtab` 符号**），提供主动出站反向 TCP 调试代理源码及预编译模块（[debug_agent.c](debug_bridge/debug_agent.c) / [debug_agent.wasm](debug_bridge/debug_agent.wasm)，5.6 KB，已修复 NuttX `open`/`O_TRUNC`/`posix_spawn`/Vela 文件覆盖截断等全部 ABI 坑）、零依赖宿主机下发+调试控制台（[debug_server.py](debug_bridge/debug_server.py)）与带防重启死循环自毁保护的引导模板（[boot.sh.example](debug_bridge/boot.sh.example)）。
+   - 配合 HRV 快应用 `v0.6.6` 导出页新增的 **「安装调试桥」** 一键按钮，免手动拷贝即可通过蓝牙共享网络无线下发 `boot.sh`、`debug_target.txt` 与 `debug_agent.wasm` 并查看 `boot.log`。
 4. **「活力骑行」快捷键表盘（[scripts/patch_watchface_cycling_hr.py](scripts/patch_watchface_cycling_hr.py)）**  
    - 提取官方「活力跃动」表盘，为全部 6 套配色主题生成自定义公路自行车图标，并在全部 4 个控件槽位插入「骑行广播（`0x11870001`）」跳转，表盘一键直达心率广播。
 5. **HRV 监测快应用（[hrv_quickapp/](hrv_quickapp/)）**  
@@ -42,8 +45,9 @@
   - `3.110.078_o65m_hrv_mod.zip`（AP-only 魔改固件）
   - `vital_flow_cycling_hr_120917345996.bin`（活力骑行表盘）
 - `build-rpk`：运行 `npm test` 并打包签名生成 `com.hrv.o65m.release.*.rpk`
-- `build-debloat-firmware`：对 AP 魔改固件执行 `/quickapp` 精简并预埋刚构建好的 HRV 快应用，生成：
+- `build-debloat-firmware`：对 AP 魔改固件与 Boot-Hook 调试版固件分别执行 `/quickapp` 精简并预埋刚构建好的 HRV 快应用，生成：
   - `3.110.078_o65m_hrv_debloat_mod.zip`（AP 魔改 + 预装快应用精简 + 预埋 HRV 快应用）
+  - `3.110.078_o65m_hrv_debloat_debug_mod.zip`（同上 + `--enable-boot-hook` 常驻引导钩子，用于启动 WAMR 反向 TCP 调试终端）
 - `build-docker`：多架构构建并推送 `ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest`（`linux/amd64` + `linux/arm64`）
 - `publish-release`：在 `v*` 标签或勾选发布的手动构建时，自动发布上述全部产物及 `SHA256SUMS.txt`。
 
@@ -82,8 +86,9 @@ python3 scripts/patch_watchface_cycling_hr.py --from-firmware /path/to/3.110.078
 python3 -m unittest discover -s scripts -p "test_patch_quickapp_romfs.py" -v
 cd hrv_quickapp && npm test
 
-# 5. 启动宿主机反向 TCP 调试控制台（配合 --enable-boot-hook 与 debug_agent.wasm）
-python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999
+# 5. 启动宿主机 HTTP 一键下发（:9998）+ 反向 TCP 调试控制台（:9999）（配合 --enable-boot-hook 与 HRV 快应用 v0.6.6「安装调试桥」）
+python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 9998
+#   接着在手表 HRV 快应用「导出 → 安装调试桥」填入电脑局域网 IP 一键写入并重启手表，即可经 bt-net 获得交互式 ap> 终端
 ```
 
 ---
