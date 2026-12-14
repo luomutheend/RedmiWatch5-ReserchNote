@@ -7,7 +7,8 @@
 ---
 > [!NOTE]
 > **实机验证状态（2026-12-14）**：`v0.9.1`（`3.110.078_o65m_hrv_debloat_debug_mod.zip`，含 AP 魔改、`/quickapp` 精简、`--enable-boot-hook` 与 WAMR 反向 TCP 调试壳）及 HRV 快应用 `v0.6.6` 已在物理设备 **REDMI Watch 5 eSIM (`o65m`)** 上完成实机刷入与正常运行验证，并成功通过 `bt-net` 获取交互式 `ap>` root NuttX 终端（详见 [analysis/NATIVE-DEBUG-AND-WAMR.md](analysis/NATIVE-DEBUG-AND-WAMR.md)）。
-> 日常使用推荐 `3.110.078_o65m_hrv_debloat_mod.zip`（若需保留全部原厂预装快应用可选 `3.110.078_o65m_hrv_mod.zip`）；需要原生 `ap>` 调试终端时刷入 `3.110.078_o65m_hrv_debloat_debug_mod.zip`。
+> 日常使用推荐 `3.110.078_o65m_hrv_debloat_mod.zip`（若需保留全部原厂预装快应用可选 `3.110.078_o65m_hrv_mod.zip`）；
+> 需要原生 `ap>` 调试终端时刷入 `3.110.078_o65m_hrv_debloat_debug_mod.zip`。
 ## 一、核心成果总览
 
 1. **AP 魔改固件（[scripts/patch_o65m_3110078.py](scripts/patch_o65m_3110078.py)）**  
