@@ -6,7 +6,9 @@
 
 ---
 > [!NOTE]
-> **实机验证状态（2026-12-14）**：`v0.9.5` 已在物理设备 **REDMI Watch 5 eSIM (`o65m`)** 上完成冷启与后台独立运行实机验证：原生 WAMR 双通道 HRV 后台引擎 [hrv_daemon.wasm](debug_bridge/hrv_daemon.wasm)（`25 Hz` `ppgd1+ppgd2` 相干对齐融合）由 `--enable-boot-hook` 的 [boot.sh.example](debug_bridge/boot.sh.example) 开机自启常驻，搭配零后台薄 UI 快应用 `v1.0.0`（`com.hrv.o65m` 关闭页面后即退出后台进程，仅留 `hrv_daemon.wasm` 以 `0.0%` CPU 待机），并同步验证离线动态 **333.3 MHz / 750 mV** UI Boost 及 `bt-net` 交互式 `ap>` root NuttX 终端（详见 [analysis/NATIVE-DEBUG-AND-WAMR.md](analysis/NATIVE-DEBUG-AND-WAMR.md)）。
+> **实机验证状态（2026-12-14）**：
+> - **HRV 与原生调试**：`v0.9.5` 已在物理设备 **REDMI Watch 5 eSIM (`o65m`)** 上完成冷启与后台独立运行实机验证：原生 WAMR 双通道 HRV 后台引擎 [hrv_daemon.wasm](debug_bridge/hrv_daemon.wasm)（`25 Hz` `ppgd1+ppgd2` 相干对齐融合）由 `--enable-boot-hook` 的 [boot.sh.example](debug_bridge/boot.sh.example) 开机自启常驻，搭配零后台薄 UI 快应用 `v1.0.0`（`com.hrv.o65m` 关闭页面后即退出后台进程，仅留 `hrv_daemon.wasm` 以 `0.0%` CPU 待机），并同步验证离线动态 **333.3 MHz / 750 mV** UI Boost 及 `bt-net` 交互式 `ap>` root NuttX 终端（详见 [analysis/NATIVE-DEBUG-AND-WAMR.md](analysis/NATIVE-DEBUG-AND-WAMR.md)）。
+> - **Canopus 原生模块生态**：已在实机成功跑通 **Canopus Supervisor (`L2 0x43`) + Native Manager UI + `ui_demo`** 全链路（`insmod` `ET_REL`、`pmconfig stay normal` + MPU Region 1 `XN/PXN` 放行、AstroBox 识别与单次 `+1` 交互正常），移植代码见 [xxvinciaxx/Canopus (`feat/o65m`)](https://github.com/xxvinciaxx/Canopus/tree/feat/o65m)，详细排障记录见 [analysis/CANOPUS-O65M-BRINGUP.md](analysis/CANOPUS-O65M-BRINGUP.md)。
 > 日常使用推荐 `3.110.078_o65m_hrv_debloat_mod.zip`（若需保留全部原厂预装快应用可选 `3.110.078_o65m_hrv_mod.zip`）；
 > 需要原生 `ap>` 调试终端时刷入 `3.110.078_o65m_hrv_debloat_debug_mod.zip`。
 ## 一、核心成果总览
@@ -99,8 +101,9 @@ python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 999
 
 - [patch_rmw5.py](patch_rmw5.py)：原上游基础补丁脚本
 - [scripts/](scripts/)：`o65m 3.110.078` AP 补丁、`/quickapp` ROMFS 精简/预埋工具、表盘补丁、符号扫描与反汇编审计工具、接收端与看板后端
-- [debug_bridge/](debug_bridge/)：基于内置 `iwasm`（WAMR）的反向 TCP 调试代理源码、Python 宿主机控制台与防 Bootloop `boot.sh` 模板
+- [debug_bridge/](debug_bridge/)：基于内置 `iwasm`（WAMR）的反向 TCP 调试代理源码、Canopus CPC2 设备写入辅助（[cpc_send.c](debug_bridge/cpc_send.c)、[cpc_open_mgr.c](debug_bridge/cpc_open_mgr.c)）、Python 宿主机控制台与防 Bootloop `boot.sh` 模板
 - [analysis/](analysis/)：逆向分析文档与反汇编审计证据
+  - [CANOPUS-O65M-BRINGUP.md](analysis/CANOPUS-O65M-BRINGUP.md)：**Canopus `o65m` (`3.110.078`)** 实机移植、MPU `XN/PXN`、`insmod ET_REL`、MIwear V8/V9 混合 ABI 与三连击 bug 修复全记录
   - [QUICKAPP-ROMFS-DEBLOAT.md](analysis/QUICKAPP-ROMFS-DEBLOAT.md)：`/quickapp` 分区结构、冗余包清理、RPK 预埋与 `onetrack` 遥测禁用
   - [NATIVE-DEBUG-AND-WAMR.md](analysis/NATIVE-DEBUG-AND-WAMR.md)：117 个 builtin 清单、`adbd` USB-only 证明、蓝牙 `bt-net`/SPP 调试与 WAMR 691 原生符号 ABI
   - [CURRENT-FIRMWARE-SENSOR-ACCESS.md](analysis/CURRENT-FIRMWARE-SENSOR-ACCESS.md)

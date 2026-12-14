@@ -144,6 +144,7 @@ loader_sources = []
 defines = [
   "-DCANOPUS_MGR_BAND11=1",
   "-DCANOPUS_MGR_REDMI_WATCH=1",
+  "-DCANOPUS_MGR_V9_PAGE_CALLBACKS=1",
   "-DCANOPUS_SUP_DISPLAY_WIDTH=432",
   "-DCANOPUS_SUP_DISPLAY_HEIGHT=514",
 ]
@@ -397,6 +398,38 @@ reviewers = []
             "created": "2026-12-07T14:15:00Z",
             "artifacts": [],
         },
+        {
+            "schema": 1,
+            "evidence_id": "EVID-UI-O65M-FONT-LIFECYCLE-001",
+            "target_id": TARGET_ID,
+            "question": "What are the LVGL v9 font lifecycle, display/draw_unit offsets, and widget layout constants on o65m 3.110.078?",
+            "candidate_symbols": [
+                "native_font_create", "native_font_release", "native_font_wait",
+                "font_reload_uikit_slot", "font_reload_draw_unit_slot", "font_reload_display_list",
+                "font_reload_vg_dispatch", "font_reload_sw_dispatch", "lv_obj_move_to_index"
+            ],
+            "prototype_hypothesis": "LVGL v9 lv_global_t @ 0x61B8D9B8 holds disp_ll (+0x04), draw_unit_list (+0xFC), and uikit_slot (+0x1D4); lv_display_t is 0x310 bytes with layer_head at +0x2A0 (672u) and ll next at +0x314 (788u).",
+            "callsite_evidence": [
+                "lvx_font_create @ 0x60B4BFCC calls 0x60AAE50C, which reads *(0x61B8DB8C) + 0x1C and calls native_font_create @ 0x60AAD638.",
+                "lvx_font_destroy @ 0x60AAE5E4 calls native_font_release @ 0x60AAD864.",
+                "lv_draw_vg_lite_init @ 0x609C9F40 registers dispatch @ 0x609C9D98 (+0x0C); vg_dispatch calls wait @ 0x60A08578.",
+                "lv_draw_sw_init @ 0x609C3388 registers dispatch @ 0x609C3294 (+0x0C); both check task_act at +0x18 (24u).",
+                "lv_display_create @ 0x609B8BE8 allocates 0x310 bytes in disp_ll @ 0x61B8D9BC and initializes layer_head at +0x2A0 (672u).",
+                "lv_obj_get_coords @ 0x609AFB10 reads +0x1C (28u); lv_obj_delete @ 0x609B6D40 dispatches event 0x23 (35u); lvx_list_item_trailing @ 0x60B3B9A4 stores at +0x70 (112u)."
+            ],
+            "control_flow_evidence": [
+                "All 8 FW_UI_FONT_* symbols and struct offsets verified by Thumb-2 disassembly of vela_ap.bin."
+            ],
+            "ownership_analysis": "Every record stays restricted/STATIC_RECOVERED/PENDING until verified on hardware.",
+            "unsafe_assumptions": [
+                "Font drain and GPU wait behavior has not been probed on physical o65m hardware."
+            ],
+            "recommended_probe": "Verify Manager UI rendering and font cache drain on physical o65m hardware.",
+            "reviewers": [],
+            "verdict": "STATIC_RECOVERED",
+            "created": "2026-12-14T00:00:00Z",
+            "artifacts": [],
+        },
     ]
     for ev in evids:
         (tdir / "evidence" / f"{ev['evidence_id']}.json").write_text(
@@ -428,7 +461,7 @@ reviewers = []
         ("modlib", "insmod", 0x605C36A8, "void *(const char *, const char *)", ["EVID-STATIC-O65M-001"], "NuttX insmod recovered from WAMR wrapper 0x607CED51."),
         ("modlib", "rmmod", 0x605C37E0, "int(void *)", ["EVID-STATIC-O65M-001"], "NuttX rmmod recovered from WAMR wrapper 0x607CF535."),
         ("modlib", "modhandle", 0x605C38E0, "void *(const char *)", ["EVID-STATIC-O65M-001"], "NuttX modhandle recovered from WAMR wrapper 0x607CEEF1."),
-        ("app_registry", "app_lookup", 0x60F031A8, "void *(uint16_t)", ["EVID-UI-O65M-001"], "MIwear app_lookup verified by disassembly; walks registered apps returning 64-byte descriptor."),
+        ("app_registry", "app_lookup", 0x60F02C48, "void *(uint16_t)", ["EVID-UI-O65M-001"], "MIwear app_lookup verified by disassembly; walks registered apps returning 64-byte descriptor."),
         ("app_registry", "app_install", 0x60F0362A, "int(const void *, const void *, uint32_t)", ["EVID-STATIC-O65M-001"], "MIwear app_install verified via 64-byte descriptor copy and app_install string xref."),
         ("launcher", "app_launcher_add", 0x609F3280, "int(uint16_t)", ["EVID-STATIC-O65M-001"], "MIwear app_launcher_add verified via add-icon literal pool xref."),
         ("notification", "lvx_notification_insert_message", 0x60F01CF8, "int(const void *)", ["EVID-STATIC-O65M-001"], "Verified via lvx_notification_insert_message literal pool xref 0x60F01E20 (allocates 0x58 B)."),
@@ -471,7 +504,7 @@ reviewers = []
         ("ui", "lvx_page_title_create", 0x60B3DA60, "void *(void *, const char *, uint32_t, void *)", ["EVID-STATIC-O65M-001", "EVID-UI-O65M-001"], "Verified via lvx_page_title_create xref 0x60B3DCDC; icon +0x34, label +0x38."),
         ("ui", "lvx_list_item_create", 0x60B3BC20, "void *(void *)", ["EVID-UI-O65M-001"], "MIwear lvx_list_item_create."),
         ("ui", "lvx_list_item_add_content", 0x60B3BC6C, "void *(void *, const void *, const char *, const char *, int32_t, uint8_t, uint8_t)", ["EVID-UI-O65M-001"], "MIwear lvx_list_item_add_content (7 args; trailing widget at +0x70)."),
-        ("ui", "lvx_list_item_update", 0x60B3BE9C, "void(void *, const void *, const char *, const char *, int32_t, uint8_t)", ["EVID-UI-O65M-001"], "MIwear lvx_list_item_update (6 args)."),
+        ("ui", "lvx_list_item_update", 0x60B3C0BC, "void(void *, const void *, const char *, const char *, int32_t, uint8_t)", ["EVID-UI-O65M-001"], "MIwear lvx_list_item_update (6 args)."),
         ("ui", "lvx_msgbox_create", 0x60B3D544, "void *(void *, void *)", ["EVID-UI-O65M-001"], "2-arg wrapper calling lvx_page_msgbox_create(parent, page, 0) @ 0x60B3D3E0."),
         ("ui", "lvx_msgbox_set_content", 0x60B3D59C, "void(void *, uint32_t, const char *, const char *, const char *, const void *, uint32_t)", ["EVID-UI-O65M-001"], "7-arg MIwear lvx_msgbox_set_content."),
         ("ui", "lvx_style_apply", 0x60B4A5BC, "void(void *, const void *, uint32_t, uint32_t)", ["EVID-UI-O65M-001"], "MIwear lvx_style_apply."),
@@ -484,6 +517,19 @@ reviewers = []
         ("ppg", "handle_ppg_topic0", 0x608F8584, "int(void *, uint32_t)", ["EVID-PPG-O65M-001"], "AP PPG topic handler verified via handle_ppg_topic0 literal pool xref 0x608F88C0."),
         ("ppg", "algo_heartrate_cb", 0x60A545F4, "void(void *)", ["EVID-PPG-O65M-001"], "AP algo_heartrate topic callback verified via literal pool xref 0x60A54588."),
         ("ppg", "sensor_ppgq_cb", 0x608D32BC, "void(const void *, const void *)", ["EVID-PPG-O65M-001"], "uORB sensor_ppgq print/dump callback; proves 40-byte struct layout."),
+        ("ui", "lv_obj_move_to_index", 0x609B66A4, "void(void *, int32_t)", ["EVID-UI-O65M-FONT-LIFECYCLE-001"], "LVGL v9 lv_obj_move_to_index verified via literal pool xref 0x609B67DC."),
+        ("ui", "native_font_create", 0x60AAD638, "void *(void *, const void *)", ["EVID-UI-O65M-FONT-LIFECYCLE-001"], "lv_font_manager_create_font called from lvx_font_create helper 0x60AAE50C."),
+        ("ui", "native_font_release", 0x60AAD864, "void(void *, void *)", ["EVID-UI-O65M-FONT-LIFECYCLE-001"], "lv_font_manager_free_font called from lvx_font_destroy 0x60AAE5E4."),
+        ("ui", "native_font_wait", 0x60A08578, "void(void *)", ["EVID-UI-O65M-FONT-LIFECYCLE-001"], "VG-Lite draw unit wait/finish calling vg_lite_finish @ 0x60FAF0C4."),
+        ("ui", "font_reload_vg_dispatch", 0x609C9D98, "int32_t(void *, void *)", ["EVID-UI-O65M-FONT-LIFECYCLE-001"], "lv_draw_vg_lite dispatch callback registered at +0x0C in 0x609C9F40."),
+        ("ui", "font_reload_sw_dispatch", 0x609C3294, "int32_t(void *, void *)", ["EVID-UI-O65M-FONT-LIFECYCLE-001"], "lv_draw_sw dispatch callback registered at +0x0C in 0x609C3388."),
+        ("power", "wakelock_create", 0x60F0498C, "void *(const char *, int, uint32_t)", ["EVID-STATIC-O65M-001"], "MIwear wakelock_create verified via log string xref 0x60F04A94."),
+        ("power", "wakelock_acquire", 0x60F04AE0, "void(void *)", ["EVID-STATIC-O65M-001"], "MIwear wakelock_acquire incrementing refcount at +0x14."),
+        ("power", "wakelock_release", 0x60F04BAC, "void(void *)", ["EVID-STATIC-O65M-001"], "MIwear wakelock_release decrementing refcount at +0x14."),
+        ("l2", "miwear_transport_l2_rx", 0x61044524, "void(uint16_t, uint8_t, uint8_t, void *, uint16_t)", ["EVID-STATIC-O65M-001"], "SAR V2 TRANS L2 receive callback verified via decrypt-failed xref 0x61044710."),
+        ("l2", "miwear_transport_send", 0x61044838, "int(void *, const void *)", ["EVID-STATIC-O65M-001"], "SAR V2 TRANS miwear_transport_send verified via log string xref 0x610449BC."),
+        ("l2", "miwear_session_lookup", 0x6104555C, "void *(uint16_t)", ["EVID-STATIC-O65M-001"], "Session lookup called at start of miwear_transport_l2_rx."),
+        ("l2", "miwear_session_crypto_ctr", 0x61041E90, "int(void *, int, uint16_t, const void *, void *)", ["EVID-STATIC-O65M-001"], "AES-CTR encrypt/decrypt helper called by miwear_transport_l2_rx and miwear_transport_send."),
         ("ppg", "sensor_hbeat_cb", 0x608D2E78, "void(const void *, const void *)", ["EVID-PPG-O65M-001"], "uORB sensor_hbeat print/dump callback; proves 16-byte struct layout."),
     ]
 
@@ -493,6 +539,9 @@ reviewers = []
         ("ui", "style_misans_demibold_32", "data", 0x61BA52C0, "const void *", ["EVID-UI-O65M-001"], "MiSans-Demibold 32px style global populated at 0x60B4B87C (font_id=0, size=32)."),
         ("ui", "style_misans_medium_24", "data", 0x61BA53EC, "const void *", ["EVID-UI-O65M-001"], "MiSans-Medium 24px style global populated at 0x60B4BE24 (font_id=1, size=24)."),
         ("ui", "style_misans_medium_28", "data", 0x61BA5404, "const void *", ["EVID-UI-O65M-001"], "MiSans-Medium 28px style global populated at 0x60B4BDF4 (font_id=1, size=28)."),
+        ("ui", "font_reload_uikit_slot", "data", 0x61B8DB8C, "void *", ["EVID-UI-O65M-FONT-LIFECYCLE-001"], "lv_global + 0x1D4 holding uikit/font_manager slot (+0x1C)."),
+        ("ui", "font_reload_draw_unit_slot", "data", 0x61B8DAB4, "void *", ["EVID-UI-O65M-FONT-LIFECYCLE-001"], "lv_global + 0xFC holding draw_unit_list head."),
+        ("ui", "font_reload_display_list", "data", 0x61B8D9BC, "void *", ["EVID-UI-O65M-FONT-LIFECYCLE-001"], "lv_global + 0x04 holding disp_ll."),
         ("system", "system_state", "global", 0x61BA5E84, "void *", ["EVID-STATIC-O65M-001"], "RAM pointer referenced by system_init_state @ 0x60B52828."),
         ("ppg", "orb_sensor_ppgq_meta", "data", 0x612130B0, "const void *", ["EVID-PPG-O65M-001"], "orb_metadata for sensor_ppgq (o_size=40, o_cb=0x608D32BD)."),
         ("ppg", "orb_sensor_hbeat_meta", "data", 0x61212BC8, "const void *", ["EVID-PPG-O65M-001"], "orb_metadata for sensor_hbeat (o_size=16, o_cb=0x608D2E79)."),
@@ -515,12 +564,34 @@ reviewers = []
         "schema": 1,
         "target_id": TARGET_ID,
         "firmware_sha256": EXPECTED_AP_SHA256,
-        "evidence_ids": ["EVID-STATIC-O65M-001", "EVID-UI-O65M-001"],
+        "evidence_ids": ["EVID-STATIC-O65M-001", "EVID-UI-O65M-001", "EVID-UI-O65M-FONT-LIFECYCLE-001"],
         "bindings": {
             "FW_APP_LAUNCHER_ADD": "app_launcher_add",
+            "FW_BUILD_ADDRESS": "firmware_build_string",
+            "FW_LVX_ALIGN_TO": "lv_obj_align_to",
+            "FW_LVX_BAR_CREATE": "lv_bar_create",
+            "FW_LVX_BAR_SET_RANGE": "lv_bar_set_range",
+            "FW_LVX_BAR_SET_VALUE": "lv_bar_set_value",
+            "FW_LVX_CONTENT_PAD_BOTTOM": "lv_obj_set_style_pad_bottom",
+            "FW_LVX_EVENT_ADD": "lv_obj_add_event_cb",
+            "FW_LVX_EVENT_GET_CODE": "lv_event_get_code",
+            "FW_LVX_EVENT_GET_USER_DATA": "lv_event_get_user_data",
+            "FW_LVX_IMAGE_CREATE": "lv_image_create",
+            "FW_LVX_IMAGE_SET_SRC": "lv_image_set_src",
+            "FW_LVX_LABEL_CREATE": "lv_label_create",
+            "FW_LVX_LABEL_SET_TEXT": "lv_label_set_text",
             "FW_LVX_LIST_ITEM_CREATE": "lvx_list_item_create",
             "FW_LVX_LIST_ITEM_ADD_CONTENT": "lvx_list_item_add_content",
             "FW_LVX_LIST_ITEM_UPDATE": "lvx_list_item_update",
+            "FW_LVX_LIST_ROW_UPDATE": "lvx_list_item_update",
+            "FW_LVX_MSGBOX_CREATE": "lvx_msgbox_create",
+            "FW_LVX_MSGBOX_SET_CONTENT": "lvx_msgbox_set_content",
+            "FW_LVX_OBJECT_ADD_FLAG": "lv_obj_add_flag",
+            "FW_LVX_OBJECT_CLEAR_FLAG": "lv_obj_clear_flag",
+            "FW_LVX_OBJECT_DELETE": "lv_obj_delete",
+            "FW_LVX_OBJECT_SET_SIZE": "lv_obj_set_size",
+            "FW_LVX_PAGE_TITLE_CREATE": "lvx_page_title_create",
+            "FW_LVX_STYLE_APPLY": "lvx_style_apply",
             "FW_LV_ALIGN_TO": "lv_obj_align_to",
             "FW_LV_BAR_CREATE": "lv_bar_create",
             "FW_LV_BAR_SET_RANGE": "lv_bar_set_range",
@@ -540,9 +611,21 @@ reviewers = []
             "FW_LV_OBJECT_REMOVE_STYLES": "lv_obj_remove_style_all",
             "FW_LV_OBJECT_SET_SIZE": "lv_obj_set_size",
             "FW_LV_PAGE_TITLE_CREATE": "lvx_page_title_create",
+            "FW_NOTIFICATION_INSERT": "lvx_notification_insert_message",
+            "FW_STYLE_MISANS_MEDIUM_24": "style_misans_medium_24",
+            "FW_STYLE_MISANS_MEDIUM_28": "style_misans_medium_28",
             "FW_UI_IMAGE_INFO": "lv_image_decoder_get_info",
             "FW_UI_IMAGE_SCALE": "lvx_image_set_scale",
             "FW_UI_OBJECT_SCROLL_TO_Y": "lv_obj_scroll_to_y",
+            "FW_UI_STYLE_SET": "lv_obj_set_local_style_prop",
+            "FW_UI_FONT_CREATE": "native_font_create",
+            "FW_UI_FONT_RELEASE": "native_font_release",
+            "FW_UI_FONT_WAIT": "native_font_wait",
+            "FW_UI_FONT_MANAGER_SLOT": "font_reload_uikit_slot",
+            "FW_UI_FONT_DRAW_UNITS": "font_reload_draw_unit_slot",
+            "FW_UI_FONT_DISPLAY_LIST": "font_reload_display_list",
+            "FW_UI_FONT_VG_DISPATCH": "font_reload_vg_dispatch",
+            "FW_UI_FONT_SW_DISPATCH": "font_reload_sw_dispatch",
         },
     }
     (tdir / "loader" / "native-bindings.json").write_text(
@@ -600,6 +683,50 @@ reviewers = []
     for tfname, trec in type_records:
         (tdir / "types" / tfname).write_text(json.dumps(trec, indent=2) + "\n", encoding="utf-8")
 
+    l2_probe = {
+        "schema": 1,
+        "target_id": TARGET_ID,
+        "status": "STATIC_RECOVERED",
+        "device": "not_probed",
+        "approval_state": "PENDING",
+        "firmware_sha256": EXPECTED_AP_SHA256,
+        "addresses": {
+            "RX": "0x61044525",
+            "SEND": "0x61044839",
+            "SESSION": "0x6104555D",
+            "CRYPTO": "0x61041E91",
+            "CONNECTIONS": "0x61A8DE50",
+            "BT_LOOP": "0x61B7F7A8",
+            "TIMER": "0x60A616F5",
+            "TIMER_DELETE": "0x60A61769",
+            "OWNER_LOOP": "0x61BA5820",
+            "OWNER_TIMER_INIT": "0x608CAC49",
+            "OWNER_TIMER_START": "0x608CAE39",
+            "OWNER_TIMER_SIZE": "0x58",
+        },
+        "abi": {
+            "rx": "void(uint16_t handle, uint8_t channel, uint8_t opcode, void *payload, uint16_t len)",
+            "session": "void *(uint16_t handle)",
+            "crypto": "int(void *session, int encrypt, uint16_t len, const void *in, void *out)",
+            "send": "int(void *session, const struct l2_packet *)",
+            "list": "head+4 prev link; node+12 connection; connection+12 RX callback",
+            "packet": "channel +0, opcode +1, payload +4, len +8, callbacks/cookies +12/+16/+20/+24 (28 bytes)",
+            "owner_timer": "88-byte (0x58) uv_timer_t, 8-byte aligned; start_id at +0x50; init/start only on owner task",
+        },
+        "evidence": [
+            "RX 0x61044525: SAR V2 TRANS L2 receive callback verified via decrypt-failed string 0x61981D60 (xref 0x61044710).",
+            "SESSION 0x6104555D: session lookup called at start of RX; CRYPTO 0x61041E91 called with encrypt=0/1.",
+            "SEND 0x61044839: miwear_transport_send verified via log string 0x61981F30 (xref 0x610449BC).",
+            "CONNECTIONS 0x61A8DE50: SAR open 0x61043EA4 links 16-byte node, node+12=connection (224 B), connection+12=RX.",
+            "BT_LOOP 0x61B7F7A8: bt_loop_getter 0x608ECC00 used by euv_pty_init caller 0x608EBEAC.",
+            "OWNER_LOOP 0x61BA5820: miwear_main 0x60B4D2E0 stores uv_default_loop() in 0x61BA5820 and runs uv_timer_init 0x608CAC49 / uv_timer_start 0x608CAE39.",
+            "TIMER 0x60A616F5 (lv_timer_create) and TIMER_DELETE 0x60A61769 (lv_timer_del) verified in LVGL v9.",
+        ],
+        "scope": "Encrypted L2 transport (CanopusConnect 0x43) and owner pump. Static recovery from o65m 3.110.078 vela_ap.bin only.",
+    }
+    (tdir / "evidence" / "l2-sram-probe.json").write_text(
+        json.dumps(l2_probe, indent=2) + "\n", encoding="utf-8"
+    )
     print(f"Wrote family {fam_path}, target pack {tdir}, {len(evids)} evidence bundles, {count} symbol records, {len(type_records)} type records, and loader/native-bindings.json.")
 
 
