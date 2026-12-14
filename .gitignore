@@ -13,6 +13,7 @@ exports_tmp/
 *.rpk
 *.bin
 !hrv_quickapp/**/*.bin
+!canopus/manager_icon.bin
 fwbins/
 3.110.078/
 
