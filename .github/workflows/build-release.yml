@@ -52,19 +52,27 @@ jobs:
 
       - name: Patch firmware & cycling watchface
         run: |
-          mkdir -p out
+          mkdir -p out out_debug_ap
           python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all -o out/3.110.078_o65m_hrv_mod.zip
+          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all --enable-boot-hook -o out_debug_ap/3.110.078_o65m_hrv_debug_ap.zip
           python3 scripts/patch_watchface_cycling_hr.py \
             --from-firmware 3.110.078.zip \
             --new-id 120917345996 \
             --output out/vital_flow_cycling_hr_120917345996.bin
-          ls -lh out/
+          ls -lh out/ out_debug_ap/
 
       - name: Upload firmware & watchface artifact
         uses: actions/upload-artifact@v4
         with:
           name: firmware-and-watchface
           path: out/*
+          if-no-files-found: error
+
+      - name: Upload debug AP intermediate artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-debug-ap
+          path: out_debug_ap/*
           if-no-files-found: error
 
   build-rpk:
@@ -138,13 +146,19 @@ jobs:
           name: firmware-and-watchface
           path: in_fw
 
+      - name: Download debug AP-modded firmware
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-debug-ap
+          path: in_fw_debug
+
       - name: Download built HRV RPK
         uses: actions/download-artifact@v4
         with:
           name: hrv-quickapp-rpk
           path: in_rpk
 
-      - name: Debloat /quickapp ROMFS & pre-bake HRV QuickApp
+      - name: Debloat /quickapp ROMFS & pre-bake HRV QuickApp (standard + debug)
         run: |
           mkdir -p out_debloat
           RPK_FILE=$(ls in_rpk/*.rpk | head -n 1)
@@ -153,6 +167,11 @@ jobs:
             --debloat \
             --inject "$RPK_FILE" \
             -o out_debloat/3.110.078_o65m_hrv_debloat_mod.zip
+          python3 scripts/patch_quickapp_romfs.py \
+            in_fw_debug/3.110.078_o65m_hrv_debug_ap.zip \
+            --debloat \
+            --inject "$RPK_FILE" \
+            -o out_debloat/3.110.078_o65m_hrv_debloat_debug_mod.zip
           ls -lh out_debloat/
 
       - name: Upload debloated firmware artifact
@@ -264,6 +283,7 @@ jobs:
           ### Release Assets
           - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, persistent background HR Broadcast + Watchface Compass → HR Broadcast & Outdoor Cycling, snappy LVGL touch, `onetrack` telemetry disabled)
           - **Modded + Debloated Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m`)
+          - **Modded + Debloated + Debug Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (same as debloat build above + `--enable-boot-hook` rcS tail hook executing `/data/quickapp/files/com.hrv.o65m/boot.sh &` for WAMR `iwasm` reverse-TCP debugging)
           - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
           - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Cascaded 0.5–3.5 Hz Butterworth DSP, warmup-locked cubic skewness polarity, cumulative-sample PLL de-jittering, sleep-aware 5/15 min scheduler, Wi-Fi incremental Raw/PPG export)
           - **Checksums**: `SHA256SUMS.txt`
