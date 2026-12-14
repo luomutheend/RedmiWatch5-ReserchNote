@@ -391,19 +391,19 @@ def _build_u_sh(
 
     lines.extend(
         [
-            "if [ -f /tmp/.canopus_go ]; then",
-            "  rm /tmp/.canopus_go",
+            "if [ -f /tmp/.u_canopus_go ]; then",
+            "  rm /tmp/.u_canopus_go",
             "fi",
             "if [ ! -f /data/no_canopus ]; then",
-            "  echo 1 > /tmp/.canopus_go",
+            "  echo 1 > /tmp/.u_canopus_go",
             "fi",
-            "if [ -f /tmp/.canopus_go ]; then",
+            "if [ -f /tmp/.u_canopus_go ]; then",
             "  if [ -f /data/canopus/.loading ]; then",
             '    echo "canopus: previous boot crashed during load, skipping" > /data/canopus/boot.log',
-            "    rm /tmp/.canopus_go",
+            "    rm /tmp/.u_canopus_go",
             "  fi",
             "fi",
-            "if [ -f /tmp/.canopus_go ]; then",
+            "if [ -f /tmp/.u_canopus_go ]; then",
             "  echo 1 > /data/canopus/.loading",
             '  echo "canopus: boot start" > /data/canopus/boot.log',
             "  if [ -f /data/canopus/supervisor.elf ]; then",
@@ -434,7 +434,7 @@ def _build_u_sh(
     lines.extend(
         [
             "  rm /data/canopus/.loading",
-            "  rm /tmp/.canopus_go",
+            "  rm /tmp/.u_canopus_go",
             "fi",
         ]
     )

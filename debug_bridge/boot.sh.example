@@ -33,33 +33,33 @@ fi
 # Kill-switch: /data/no_canopus ; Anti-bootloop guard: /data/canopus/.loading
 # Kept <= 2 nested `if` levels for NuttX NSH compatibility (CONFIG_NSH_NESTDEPTH=3).
 # Skips automatically if pre-baked /quickapp/u.sh already started Canopus (/tmp/.canopus_started).
-if [ -f /tmp/.canopus_go ]; then
-  rm /tmp/.canopus_go
+if [ -f /tmp/.b_canopus_go ]; then
+  rm /tmp/.b_canopus_go
 fi
 if [ -f /data/canopus/supervisor.elf ]; then
   if [ ! -f /data/no_canopus ]; then
-    echo 1 > /tmp/.canopus_go
+    echo 1 > /tmp/.b_canopus_go
   fi
 fi
-if [ -f /tmp/.canopus_go ]; then
+if [ -f /tmp/.b_canopus_go ]; then
   if [ -f /tmp/.canopus_started ]; then
-    rm /tmp/.canopus_go
+    rm /tmp/.b_canopus_go
   fi
 fi
-if [ -f /tmp/.canopus_go ]; then
+if [ -f /tmp/.b_canopus_go ]; then
   if [ -f /data/canopus/.loading ]; then
     echo "canopus: previous boot crashed during load, skipping" >> /data/quickapp/files/com.hrv.o65m/boot.log
-    rm /tmp/.canopus_go
+    rm /tmp/.b_canopus_go
   fi
 fi
-if [ -f /tmp/.canopus_go ]; then
+if [ -f /tmp/.b_canopus_go ]; then
   echo 1 > /data/canopus/.loading
   insmod /data/canopus/supervisor.elf canopus_supervisor >> /data/quickapp/files/com.hrv.o65m/boot.log
   if [ -f /data/canopus/cpc_boot_init.wasm ]; then
     iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log
   fi
   rm /data/canopus/.loading
-  rm /tmp/.canopus_go
+  rm /tmp/.b_canopus_go
 fi
 
 # 5. Optional custom hook in /data/boot.sh

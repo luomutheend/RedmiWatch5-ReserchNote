@@ -205,6 +205,8 @@ class TestPatchQuickappRomfs(unittest.TestCase):
             self.assertNotIn("2>&1", u_both)
             self.assertNotIn("&&", u_both)
             self.assertIn("echo 1 > /tmp/.canopus_started", u_both)
+            self.assertIn("/tmp/.u_canopus_go", u_both)
+            self.assertNotIn("/tmp/.canopus_go", u_both)
             self.assertIn("/quickapp/ui_boost.wasm", u_both)
             self.assertIn("/quickapp/canopus_supervisor.elf", u_both)
             self.assertIn("/quickapp/cpc_boot_init.wasm", u_both)
