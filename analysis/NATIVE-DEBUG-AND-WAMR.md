@@ -95,6 +95,42 @@ Tested live on a physical REDMI Watch 5 eSIM (`miwear.watch.o65m`) running `3.11
 
 ### One-Tap Wi-Fi Staging Workflow
 
-1. Run `python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 9998` on your computer (HTTP staging on `:9998`, reverse-TCP console on `:9999`).
+1. Run `python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 9998` on your computer (HTTP staging on `:9998`, reverse-TCP console on `:9999`; sends 5 s `ping` keepalive by default to keep `bt-net` NAT warm).
 2. In the HRV QuickApp (`v0.6.6+`, **导出** page), enter your computer's LAN IP and tap **「安装调试桥」** to fetch `/debug/bundle` and stage `boot.sh`, `debug_target.txt`, and `debug_agent.wasm` into `/data/quickapp/files/com.hrv.o65m/`.
 3. Reboot the watch; `rcS` invokes `boot.sh` (`boot.sh` consumes itself first via `mv` to prevent bootloops), waits 15 seconds for `bt-net`, and launches `debug_agent.wasm`, connecting an interactive `ap>` root NuttX shell to `debug_server.py`.
+
+## 7. Live Display/DVFS Bottleneck Diagnosis & Offline `333.3 MHz` UI Boost
+
+Using live read-only `/proc` telemetry over `debug_agent.wasm`, we isolated the root cause of non-watchface list scroll stutter on `o65m`:
+
+- **Eliminated suspects**:
+  - **MIPI D-PHY ULPS**: `/proc/mipi` `pm enter ulps count` remained **`0`** across idle and continuous list scrolling (`dphy power state = on`, 1 data lane @ 500 Mbps).
+  - **Fixed 30 Hz VRR / TE blocking**: `/proc/fb` `framerate set count = 0`, `te busy count = 0`, and active scrolling achieved `+460` `pandisplay` frames out of `+545` TE IRQs (**84.4%**).
+- **Actual culprit**:
+  - Static disassembly of `vela_ap.bin` confirms `marconi_modem_rptun_start` is the *only* firmware caller of `cpufreq_qos_update_request` (`0x60F3F40C`). Neither touch (`tp_gtw623_read`), LVGL, nor `miwear-refresh` votes for a higher CPU/GPU OPP during UI interaction.
+  - Across active list scrolling at stock settings, `/proc/dvfs/clk_ap_main` stayed pinned at **`200 MHz` (`650 mV`)** while `/proc/gpu` showed ~5.5–7.2 GPU completion interrupts (`gpu_int_count`) and frequent clock-gating transitions per frame, causing occasional missed 16.67 ms TE windows.
+
+### Live 4-Tier DVFS Hands-On A/B Comparison
+
+| Tier | `clk_ap_main` | `clk_com_main` | `clk_gpu` | `VCORE` | `Δpandisplay / Δte_irq` | Subjective Smoothness |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stock | `200 MHz` | `125 MHz` | `200 MHz` | `650 mV` | `460 / 545` (**84.4%**) | Noticeable frame-drop micro-stutter |
+| Tier A | `250 MHz` | `125 MHz` | `200 MHz` | `700 mV` | `1,007 / 1,162` (**86.7%**) | Visible improvement |
+| **Sweet Spot** | **`333.3 MHz`** | **`200 MHz`** | `200 MHz` | **`750 mV`** | `1,154 / 1,348` (**85.6%**) | **Smooth & responsive (~41% lower $V^2 f$ dynamic power vs 500 MHz)** |
+| Tier B | `500 MHz` | `200 MHz` | `200 MHz` | `800 mV` | `808 / 982` (**82.3%**) | Negligible stutter |
+
+### Offline Firmware Integration (`/quickapp/ui_boost.wasm` + `/quickapp/u.sh`)
+
+Note that `cpufreq_qos` (`0x61A815B8`) only exposes `[26, 50, 200, 250, 500]` MHz whereas the hardware PLL table (`0x6191E524`) provides the intermediate `750 mV` step (which `dvfs_clk_set_rate` sets to `333,333,333 Hz` when `394,000,000 Hz` is written, provided `dvfs_cpufreq_target_index` at `0x60F63664` has already raised `clk_com_main` to `200 MHz` and set `dvfs_phy_bus_div(1)`).
+
+1. **Staging sequence**:
+   - Boost: `xr_dvfs_qos add uib 500000 500000` (enables `clk_com_main=200 MHz` + `bus_div(1)`), followed immediately by `echo 394000000 > /proc/dvfs/clk_ap_main` (`333.3 MHz @ 750 mV`).
+   - Restore: `xr_dvfs_qos rmv uib` (restores `200 MHz @ 650 mV`, `clk_com_main=125 MHz`, `bus_div(0)`).
+2. **Zero-idle-drain state machine (`debug_bridge/ui_boost.c` → `debug_bridge/ui_boost.wasm`, 2,494 B)**:
+   - Polls `/proc/fb` via read-only WAMR `open`/`read` (0 wakelocks held):
+     - **Screen OFF** (`sleep in count != sleep out count`): unboosts immediately and sleeps 500 ms.
+     - **Screen ON**: polls every 50 ms; engages `333.3 MHz` when `pandisplay` jumps `>= 2` frames in 50 ms or sustains `>= 1` frame across two consecutive 50 ms windows (`>= 10 FPS`, ignoring 1 Hz AOD/watchfaces), and restores `200 MHz` after 1.8 s of static screen.
+   - **Kill-switch**: creating `/data/no_uiboost` causes `ui_boost.wasm` to unboost and exit cleanly.
+3. **Offline Packaging**:
+   - `patch_o65m_3110078.py` (`--enable-ui-boost`, included in `--all`) invokes `sh /quickapp/u.sh &` in the `rcS` tail (alongside `/data/quickapp/files/com.hrv.o65m/boot.sh &` when `--enable-boot-hook` is also set).
+   - `patch_quickapp_romfs.py --inject-ui-boost debug_bridge/ui_boost.wasm` embeds `/quickapp/u.sh` and `/quickapp/ui_boost.wasm` directly into `vela_quickapp.bin` for zero-setup offline smoothness out of the box.

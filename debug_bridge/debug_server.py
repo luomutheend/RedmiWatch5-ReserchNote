@@ -97,12 +97,11 @@ def recv_until_marker(conn: socket.socket) -> str:
     while True:
         chunk = conn.recv(4096)
         if not chunk:
-            break
+            raise ConnectionResetError("EOF from watch")
         buf.extend(chunk)
         if END_MARKER in buf:
             idx = buf.index(END_MARKER)
             return buf[:idx].decode("utf-8", errors="replace")
-    return buf.decode("utf-8", errors="replace")
 
 
 def run_cmd(conn: socket.socket, cmd: str, log_fn) -> str:
@@ -126,6 +125,7 @@ def main() -> int:
     p.add_argument("--target-host", default=None, help="Override target IP written into debug_target.txt")
     p.add_argument("--auto-probe", action="store_true", help="Run diagnostic NSH commands automatically on connect")
     p.add_argument("--daemon", action="store_true", help="Poll /tmp/o65m_cmd.queue instead of reading stdin")
+    p.add_argument("--keepalive", type=float, default=5.0, help="Silent ping interval in seconds during daemon idle (0 disables)")
     p.add_argument("--log-file", default=None, help="Optional transcript log file")
     args = p.parse_args()
 
@@ -157,11 +157,15 @@ def main() -> int:
     try:
         while True:
             conn, addr = srv.accept()
+            conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            conn.settimeout(15.0)
             log(f"[debug_server] Watch connected from {addr[0]}:{addr[1]} at {time.strftime('%Y-%m-%d %H:%M:%S')}")
+            current_cmd = "<handshake>"
             try:
                 banner = recv_until_marker(conn)
                 if banner.strip():
                     log(banner.strip())
+                last_io = time.monotonic()
 
                 if args.auto_probe:
                     for probe in [
@@ -174,7 +178,9 @@ def main() -> int:
                         "ls -l /",
                         "ps",
                     ]:
+                        current_cmd = probe
                         run_cmd(conn, probe, log)
+                        last_io = time.monotonic()
 
                 if interactive:
                     while True:
@@ -189,9 +195,11 @@ def main() -> int:
                             conn.sendall(b"quit\n")
                             log("[debug_server] Sent quit to watch agent.")
                             break
+                        current_cmd = cmd
                         run_cmd(conn, cmd, log)
+                        last_io = time.monotonic()
                 else:
-                    # Non-interactive daemon mode: keep connection open and poll optional command queue file
+                    # Non-interactive daemon mode: drain queue immediately and keep bt-net NAT warm
                     while True:
                         if os.path.isfile(cmd_fifo):
                             with open(cmd_fifo, "r+", encoding="utf-8") as qf:
@@ -199,13 +207,20 @@ def main() -> int:
                                 qf.seek(0)
                                 qf.truncate()
                             for c in cmds:
+                                current_cmd = c
                                 if c == "quit":
                                     conn.sendall(b"quit\n")
                                     break
                                 run_cmd(conn, c, log)
-                        time.sleep(0.5)
-            except (ConnectionResetError, BrokenPipeError, OSError):
-                log("[debug_server] Watch disconnected; waiting for reconnect...")
+                                last_io = time.monotonic()
+                        if args.keepalive > 0 and (time.monotonic() - last_io) >= args.keepalive:
+                            current_cmd = "<keepalive ping>"
+                            conn.sendall(b"ping\n")
+                            recv_until_marker(conn)
+                            last_io = time.monotonic()
+                        time.sleep(0.2)
+            except (ConnectionResetError, BrokenPipeError, TimeoutError, OSError) as e:
+                log(f"[debug_server] Watch disconnected during {current_cmd} ({e}); waiting for reconnect...")
             finally:
                 conn.close()
     finally:

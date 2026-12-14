@@ -115,6 +115,37 @@ class TestPatchQuickappRomfs(unittest.TestCase):
         _, root, _ = pq.parse_romfs(patched)
         self.assertIsNone(root.get_dir("framework-patches"))
 
+    def test_inject_ui_boost(self) -> None:
+        raw = make_fixture_romfs()
+        fake_wasm = b"\x00asm\x01\x00\x00\x00" + b"\x00" * 64
+        with tempfile.TemporaryDirectory() as td:
+            wasm_path = os.path.join(td, "ui_boost.wasm")
+            with open(wasm_path, "wb") as f:
+                f.write(fake_wasm)
+            patched, notes = pq.transform_quickapp_romfs(
+                raw,
+                debloat=True,
+                ui_boost_wasm_path=wasm_path,
+            )
+
+            bad_path = os.path.join(td, "bad.wasm")
+            with open(bad_path, "wb") as f:
+                f.write(b"NOT_WASM")
+            with self.assertRaises(ValueError):
+                pq.transform_quickapp_romfs(raw, ui_boost_wasm_path=bad_path)
+
+        summary = pq.verify_quickapp_romfs(patched)
+        self.assertIn("com.vela.calculator", summary["packages"])
+        _, root, _ = pq.parse_romfs(patched, verify_checksums=True)
+        wf = root.get_file("ui_boost.wasm")
+        sf = root.get_file("u.sh")
+        self.assertIsNotNone(wf)
+        self.assertIsNotNone(sf)
+        self.assertEqual(wf.data, fake_wasm)
+        self.assertTrue(sf.executable)
+        self.assertIn(b"/quickapp/ui_boost.wasm", sf.data)
+        self.assertTrue(any("Embedded UI Boost daemon" in n for n in notes))
+
 
 if __name__ == "__main__":
     unittest.main()

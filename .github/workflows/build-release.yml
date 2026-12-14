@@ -158,7 +158,7 @@ jobs:
           name: hrv-quickapp-rpk
           path: in_rpk
 
-      - name: Debloat /quickapp ROMFS & pre-bake HRV QuickApp (standard + debug)
+      - name: Debloat /quickapp ROMFS & pre-bake HRV QuickApp + UI Boost (standard + debug)
         run: |
           mkdir -p out_debloat
           RPK_FILE=$(ls in_rpk/*.rpk | head -n 1)
@@ -166,11 +166,13 @@ jobs:
             in_fw/3.110.078_o65m_hrv_mod.zip \
             --debloat \
             --inject "$RPK_FILE" \
+            --inject-ui-boost debug_bridge/ui_boost.wasm \
             -o out_debloat/3.110.078_o65m_hrv_debloat_mod.zip
           python3 scripts/patch_quickapp_romfs.py \
             in_fw_debug/3.110.078_o65m_hrv_debug_ap.zip \
             --debloat \
             --inject "$RPK_FILE" \
+            --inject-ui-boost debug_bridge/ui_boost.wasm \
             -o out_debloat/3.110.078_o65m_hrv_debloat_debug_mod.zip
           ls -lh out_debloat/
 
@@ -281,9 +283,9 @@ jobs:
           ## REDMI Watch 5 eSIM (`o65m`, FW `3.110.078`) — Complete Build __TAG__
 
           ### Release Assets
-          - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, persistent background HR Broadcast + Watchface Compass → HR Broadcast & Outdoor Cycling, snappy LVGL touch, `onetrack` telemetry disabled)
-          - **Modded + Debloated Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m`)
-          - **Modded + Debloated + Debug Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (same as debloat build above + `--enable-boot-hook` rcS tail hook executing `/data/quickapp/files/com.hrv.o65m/boot.sh &` for WAMR `iwasm` reverse-TCP debugging)
+          - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, persistent background HR Broadcast + Watchface Compass → HR Broadcast & Outdoor Cycling, snappy LVGL touch, `onetrack` telemetry disabled, `/quickapp/u.sh` UI boost hook)
+          - **Modded + Debloated + Offline 333.3MHz UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline dynamic **333.3 MHz / 750 mV** UI Boost `/quickapp/ui_boost.wasm` with zero screen-off drain & `/data/no_uiboost` kill-switch)
+          - **Modded + Debloated + UI Boost + Debug Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (same as debloat+UI Boost build above + `--enable-boot-hook` rcS tail hook executing `/data/quickapp/files/com.hrv.o65m/boot.sh &` for WAMR `iwasm` reverse-TCP debugging)
           - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
           - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Cascaded 0.5–3.5 Hz Butterworth DSP, warmup-locked cubic skewness polarity, cumulative-sample PLL de-jittering, sleep-aware 5/15 min scheduler, Wi-Fi incremental Raw/PPG export)
           - **Checksums**: `SHA256SUMS.txt`

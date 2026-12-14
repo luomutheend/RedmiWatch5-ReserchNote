@@ -19,11 +19,12 @@
    - 保留 iOS Mi Fitness 配对同步后安装的自制快应用（禁止官方同步清理用户快应用）
    - 「心率广播」置顶到设置菜单首位且跳过二次确认弹窗；表盘「指南针」控件槽位（`0x18`）重定向至「心率广播」
    - LVGL 滑动/拖拽交互响应与惯性阻尼微调
+   - **离线动态 333.3 MHz UI 流畅度加速**（`--enable-ui-boost`，已纳入 `--all`）：实机 `/proc/fb` + `/proc/gpu` + `/proc/dvfs` 定位确认原厂非表盘列表卡顿根因为触控/UI 全程未向 DVFS 投票、CPU 锁在 `200 MHz (650 mV)`；经实机对比 `200 / 250 / 333.3 / 500 MHz` 后，通过 `rcS` 引导 `/quickapp/u.sh` 拉起轻量 WAMR 守护 [ui_boost.wasm](debug_bridge/ui_boost.wasm)（2.4 KB）：亮屏检测到连续刷帧动画时瞬时切入 **`333.3 MHz @ 750 mV`**（动态功耗较 500 MHz 降约 41%），静止 1.8 s 或息屏立即回落 `200 MHz @ 650 mV` 零待机损耗（支持 `/data/no_uiboost` 一键关闭）
    - 禁用内嵌 `rcS` 中的小米遥测守护进程 `onetrack &`（`--disable-onetrack`，已纳入 `--all`）
    - **可选进阶项**：`--disable-modem`（关闭 eSIM/ofono/xril 蜂窝栈改跑轻量 `miniap` 省电）；`--enable-boot-hook`（在 `rcS` 末尾植入一次性常驻引导钩子，开机执行 `/data/quickapp/files/com.hrv.o65m/boot.sh &`）
 2. **预装快应用精简与自定义 RPK 预埋（[scripts/patch_quickapp_romfs.py](scripts/patch_quickapp_romfs.py)）**  
    - 零外部依赖的纯 Python `genromfs -a 512` 解包/重打包与全量校验工具，支持直接处理 `vela_quickapp.bin` 或完整 OTA `.zip`。
-   - 自动清理原版 `/quickapp` 中未登记在 `rpk_info.json` 内的 3 个冗余旧版 `.rpk`（约 2.03 MB），支持 `--debloat`（默认精简 17 个轻应用/小游戏，节省约 **6.49 MB**）、`--debloat-aggressive`（节省约 **8.82 MB** 并自动清理无用的 `framework-patches/wchat_65/`），以及 `--inject <app.rpk>` 直接将自制快应用预埋进系统分区并更新 `rpk_info.json`。
+   - 自动清理原版 `/quickapp` 中未登记在 `rpk_info.json` 内的 3 个冗余旧版 `.rpk`（约 2.03 MB），支持 `--debloat`（默认精简 17 个轻应用/小游戏，节省约 **6.49 MB**）、`--debloat-aggressive`（节省约 **8.82 MB** 并自动清理无用的 `framework-patches/wchat_65/`）、`--inject <app.rpk>` 预埋自制快应用以及 `--inject-ui-boost debug_bridge/ui_boost.wasm` 内置离线动态 333.3 MHz 加速守护。
 3. **无调试口下的 WAMR 原生调试与动态加载桥（[debug_bridge/](debug_bridge/)）**  
    - 经逆向与实机验证本设备无 WLAN 硬件/驱动且 `adbd` 仅编译 USB 通道；联网依赖蓝牙隧道 `bt-net`（实机 `10.1.10.2 -> 10.1.10.1`）或 eSIM。
    - 基于固件内置 `iwasm`（支持 `--interp` 与 `thumbv8m.main` AOT v3，导出 **691 个原生 C/POSIX/Socket/`posix_spawn`/`insmod`/`dlopen`/`dlsymtab` 符号**），提供主动出站反向 TCP 调试代理源码及预编译模块（[debug_agent.c](debug_bridge/debug_agent.c) / [debug_agent.wasm](debug_bridge/debug_agent.wasm)，5.6 KB，已修复 NuttX `open`/`O_TRUNC`/`posix_spawn`/Vela 文件覆盖截断等全部 ABI 坑）、零依赖宿主机下发+调试控制台（[debug_server.py](debug_bridge/debug_server.py)）与带防重启死循环自毁保护的引导模板（[boot.sh.example](debug_bridge/boot.sh.example)）。
@@ -46,8 +47,8 @@
   - `3.110.078_o65m_hrv_mod.zip`（AP-only 魔改固件）
   - `vital_flow_cycling_hr_120917345996.bin`（活力骑行表盘）
 - `build-rpk`：运行 `npm test` 并打包签名生成 `com.hrv.o65m.release.*.rpk`
-- `build-debloat-firmware`：对 AP 魔改固件与 Boot-Hook 调试版固件分别执行 `/quickapp` 精简并预埋刚构建好的 HRV 快应用，生成：
-  - `3.110.078_o65m_hrv_debloat_mod.zip`（AP 魔改 + 预装快应用精简 + 预埋 HRV 快应用）
+- `build-debloat-firmware`：对 AP 魔改固件与 Boot-Hook 调试版固件分别执行 `/quickapp` 精简并预埋刚构建好的 HRV 快应用及离线 `333.3 MHz` UI Boost 守护（`ui_boost.wasm`），生成：
+  - `3.110.078_o65m_hrv_debloat_mod.zip`（AP 魔改 + 预装快应用精简 + 预埋 HRV 快应用 + **离线动态 333.3 MHz UI Boost**）
   - `3.110.078_o65m_hrv_debloat_debug_mod.zip`（同上 + `--enable-boot-hook` 常驻引导钩子，用于启动 WAMR 反向 TCP 调试终端）
 - `build-docker`：多架构构建并推送 `ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest`（`linux/amd64` + `linux/arm64`）
 - `publish-release`：在 `v*` 标签或勾选发布的手动构建时，自动发布上述全部产物及 `SHA256SUMS.txt`。
@@ -75,9 +76,10 @@ docker compose up -d
 # 1. 生成 AP-only 魔改固件（如需常驻引导钩子可追加 --enable-boot-hook）
 python3 scripts/patch_o65m_3110078.py /path/to/3.110.078.zip --all -o 3.110.078_o65m_hrv_mod.zip
 
-# 2. 精简 /quickapp 并预埋自定义 .rpk
+# 2. 精简 /quickapp 并预埋自定义 .rpk 与离线 UI Boost (333.3 MHz)
 python3 scripts/patch_quickapp_romfs.py 3.110.078_o65m_hrv_mod.zip \
   --debloat --inject com.hrv.o65m.release.*.rpk \
+  --inject-ui-boost debug_bridge/ui_boost.wasm \
   -o 3.110.078_o65m_hrv_debloat_mod.zip
 
 # 3. 生成活力骑行快捷键表盘
@@ -87,8 +89,8 @@ python3 scripts/patch_watchface_cycling_hr.py --from-firmware /path/to/3.110.078
 python3 -m unittest discover -s scripts -p "test_patch_quickapp_romfs.py" -v
 cd hrv_quickapp && npm test
 
-# 5. 启动宿主机 HTTP 一键下发（:9998）+ 反向 TCP 调试控制台（:9999）（配合 --enable-boot-hook 与 HRV 快应用 v0.6.6「安装调试桥」）
-python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 9998
+# 5. 启动宿主机 HTTP 一键下发（:9998）+ 反向 TCP 调试控制台（:9999，默认 5s 心跳保活防 bt-net 断连）
+python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 9998 --keepalive 5
 #   接着在手表 HRV 快应用「导出 → 安装调试桥」填入电脑局域网 IP 一键写入并重启手表，即可经 bt-net 获得交互式 ap> 终端
 ```
 

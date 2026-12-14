@@ -358,6 +358,7 @@ def transform_quickapp_romfs(
     remove_targets: Optional[List[str]] = None,
     keep_targets: Optional[List[str]] = None,
     inject_paths: Optional[List[str]] = None,
+    ui_boost_wasm_path: Optional[str] = None,
     prune_orphans: bool = True,
 ) -> Tuple[bytes, List[str]]:
     vol_name, root, _ = parse_romfs(qa_bytes, verify_checksums=True)
@@ -454,12 +455,25 @@ def transform_quickapp_romfs(
         )
         notes.append(f"  + Injected custom RPK: {pkg} v{ver_name} (code {ver_code}, {len(rpk_data):,} B) as {fname}")
 
-    # 5. Update rpk_info.json
+    # 5. Embed offline dynamic 333.3MHz UI boost (/quickapp/ui_boost.wasm + /quickapp/u.sh)
+    if ui_boost_wasm_path:
+        with open(ui_boost_wasm_path, "rb") as f:
+            wasm_data = f.read()
+        if len(wasm_data) < 8 or wasm_data[:4] != b"\x00asm":
+            raise ValueError(f"Invalid WASM module (missing \\x00asm header): {ui_boost_wasm_path}")
+        u_sh = b"sleep 12\niwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &\n"
+        root.set_file("ui_boost.wasm", wasm_data, executable=False)
+        root.set_file("u.sh", u_sh, executable=True)
+        notes.append(
+            f"  + Embedded UI Boost daemon: /quickapp/ui_boost.wasm ({len(wasm_data):,} B) + /quickapp/u.sh ({len(u_sh)} B)"
+        )
+
+    # 6. Update rpk_info.json
     new_info = {"appList": app_list}
     info_bytes = (json.dumps(new_info, indent=4, ensure_ascii=False) + "\n").encode("utf-8")
     root.set_file("rpk_info.json", info_bytes, executable=True)
 
-    # 6. Build and verify ROMFS
+    # 7. Build and verify ROMFS
     out_bytes = build_romfs(vol_name, root)
     verify_quickapp_romfs(out_bytes)
     return out_bytes, notes
@@ -515,6 +529,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--remove", action="append", default=[], help="Remove package name or .rpk filename (repeatable)")
     p.add_argument("--keep", action="append", default=[], help="Keep package name or .rpk filename (overrides debloat)")
     p.add_argument("--inject", action="append", default=[], help="Inject custom .rpk into /quickapp (repeatable)")
+    p.add_argument("--inject-ui-boost", metavar="WASM", help="Embed ui_boost.wasm + launcher u.sh into /quickapp")
     p.add_argument("--no-prune-orphans", action="store_true", help="Keep orphaned .rpk files not in rpk_info.json")
     p.add_argument("--dry-run", action="store_true", help="Build and verify in memory without writing output")
     args = p.parse_args(argv)
@@ -549,7 +564,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"Extracted {n} files from vela_quickapp.bin -> {args.extract}")
         return 0
 
-    if not (args.debloat or args.debloat_aggressive or args.remove or args.inject or not args.no_prune_orphans):
+    if not (
+        args.debloat
+        or args.debloat_aggressive
+        or args.remove
+        or args.inject
+        or args.inject_ui_boost
+        or not args.no_prune_orphans
+    ):
         p.error("No modification specified")
 
     if not args.dry_run and not args.output:
@@ -565,6 +587,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         remove_targets=args.remove,
         keep_targets=args.keep,
         inject_paths=args.inject,
+        ui_boost_wasm_path=args.inject_ui_boost,
         prune_orphans=not args.no_prune_orphans,
     )
     summary = verify_quickapp_romfs(new_qa)

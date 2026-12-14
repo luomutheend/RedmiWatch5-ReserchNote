@@ -195,6 +195,30 @@ RCS_BOOT_HOOK_NEW = (
 )
 assert len(RCS_BOOT_HOOK_NEW) == len(RCS_BOOT_HOOK_EXPECT)
 
+RCS_UI_BOOST_ONLY_NEW = (
+    b"healthd &\n"
+    b"chargerd &\n"
+    b"charger_manage &\n"
+    b"power_log &\n"
+    b"rm -r /data/running\n"
+    b"miwear_algo_service &\n"
+    b"sh /quickapp/u.sh &\n"
+    b"#" + b" " * 45 + b"\n"
+)
+assert len(RCS_UI_BOOST_ONLY_NEW) == len(RCS_BOOT_HOOK_EXPECT)
+
+RCS_UI_BOOST_AND_BOOT_HOOK_NEW = (
+    b"healthd &\n"
+    b"chargerd &\n"
+    b"charger_manage &\n"
+    b"power_log &\n"
+    b"rm -r /data/running\n"
+    b"miwear_algo_service &\n"
+    b"sh /quickapp/u.sh &\n"
+    b"sh /data/quickapp/files/com.hrv.o65m/boot.sh &\n"
+)
+assert len(RCS_UI_BOOST_AND_BOOT_HOOK_NEW) == len(RCS_BOOT_HOOK_EXPECT)
+
 
 def patch_bytes(buf: bytearray, off: int, expected: bytes, repl: bytes, label: str) -> str:
     actual = bytes(buf[off : off + len(expected)])
@@ -512,7 +536,27 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
     if len(buf) != EXPECTED_AP_SIZE:
         raise AssertionError("Patched vela_ap.bin size changed unexpectedly")
 
-    if args.enable_boot_hook:
+    if args.enable_ui_boost and args.enable_boot_hook:
+        notes.append(
+            patch_bytes(
+                buf,
+                RCS_BOOT_HOOK_OFF,
+                RCS_BOOT_HOOK_EXPECT,
+                RCS_UI_BOOST_AND_BOOT_HOOK_NEW,
+                "Install rcS UI-boost (/quickapp/u.sh) + boot hook (/data/.../boot.sh) & disable onetrack",
+            )
+        )
+    elif args.enable_ui_boost:
+        notes.append(
+            patch_bytes(
+                buf,
+                RCS_BOOT_HOOK_OFF,
+                RCS_BOOT_HOOK_EXPECT,
+                RCS_UI_BOOST_ONLY_NEW,
+                "Install rcS UI-boost (/quickapp/u.sh) & disable onetrack",
+            )
+        )
+    elif args.enable_boot_hook:
         notes.append(
             patch_bytes(
                 buf,
@@ -658,9 +702,14 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         help="Opt-in: install rcS tail hook to run /data/quickapp/files/com.hrv.o65m/boot.sh & (supersedes --disable-onetrack)",
     )
     p.add_argument(
+        "--enable-ui-boost",
+        action="store_true",
+        help="Install rcS tail hook to run /quickapp/u.sh & (dynamic 333.3MHz UI boost; included in --all)",
+    )
+    p.add_argument(
         "--all",
         action="store_true",
-        help="Enable all standard patches (limits, HR broadcast, PPG, BG keepalive, iOS QuickApps, BG timers, watchface shortcut, UI snappy)",
+        help="Enable all standard patches (limits, HR broadcast, PPG, BG keepalive, iOS QuickApps, BG timers, watchface shortcut, UI snappy, UI boost)",
     )
     p.add_argument(
         "--all-with-space",
@@ -685,6 +734,7 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         args.ios_quickapp_keep = True
         args.qapp_bg_timers = True
         args.disable_onetrack = True
+        args.enable_ui_boost = True
 
     if not any(
         [
@@ -704,6 +754,7 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             args.disable_onetrack,
             args.disable_modem,
             args.enable_boot_hook,
+            args.enable_ui_boost,
         ]
     ):
         p.error("No patch options selected (specify --all or individual flags)")
