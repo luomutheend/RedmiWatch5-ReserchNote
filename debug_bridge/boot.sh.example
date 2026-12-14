@@ -28,7 +28,25 @@ if [ -f /data/quickapp/files/com.hrv.o65m/debug_agent.wasm ]; then
   fi
 fi
 
-# 4. Optional custom hook in /data/boot.sh
+# 4. Optional Canopus Supervisor + silent native Manager init
+# Requires firmware patched with `--enable-canopus` (survives deep sleep without pmconfig stay normal).
+# Kill-switch: /data/no_canopus ; Anti-bootloop guard: /data/canopus/.loading
+if [ -f /data/canopus/supervisor.elf ]; then
+  if [ ! -f /data/no_canopus ]; then
+    if [ -f /data/canopus/.loading ]; then
+      echo "canopus: previous boot crashed during load, skipping" >> /data/quickapp/files/com.hrv.o65m/boot.log
+    else
+      echo 1 > /data/canopus/.loading
+      insmod /data/canopus/supervisor.elf canopus_supervisor >> /data/quickapp/files/com.hrv.o65m/boot.log
+      if [ -f /data/canopus/cpc_boot_init.wasm ]; then
+        iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log
+      fi
+      rm /data/canopus/.loading
+    fi
+  fi
+fi
+
+# 5. Optional custom hook in /data/boot.sh
 if [ -f /data/boot.sh ]; then
   sh /data/boot.sh &
 fi

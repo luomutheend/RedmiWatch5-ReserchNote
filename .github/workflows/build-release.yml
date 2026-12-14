@@ -34,7 +34,9 @@ jobs:
           python-version: "3.12"
 
       - name: Run Python patcher unit tests
-        run: python3 -m unittest discover -s scripts -p "test_patch_quickapp_romfs.py" -v
+        run: |
+          python3 -m unittest discover -s scripts -p "test_patch_quickapp_romfs.py" -v
+          python3 -m unittest discover -s scripts -p "test_canopus_mpu_patch.py" -v
 
       - name: Fetch stock 3.110.078.zip
         env:
@@ -55,11 +57,21 @@ jobs:
           mkdir -p out out_debug_ap
           python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all -o out/3.110.078_o65m_hrv_mod.zip
           python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all --enable-boot-hook -o out_debug_ap/3.110.078_o65m_hrv_debug_ap.zip
+          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all --enable-boot-hook --enable-canopus -o out_debug_ap/3.110.078_o65m_hrv_canopus_ap.zip
           python3 scripts/patch_watchface_cycling_hr.py \
             --from-firmware 3.110.078.zip \
             --new-id 120917345996 \
             --output out/vital_flow_cycling_hr_120917345996.bin
           ls -lh out/ out_debug_ap/
+
+      - name: Build Canopus silent boot initializer (cpc_boot_init.wasm)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+          clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
+            -Wl,--export=main -Wl,--allow-undefined \
+            -o out/cpc_boot_init.wasm debug_bridge/cpc_boot_init.c
+          ls -lh out/cpc_boot_init.wasm
 
       - name: Upload firmware & watchface artifact
         uses: actions/upload-artifact@v4
@@ -174,6 +186,12 @@ jobs:
             --inject "$RPK_FILE" \
             --inject-ui-boost debug_bridge/ui_boost.wasm \
             -o out_debloat/3.110.078_o65m_hrv_debloat_debug_mod.zip
+          python3 scripts/patch_quickapp_romfs.py \
+            in_fw_debug/3.110.078_o65m_hrv_canopus_ap.zip \
+            --debloat \
+            --inject "$RPK_FILE" \
+            --inject-ui-boost debug_bridge/ui_boost.wasm \
+            -o out_debloat/3.110.078_o65m_hrv_debloat_canopus_mod.zip
           ls -lh out_debloat/
 
       - name: Upload debloated firmware artifact
@@ -292,10 +310,12 @@ jobs:
           - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, persistent background HR Broadcast + Watchface Compass → HR Broadcast & Outdoor Cycling, snappy LVGL touch, `onetrack` telemetry disabled, `/quickapp/u.sh` UI boost hook)
           - **Modded + Debloated + Offline 333.3MHz UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline dynamic **333.3 MHz / 750 mV** UI Boost `/quickapp/ui_boost.wasm` with zero screen-off drain & `/data/no_uiboost` kill-switch)
           - **Modded + Debloated + UI Boost + Debug Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (same as debloat+UI Boost build above + `--enable-boot-hook` rcS tail hook executing `/data/quickapp/files/com.hrv.o65m/boot.sh &` for WAMR `iwasm` reverse-TCP debugging)
+          - **Modded + Debloated + UI Boost + Debug + Canopus Firmware**: `3.110.078_o65m_hrv_debloat_canopus_mod.zip` (same as debug build above + `--enable-canopus` clearing MPU Region 1 `XN+PXN` in `xr_mpu_init` so Canopus `insmod` modules survive deep sleep without `pmconfig stay normal`)
           - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
           - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Zero-BG Thin UI v1.0.0: zero background JS residency, communicates with native `hrv_daemon.wasm` via `hrv_live.json` / `hrv_history.jsonl` / `hrv_cmd.txt`, supports history review & Wi-Fi export)
           - **Native HRV Background Daemon**: `hrv_daemon.wasm` (WAMR `iwasm` dual-channel `ppgd1+ppgd2` 25 Hz uORB engine, coherent phase-aligned fusion `ch:12`, `MOTION_STD_THRESH=0.45`, auto sleep-aware cadence, `/data/no_hrv` kill-switch)
           - **Standalone UI Boost Daemon**: `ui_boost.wasm` (333.3 MHz / 750 mV dynamic UI DVFS booster, also pre-baked into `debloat` firmwares)
+          - **Canopus Silent Boot Initializer**: `cpc_boot_init.wasm` (WAMR `iwasm` helper that silently registers native Canopus Manager and restores enabled modules via `/dev/canopus` on cold boot)
           - **Production Boot Script**: `boot.sh.example` (launches `ui_boost.wasm`, `hrv_daemon.wasm`, and optional `debug_agent.wasm` when `debug_target.txt` exists)
           - **Checksums**: `SHA256SUMS.txt`
 

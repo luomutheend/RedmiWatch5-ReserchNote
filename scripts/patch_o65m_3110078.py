@@ -219,6 +219,18 @@ RCS_UI_BOOST_AND_BOOT_HOOK_NEW = (
 )
 assert len(RCS_UI_BOOST_AND_BOOT_HOOK_NEW) == len(RCS_BOOT_HOOK_EXPECT)
 
+# 16. Opt-in Canopus support: clear MPU Region 1 XN + ARMv8.1-M PXN in xr_mpu_init @ 0x60f5e2d4.
+# Region 1 (0x61a5f8c0..0x63d73fff) backs NuttX kmm_memalign (0x63xxxxxx) where `insmod` loads
+# ET_REL modules. Patching xr_mpu_init covers both cold boot (0x61a91fdc) and deep-sleep wakeup
+# (0x60ffa00c), removing the need for `pmconfig stay normal`.
+CANOPUS_MPU_R1_RBAR_OFF = 0x60F5E30C - BASE_ADDR      # file 0x99e30c
+CANOPUS_MPU_R1_RBAR_EXPECT = b"\x43\xf0\x03\x03"      # orr.w r3, r3, #3 (AP=01 RW, XN=1 -> 0x61a5f8c3)
+CANOPUS_MPU_R1_RBAR_NEW = b"\x43\xf0\x02\x03"         # orr.w r3, r3, #2 (AP=01 RW, XN=0 -> 0x61a5f8c2)
+
+CANOPUS_MPU_R1_RLAR_OFF = 0x60F5E430 - BASE_ADDR      # file 0x99e430 (literal pool for r5 = RLAR)
+CANOPUS_MPU_R1_RLAR_EXPECT = b"\xf9\x3f\xd7\x63"      # 0x63d73ff9 (LIMIT=0x63d73fe0, PXN=1, Attr=4, EN=1)
+CANOPUS_MPU_R1_RLAR_NEW = b"\xe9\x3f\xd7\x63"         # 0x63d73fe9 (LIMIT=0x63d73fe0, PXN=0, Attr=4, EN=1)
+
 
 def patch_bytes(buf: bytearray, off: int, expected: bytes, repl: bytes, label: str) -> str:
     actual = bytes(buf[off : off + len(expected)])
@@ -577,6 +589,26 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
             )
         )
 
+    if args.enable_canopus:
+        notes.append(
+            patch_bytes(
+                buf,
+                CANOPUS_MPU_R1_RBAR_OFF,
+                CANOPUS_MPU_R1_RBAR_EXPECT,
+                CANOPUS_MPU_R1_RBAR_NEW,
+                "xr_mpu_init Region 1 RBAR -> clear XN (0x61a5f8c3 -> 0x61a5f8c2)",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                CANOPUS_MPU_R1_RLAR_OFF,
+                CANOPUS_MPU_R1_RLAR_EXPECT,
+                CANOPUS_MPU_R1_RLAR_NEW,
+                "xr_mpu_init Region 1 RLAR -> clear PXN (0x63d73ff9 -> 0x63d73fe9)",
+            )
+        )
+
     if args.disable_modem:
         notes.append(
             patch_bytes(
@@ -707,6 +739,11 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         help="Install rcS tail hook to run /quickapp/u.sh & (dynamic 333.3MHz UI boost; included in --all)",
     )
     p.add_argument(
+        "--enable-canopus",
+        action="store_true",
+        help="Opt-in: clear MPU Region 1 XN+PXN in xr_mpu_init so Canopus insmod modules survive deep sleep without pmconfig stay normal",
+    )
+    p.add_argument(
         "--all",
         action="store_true",
         help="Enable all standard patches (limits, HR broadcast, PPG, BG keepalive, iOS QuickApps, BG timers, watchface shortcut, UI snappy, UI boost)",
@@ -755,6 +792,7 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             args.disable_modem,
             args.enable_boot_hook,
             args.enable_ui_boost,
+            args.enable_canopus,
         ]
     ):
         p.error("No patch options selected (specify --all or individual flags)")
