@@ -15,60 +15,38 @@
         <div class="rec-top">
           <div class="rec-left">
             <text class="rec-rmssd">{{ $item.rmssdText }} ms</text>
-            <text class="rec-raw-badge" if="{{ $item.hasRaw }}">RAW</text>
+            <text class="rec-ch-badge" if="{{ $item.chBadge }}">{{ $item.chBadge }}</text>
           </div>
           <text class="rec-time">{{ $item.timeText }}</text>
         </div>
         <text class="rec-sub">{{ $item.subText }}</text>
       </list-item>
       <list-item type="footer" class="footer-item" onclick="handleClearTap">
-        <text class="clear-footer-text {{ confirmClear ? 'clear-confirm' : '' }}">{{ confirmClear ? '再次点击确认清空全部' : '清空全部记录与缓存' }}</text>
+        <text class="clear-footer-text {{ confirmClear ? 'clear-confirm' : '' }}">{{ confirmClear ? '再次点击确认清空历史' : '清空历史记录' }}</text>
       </list-item>
     </list>
 
     <div class="empty-box" else>
-      <text class="empty-text">暂无 HRV 测量记录</text>
+      <text class="empty-text">暂无原生 HRV 记录</text>
     </div>
   </div>
 </template>
 
 <script>
-import storage from '@system.storage'
 import file from '@system.file'
 import router from '@system.router'
 
-const HISTORY_KEY = 'hrv_history'
+const HIST_URI = 'internal://files/hrv_history.jsonl'
 
 function pad2(n) {
   return n < 10 ? `0${n}` : String(n)
 }
 
 function formatTs(ts) {
-  const d = new Date(ts)
+  if (!ts) return '--'
+  const ms = ts < 1e11 ? ts * 1000 : ts
+  const d = new Date(ms)
   return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
-}
-
-function cleanupStoredFiles() {
-  try {
-    file.list({
-      uri: 'internal://files',
-      success: (res) => {
-        const list = (res && res.fileList) || []
-        for (let i = 0; i < list.length; i++) {
-          const item = list[i]
-          const uri = typeof item === 'string' ? item : item && item.uri
-          if (!uri) continue
-          if (uri.indexOf('/s_') >= 0 || uri.indexOf('/qr_') >= 0 || uri.indexOf('s_') === 0 || uri.indexOf('qr_') === 0) {
-            const target = uri.indexOf('internal://') === 0 ? uri : `internal://files/${uri}`
-            try {
-              file.delete({ uri: target, fail: () => {} })
-            } catch (e) {}
-          }
-        }
-      },
-      fail: () => {}
-    })
-  } catch (e) {}
 }
 
 export default {
@@ -78,6 +56,11 @@ export default {
   },
 
   clearConfirmTimer: null,
+
+  getCtrl() {
+    if (this.$app && this.$app.$def) return this.$app.$def
+    return this.$app
+  },
 
   onShow() {
     this.confirmClear = false
@@ -92,45 +75,29 @@ export default {
   },
 
   loadHistory() {
-    storage.get({
-      key: HISTORY_KEY,
-      success: (val) => {
-        if (!val) {
-          this.records = []
-          return
+    const ctrl = this.getCtrl()
+    if (!ctrl || typeof ctrl.readHistory !== 'function') {
+      this.records = []
+      return
+    }
+    ctrl.readHistory((list) => {
+      const shown = (list || []).slice(0, 150)
+      this.records = shown.map((r) => {
+        const modeTag = r.man ? '[手动] ' : (r.slp ? '[睡眠] ' : '[清醒] ')
+        const rmssdText = r.rmssd !== null && r.rmssd !== undefined ? Number(r.rmssd).toFixed(1) : '--'
+        const sdnnText = r.sdnn !== null && r.sdnn !== undefined ? Number(r.sdnn).toFixed(1) : '--'
+        const pnn50Text = r.pnn50 !== null && r.pnn50 !== undefined ? `${Math.round(Number(r.pnn50))}%` : '--'
+        const bpmText = r.bpm !== null && r.bpm !== undefined ? Number(r.bpm).toFixed(1) : '--'
+        const pairsPart = r.pairs !== undefined ? ` | ${r.pairs}对` : ''
+        const chBadge = r.ch ? `CH${r.ch}` : ''
+        return {
+          ts: r.ts || 0,
+          chBadge,
+          rmssdText,
+          timeText: `${modeTag}${formatTs(r.ts)}`,
+          subText: `心率 ${bpmText} | SDNN ${sdnnText} | pNN50 ${pnn50Text}${pairsPart}`,
         }
-        try {
-          const parsed = JSON.parse(val)
-          if (Array.isArray(parsed)) {
-            const shown = parsed.slice(0, 150)
-            this.records = shown.map((r) => {
-              let modeTag = ''
-              if (r.mode === 'auto') {
-                modeTag = r.sleep === 1 ? '[睡眠] ' : (r.sleep === 0 ? '[清醒] ' : '[自动] ')
-              } else if (r.mode === 'manual') {
-                modeTag = '[手动] '
-              }
-              const rmssdText = r.rmssd !== null && r.rmssd !== undefined ? Number(r.rmssd).toFixed(1) : '--'
-              const sdnnText = r.sdnn !== null && r.sdnn !== undefined ? Number(r.sdnn).toFixed(1) : '--'
-              const pnn50Text = r.pnn50 !== null && r.pnn50 !== undefined ? `${Number(r.pnn50).toFixed(0)}%` : '--'
-              const bpmText = r.bpm !== null && r.bpm !== undefined ? String(r.bpm) : '--'
-              const rrPart = r.rrCount ? ` | RR ${r.rrCount}` : ''
-              return {
-                ts: r.ts || 0,
-                hasRaw: Boolean(r.rawFile),
-                rmssdText,
-                timeText: `${modeTag}${r.ts ? formatTs(r.ts) : '--'}`,
-                subText: `心率 ${bpmText} | SDNN ${sdnnText} | pNN50 ${pnn50Text}${rrPart}`,
-              }
-            })
-          }
-        } catch (e) {
-          this.records = []
-        }
-      },
-      fail: () => {
-        this.records = []
-      }
+      })
     })
   },
 
@@ -153,18 +120,24 @@ export default {
       this.clearConfirmTimer = null
     }
     this.confirmClear = false
-    cleanupStoredFiles()
-    storage.delete({
-      key: HISTORY_KEY,
-      success: () => {
-        this.records = []
-      }
-    })
+    try {
+      file.delete({
+        uri: HIST_URI,
+        success: () => {
+          this.records = []
+        },
+        fail: () => {
+          this.records = []
+        },
+      })
+    } catch (e) {
+      this.records = []
+    }
   },
 
   goBack() {
     router.back()
-  }
+  },
 }
 </script>
 
@@ -244,7 +217,7 @@ export default {
   font-weight: bold;
 }
 
-.rec-raw-badge {
+.rec-ch-badge {
   color: #11181e;
   background-color: #26e0c6;
   font-size: 14px;

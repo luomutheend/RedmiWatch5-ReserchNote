@@ -3,8 +3,8 @@
     <!-- Top Header -->
     <div class="header">
       <div class="title-col">
-        <text class="app-title">HRV 监测</text>
-        <text class="status-pill {{isRunning ? 'status-active' : (autoIntervalMin > 0 ? 'status-bg' : 'status-idle')}}">{{ statusText }}</text>
+        <text class="app-title">HRV 原生引擎</text>
+        <text class="status-pill {{ statusClass }}">{{ statusText }}</text>
       </div>
       <div class="history-btn" onclick="openHistory">
         <text class="history-btn-text">历史</text>
@@ -13,7 +13,7 @@
 
     <!-- Center Hero RMSSD Metric -->
     <div class="hero-card">
-      <text class="hero-label">RMSSD (静息心率变异性)</text>
+      <text class="hero-label">RMSSD (双路原生 uORB)</text>
       <div class="hero-value-row">
         <text class="hero-value">{{ rmssdText }}</text>
         <text class="hero-unit">ms</text>
@@ -44,20 +44,20 @@
       <text class="hint-text">{{ hintText }}</text>
     </div>
 
-    <!-- Controls Row: Manual Start/Stop + Background Periodic Cycle -->
+    <!-- Controls Row: Manual Start/Stop + Daemon Schedule Mode -->
     <div class="controls-row">
-      <div class="action-btn {{isRunning ? 'btn-stop' : 'btn-start'}}" onclick="toggleMeasure">
+      <div class="action-btn {{ isRunning ? 'btn-stop' : 'btn-start' }}" onclick="toggleMeasure">
         <text class="action-btn-text">{{ isRunning ? '停止' : '开始 60s' }}</text>
       </div>
-      <div class="auto-btn {{(schedMode === 'smart' || autoIntervalMin > 0) ? 'auto-on' : 'auto-off'}}" onclick="cycleAutoInterval">
-        <text class="auto-btn-label">{{ schedMode === 'smart' ? '智能定时' : '后台定时' }}</text>
-        <text class="auto-btn-val">{{ autoLabel }}</text>
+      <div class="auto-btn {{ schedMode !== 0 ? 'auto-on' : 'auto-off' }}" onclick="cycleSchedMode">
+        <text class="auto-btn-label">{{ schedMode === 1 ? '智能后台' : '定时后台' }}</text>
+        <text class="auto-btn-val">{{ modeLabel }}</text>
       </div>
     </div>
 
-    <!-- PPG Raw Diagnostics Footer -->
-    <div class="diag-bar">
-      <text class="diag-text">RAW:{{ rawText }} | {{ hzText }}Hz(B{{ batchSize }}) | A:{{ ampText }} | 搏动:{{ validBeats }}</text>
+    <!-- Native Dual-Channel Diagnostics Footer -->
+    <div class="diag-bar" onclick="cycleChannel">
+      <text class="diag-text">{{ diagText }}</text>
     </div>
   </div>
 </template>
@@ -65,154 +65,269 @@
 <script>
 import brightness from '@system.brightness'
 import router from '@system.router'
+import vibrator from '@system.vibrator'
+
+const DURATION_SEC = 60
+const POLL_MS = 1000
+const SCHED_CYCLE = [1, 5, 15, 30, 0]
+const SCHED_CMD = {
+  1: 'mode:smart',
+  5: 'mode:5',
+  15: 'mode:15',
+  30: 'mode:30',
+  0: 'mode:off',
+}
+const CH_CYCLE = [12, 1, 2]
+
+function formatModeLabel(mode, isSleeping) {
+  if (mode === 1) return isSleeping ? '睡5分' : '醒15分'
+  if (mode === 0) return '已关闭'
+  return `每${mode}分`
+}
 
 export default {
   private: {
+    daemonOnline: false,
     isRunning: false,
-    measureMode: 'manual',
     elapsedSec: 0,
-    statusText: '待机',
+    schedMode: 1,
+    isSleeping: false,
+    isWrist: true,
+    chMode: 12,
+    statusText: '连接引擎中…',
+    statusClass: 'status-idle',
     rmssdText: '--',
     bpmText: '--',
     sdnnText: '--',
     pnn50Text: '--',
     progressWidth: '0%',
-    hintText: '佩戴贴合手腕并保持静息，点击开始',
-    rawText: '--',
-    hzText: '0.0',
-    ampText: '0',
-    batchSize: 1,
-    validBeats: 0,
-    totalSamples: 0,
-    schedMode: 'smart',
-    isSleeping: false,
-    autoIntervalMin: 15,
-    autoLabel: '醒15分',
+    hintText: '读取原生引擎状态…',
+    modeLabel: '醒15分',
+    diagText: '等待 hrv_live.json…',
   },
+
+  pollTimer: null,
+  fastTimer: null,
+  wasRunning: false,
 
   getCtrl() {
     if (this.$app && this.$app.$def) return this.$app.$def
     return this.$app
   },
 
-  applyState(st) {
-    if (!st) return
-    const wasRunning = this.isRunning
-    const wasMode = this.measureMode
-    this.isRunning = st.isRunning
-    this.measureMode = st.measureMode
-    this.elapsedSec = st.elapsedSec
-    this.statusText = st.statusText
-    this.rmssdText = st.rmssdText
-    this.bpmText = st.bpmText
-    this.sdnnText = st.sdnnText
-    this.pnn50Text = st.pnn50Text
-    this.progressWidth = st.progressWidth
-    this.hintText = st.hintText
-    this.rawText = st.rawText
-    this.hzText = st.hzText
-    this.ampText = st.ampText
-    this.batchSize = st.batchSize || 1
-    this.validBeats = st.validBeats
-    this.totalSamples = st.totalSamples
-    this.schedMode = st.schedMode || 'smart'
-    this.isSleeping = Boolean(st.isSleeping)
-    this.autoIntervalMin = st.autoIntervalMin
-    this.autoLabel = st.autoLabel
-
-    if (st.isRunning && st.measureMode === 'manual') {
-      if (!wasRunning || wasMode !== 'manual') {
-        this.setKeepOn(true)
-      }
-    } else if (wasRunning && !st.isRunning) {
-      this.setKeepOn(false)
-    }
-  },
-
-  onInit() {
-    const ctrl = this.getCtrl()
-    if (ctrl && typeof ctrl.getState === 'function') {
-      this.applyState(ctrl.getState())
-    }
-  },
-
   onShow() {
-    const ctrl = this.getCtrl()
-    if (!ctrl) return
-    if (typeof ctrl.setListener === 'function') {
-      ctrl.setListener((st) => this.applyState(st))
-    }
-    if (typeof ctrl.onPageShow === 'function') {
-      ctrl.onPageShow()
-    }
-    const st = typeof ctrl.getState === 'function' ? ctrl.getState() : null
-    if (st) {
-      this.applyState(st)
-      this.setKeepOn(Boolean(st.isRunning && st.measureMode === 'manual'))
-    }
+    this.pollNow()
+    this.startPolling()
   },
 
   onHide() {
+    this.stopPolling()
     this.setKeepOn(false)
-    const ctrl = this.getCtrl()
-    if (!ctrl) return
-    if (typeof ctrl.setListener === 'function') {
-      ctrl.setListener(null)
-    }
-    const st = typeof ctrl.getState === 'function' ? ctrl.getState() : null
-    if (st && (st.schedMode === 'smart' || st.autoIntervalMin > 0)) {
-      // App-level scheduler in app.ux keeps running in background (toBG)
-      return
-    }
-    if (st && st.isRunning && typeof ctrl.stopMeasure === 'function') {
-      ctrl.stopMeasure('已切后台，测量暂停')
-    }
   },
 
   onDestroy() {
+    this.stopPolling()
     this.setKeepOn(false)
-    const ctrl = this.getCtrl()
-    if (ctrl && typeof ctrl.setListener === 'function') {
-      ctrl.setListener(null)
+  },
+
+  startPolling() {
+    this.stopPolling()
+    this.pollTimer = setInterval(() => {
+      this.pollNow()
+    }, POLL_MS)
+  },
+
+  stopPolling() {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer)
+      this.pollTimer = null
     }
+    if (this.fastTimer) {
+      clearTimeout(this.fastTimer)
+      this.fastTimer = null
+    }
+  },
+
+  scheduleFastPoll() {
+    if (this.fastTimer) clearTimeout(this.fastTimer)
+    this.fastTimer = setTimeout(() => {
+      this.fastTimer = null
+      this.pollNow()
+    }, 350)
+  },
+
+  pollNow() {
+    const ctrl = this.getCtrl()
+    if (!ctrl || typeof ctrl.readLive !== 'function') return
+    ctrl.readLive((live) => {
+      this.applyLive(live)
+    })
+  },
+
+  applyLive(live) {
+    if (!live || typeof live !== 'object') {
+      this.daemonOnline = false
+      this.isRunning = false
+      this.statusText = '原生引擎未启动'
+      this.statusClass = 'status-idle'
+      this.progressWidth = '0%'
+      this.hintText = '请通过 boot.sh 启动 hrv_daemon.wasm'
+      this.diagText = '未找到 hrv_live.json'
+      this.setKeepOn(false)
+      return
+    }
+
+    const prevRun = this.wasRunning
+    const run = Boolean(live.run)
+    const sec = Math.max(0, Math.min(DURATION_SEC, Number(live.sec) || 0))
+    const st = String(live.st || 'idle')
+    const mode = live.mode !== undefined ? Number(live.mode) : 1
+    const slp = Boolean(live.slp)
+    const wrist = live.wrist !== undefined ? Boolean(live.wrist) : true
+    const ch = live.ch !== undefined ? Number(live.ch) : 12
+
+    this.daemonOnline = st !== 'killed'
+    this.isRunning = run
+    this.wasRunning = run
+    this.elapsedSec = sec
+    this.schedMode = mode
+    this.isSleeping = slp
+    this.isWrist = wrist
+    this.chMode = ch
+    this.modeLabel = formatModeLabel(mode, slp)
+
+    if (live.rmssd !== undefined && live.rmssd !== null) {
+      this.rmssdText = Number(live.rmssd).toFixed(1)
+    }
+    if (live.bpm !== undefined && live.bpm !== null) {
+      this.bpmText = Number(live.bpm).toFixed(1)
+    }
+    if (live.sdnn !== undefined && live.sdnn !== null) {
+      this.sdnnText = Number(live.sdnn).toFixed(1)
+    }
+    if (live.pnn50 !== undefined && live.pnn50 !== null) {
+      this.pnn50Text = `${Math.round(Number(live.pnn50))}%`
+    }
+
+    if (run) {
+      const rem = Math.max(0, DURATION_SEC - sec)
+      const remStr = rem < 10 ? `0${rem}` : String(rem)
+      const prefix = st === 'auto_run' ? (slp ? '睡眠采集' : '定时采集') : '测量中'
+      this.statusText = `${prefix} 00:${remStr}`
+      this.statusClass = 'status-active'
+      this.progressWidth = `${Math.round((sec * 100) / DURATION_SEC)}%`
+      this.hintText = st === 'auto_run'
+        ? '原生引擎后台采集中，完成后自动休眠…'
+        : '双路 PPG + 加速度门控采集中，请保持静息…'
+      this.setKeepOn(st === 'manual_run')
+    } else {
+      this.setKeepOn(false)
+      if (prevRun && st === 'done') {
+        try {
+          vibrator.vibrate({ mode: 'short' })
+        } catch (e) {}
+      }
+      if (st === 'killed') {
+        this.statusText = '引擎已退出(/data/no_hrv)'
+        this.statusClass = 'status-idle'
+        this.progressWidth = '0%'
+        this.hintText = '删除 /data/no_hrv 后重启生效'
+      } else if (st === 'ppg_open_err') {
+        this.statusText = 'PPG 通道打开失败'
+        this.statusClass = 'status-idle'
+        this.progressWidth = '0%'
+        this.hintText = '请检查佩戴状态或稍后重试'
+      } else if (st === 'skip_off_wrist') {
+        this.statusText = '离腕已跳过定时'
+        this.statusClass = 'status-bg'
+        this.progressWidth = '0%'
+        this.hintText = '检测到未佩戴，传感器保持关闭'
+      } else if (st === 'done') {
+        this.statusText = mode === 0 ? '已完成' : `已完成 · ${this.modeLabel}`
+        this.statusClass = mode === 0 ? 'status-idle' : 'status-bg'
+        this.progressWidth = '100%'
+        this.hintText = `60s 完成 · 有效配对 ${live.pairs || 0} 对，已写入历史`
+      } else if (st === 'stopped') {
+        this.statusText = mode === 0 ? '已停止' : `待机 · ${this.modeLabel}`
+        this.statusClass = mode === 0 ? 'status-idle' : 'status-bg'
+        this.progressWidth = '0%'
+        this.hintText = '测量已停止，传感器已释放'
+      } else {
+        this.statusText = mode === 0
+          ? '待机 · 仅手动'
+          : (mode === 1 ? `智能(${slp ? '睡眠5分' : '清醒15分'})` : `定时(每${mode}分)`)
+        this.statusClass = mode === 0 ? 'status-idle' : 'status-bg'
+        this.progressWidth = '0%'
+        this.hintText = wrist
+          ? '后台原生引擎运行中，退出界面零常驻'
+          : '当前离腕 · 后台将自动跳过定时采集'
+      }
+    }
+
+    const a1 = live.a1 !== undefined ? live.a1 : 0
+    const a2 = live.a2 !== undefined ? live.a2 : 0
+    const beats = live.beats !== undefined ? live.beats : 0
+    const pairs = live.pairs !== undefined ? live.pairs : 0
+    const mot = live.mot !== undefined ? live.mot : 0
+    const accMax = live.acc_max !== undefined ? Number(live.acc_max).toFixed(2) : '0.00'
+    this.diagText = `CH${ch} | A:${a1}/${a2} | 搏:${beats}(${pairs}对) | 动:${mot}(${accMax})`
   },
 
   setKeepOn(enable) {
     try {
       brightness.setKeepScreenOn({
         keepScreenOn: enable,
-        fail: (data, code) => {
-          console.warn('setKeepScreenOn fail', code, data)
-        }
+        fail: () => {},
       })
-    } catch (e) {
-      console.warn('brightness exception', e)
-    }
+    } catch (e) {}
   },
 
   toggleMeasure() {
     const ctrl = this.getCtrl()
-    if (!ctrl || typeof ctrl.toggleMeasure !== 'function') return
-    ctrl.toggleMeasure()
-    const st = typeof ctrl.getState === 'function' ? ctrl.getState() : null
-    this.setKeepOn(Boolean(st && st.isRunning && st.measureMode === 'manual'))
+    if (!ctrl || typeof ctrl.sendCmd !== 'function') return
+    const cmd = this.isRunning ? 'stop' : 'start'
+    this.hintText = this.isRunning ? '正在发送停止指令…' : '正在唤醒原生引擎…'
+    ctrl.sendCmd(cmd, (ok) => {
+      if (!ok) {
+        this.hintText = '指令写入失败，请重试'
+        return
+      }
+      this.scheduleFastPoll()
+    })
   },
 
-  cycleAutoInterval() {
+  cycleSchedMode() {
     const ctrl = this.getCtrl()
-    if (ctrl && typeof ctrl.cycleAutoInterval === 'function') {
-      ctrl.cycleAutoInterval()
-    }
+    if (!ctrl || typeof ctrl.sendCmd !== 'function') return
+    const idx = SCHED_CYCLE.indexOf(this.schedMode)
+    const next = SCHED_CYCLE[(idx + 1) % SCHED_CYCLE.length]
+    const cmd = SCHED_CMD[next] || 'mode:smart'
+    ctrl.sendCmd(cmd, (ok) => {
+      if (ok) {
+        this.schedMode = next
+        this.modeLabel = formatModeLabel(next, this.isSleeping)
+        this.scheduleFastPoll()
+      }
+    })
+  },
+
+  cycleChannel() {
+    if (this.isRunning) return
+    const ctrl = this.getCtrl()
+    if (!ctrl || typeof ctrl.sendCmd !== 'function') return
+    const idx = CH_CYCLE.indexOf(this.chMode)
+    const next = CH_CYCLE[(idx + 1) % CH_CYCLE.length]
+    ctrl.sendCmd(`ch:${next}`, (ok) => {
+      if (ok) {
+        this.chMode = next
+        this.scheduleFastPoll()
+      }
+    })
   },
 
   openHistory() {
-    const ctrl = this.getCtrl()
-    const st = ctrl && typeof ctrl.getState === 'function' ? ctrl.getState() : null
-    if (st && st.isRunning && st.measureMode === 'manual' && typeof ctrl.stopMeasure === 'function') {
-      ctrl.stopMeasure('查看历史前已停止手动测量')
-    }
     router.push({ uri: 'pages/history' })
-  }
+  },
 }
 </script>
 

@@ -6,7 +6,7 @@
 
 ---
 > [!NOTE]
-> **实机验证状态（2026-12-14）**：`v0.9.1`（`3.110.078_o65m_hrv_debloat_debug_mod.zip`，含 AP 魔改、`/quickapp` 精简、`--enable-boot-hook` 与 WAMR 反向 TCP 调试壳）及 HRV 快应用 `v0.6.6` 已在物理设备 **REDMI Watch 5 eSIM (`o65m`)** 上完成实机刷入与正常运行验证，并成功通过 `bt-net` 获取交互式 `ap>` root NuttX 终端（详见 [analysis/NATIVE-DEBUG-AND-WAMR.md](analysis/NATIVE-DEBUG-AND-WAMR.md)）。
+> **实机验证状态（2026-12-14）**：`v0.9.5` 已在物理设备 **REDMI Watch 5 eSIM (`o65m`)** 上完成冷启与后台独立运行实机验证：原生 WAMR 双通道 HRV 后台引擎 [hrv_daemon.wasm](debug_bridge/hrv_daemon.wasm)（`25 Hz` `ppgd1+ppgd2` 相干对齐融合）由 `--enable-boot-hook` 的 [boot.sh.example](debug_bridge/boot.sh.example) 开机自启常驻，搭配零后台薄 UI 快应用 `v1.0.0`（`com.hrv.o65m` 关闭页面后即退出后台进程，仅留 `hrv_daemon.wasm` 以 `0.0%` CPU 待机），并同步验证离线动态 **333.3 MHz / 750 mV** UI Boost 及 `bt-net` 交互式 `ap>` root NuttX 终端（详见 [analysis/NATIVE-DEBUG-AND-WAMR.md](analysis/NATIVE-DEBUG-AND-WAMR.md)）。
 > 日常使用推荐 `3.110.078_o65m_hrv_debloat_mod.zip`（若需保留全部原厂预装快应用可选 `3.110.078_o65m_hrv_mod.zip`）；
 > 需要原生 `ap>` 调试终端时刷入 `3.110.078_o65m_hrv_debloat_debug_mod.zip`。
 ## 一、核心成果总览
@@ -31,10 +31,9 @@
    - 配合 HRV 快应用 `v0.6.6` 导出页新增的 **「安装调试桥」** 一键按钮，免手动拷贝即可通过蓝牙共享网络无线下发 `boot.sh`、`debug_target.txt` 与 `debug_agent.wasm` 并查看 `boot.log`。
 4. **「活力骑行」快捷键表盘（[scripts/patch_watchface_cycling_hr.py](scripts/patch_watchface_cycling_hr.py)）**  
    - 提取官方「活力跃动」表盘，为全部 6 套配色主题生成自定义公路自行车图标，并在全部 4 个控件槽位插入「骑行广播（`0x11870001`）」跳转，表盘一键直达心率广播。
-5. **HRV 监测快应用（[hrv_quickapp/](hrv_quickapp/)）**  
-   - **DSP 算法**（[hrv_dsp.js](hrv_quickapp/src/common/hrv_dsp.js)）：`0.5–3.5 Hz` 双二阶 Butterworth 级联带通滤波、预热期三次方偏度极性锁定、累计样本滑窗 PLL 去抖、严格不应期 + 二次谐波拦截 + 回溯中位数离群清洗。
-   - **睡眠自适应调度**（[sleep_scheduler.js](hrv_quickapp/src/common/sleep_scheduler.js)）：每次自动采集先静默读取步数差值再启动 PPG；识别睡着后自动切为每 5 分钟采集 60s，清醒时每 15 分钟采集 60s。
-   - **存储与导出**：支持保存 **400 条汇总 + 最近 200 条完整逐搏 PPG/RR**；提供局域网增量导出（经手机蓝牙网络共享转发至局域网接收端）。
+5. **原生 WAMR HRV 后台引擎 + 零后台薄 UI 快应用（[debug_bridge/hrv_daemon.c](debug_bridge/hrv_daemon.c)、[hrv_quickapp/](hrv_quickapp/)）**  
+   - **原生守护进程**（[hrv_daemon.wasm](debug_bridge/hrv_daemon.wasm)）：直接读取 `sensor_ppgd1` + `sensor_ppgd2`（`25 Hz` 相干相位对齐融合 `ch:12`）与 `sensor_accel0`（`MOTION_STD_THRESH=0.45` 体动门控），支持睡眠自适应调度（清醒 15 min / 睡着 5 min）与 `/data/no_hrv` 开关，完全脱离 QuickApp JS 生命周期独立待机。
+   - **薄 UI 快应用 `v1.0.0`**（[hrv_quickapp/](hrv_quickapp/)）：零后台 JS 常驻，通过 `hrv_live.json`、`hrv_history.jsonl` 与 `hrv_cmd.txt` 与原生守护进程通信，提供实时看板、手动触发、历史回顾与局域网导出（经手机蓝牙网络共享转发至局域网接收端）；`hrv_dsp.js` / `sleep_scheduler.js` 同时保留独立 `node --test` 验证。
 6. **零依赖本地 / Docker HRV 趋势看板（[scripts/hrv_dashboard.py](scripts/hrv_dashboard.py)、[dashboard/index.html](dashboard/index.html)、[deploy/hrv-server/](deploy/hrv-server/)）**  
    - 自动合并 `exports/` 下所有历史 CSV/Raw JSON，计算个人 `lnRMSSD` SWC 稳态正常带、恢复准备度评分（`0–100`）、整夜修复斜率、24 小时昼夜节律及骑行/训练建议；支持展开逐搏 **RR 折线图、Poincaré 散点图与 12s 去基线 PPG 脉搏波**。
 
@@ -51,7 +50,7 @@
   - `3.110.078_o65m_hrv_debloat_mod.zip`（AP 魔改 + 预装快应用精简 + 预埋 HRV 快应用 + **离线动态 333.3 MHz UI Boost**）
   - `3.110.078_o65m_hrv_debloat_debug_mod.zip`（同上 + `--enable-boot-hook` 常驻引导钩子，用于启动 WAMR 反向 TCP 调试终端）
 - `build-docker`：多架构构建并推送 `ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest`（`linux/amd64` + `linux/arm64`）
-- `publish-release`：在 `v*` 标签或勾选发布的手动构建时，自动发布上述全部产物及 `SHA256SUMS.txt`。
+- `publish-release`：在 `v*` 标签或勾选发布的手动构建时，自动发布上述全部固件/表盘/RPK 产物以及 `hrv_daemon.wasm`、`ui_boost.wasm`、`boot.sh.example` 和 `SHA256SUMS.txt`。
 
 ---
 

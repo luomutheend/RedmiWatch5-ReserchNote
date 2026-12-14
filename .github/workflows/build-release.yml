@@ -263,6 +263,12 @@ jobs:
           name: hrv-quickapp-rpk
           path: release_assets
 
+      - name: Stage native WAMR daemons & production boot script
+        run: |
+          cp debug_bridge/hrv_daemon.wasm release_assets/hrv_daemon.wasm
+          cp debug_bridge/ui_boost.wasm release_assets/ui_boost.wasm
+          cp debug_bridge/boot.sh.example release_assets/boot.sh.example
+
       - name: Compute SHA-256 checksums
         working-directory: release_assets
         run: |
@@ -287,7 +293,10 @@ jobs:
           - **Modded + Debloated + Offline 333.3MHz UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline dynamic **333.3 MHz / 750 mV** UI Boost `/quickapp/ui_boost.wasm` with zero screen-off drain & `/data/no_uiboost` kill-switch)
           - **Modded + Debloated + UI Boost + Debug Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (same as debloat+UI Boost build above + `--enable-boot-hook` rcS tail hook executing `/data/quickapp/files/com.hrv.o65m/boot.sh &` for WAMR `iwasm` reverse-TCP debugging)
           - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
-          - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Cascaded 0.5–3.5 Hz Butterworth DSP, warmup-locked cubic skewness polarity, cumulative-sample PLL de-jittering, sleep-aware 5/15 min scheduler, Wi-Fi incremental Raw/PPG export)
+          - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Zero-BG Thin UI v1.0.0: zero background JS residency, communicates with native `hrv_daemon.wasm` via `hrv_live.json` / `hrv_history.jsonl` / `hrv_cmd.txt`, supports history review & Wi-Fi export)
+          - **Native HRV Background Daemon**: `hrv_daemon.wasm` (WAMR `iwasm` dual-channel `ppgd1+ppgd2` 25 Hz uORB engine, coherent phase-aligned fusion `ch:12`, `MOTION_STD_THRESH=0.45`, auto sleep-aware cadence, `/data/no_hrv` kill-switch)
+          - **Standalone UI Boost Daemon**: `ui_boost.wasm` (333.3 MHz / 750 mV dynamic UI DVFS booster, also pre-baked into `debloat` firmwares)
+          - **Production Boot Script**: `boot.sh.example` (launches `ui_boost.wasm`, `hrv_daemon.wasm`, and optional `debug_agent.wasm` when `debug_target.txt` exists)
           - **Checksums**: `SHA256SUMS.txt`
 
           ### Multi-Arch Docker Dashboard & Receiver (`linux/amd64` + `linux/arm64`)

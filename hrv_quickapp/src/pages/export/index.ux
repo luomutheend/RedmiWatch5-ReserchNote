@@ -5,14 +5,14 @@
       <div class="back-btn" onclick="goBack">
         <text class="back-text">返回</text>
       </div>
-      <text class="page-title">Wi-Fi 导出</text>
+      <text class="page-title">局域网导出</text>
       <div class="header-spacer"></div>
     </div>
 
-    <!-- Wi-Fi LAN Push (Full CSV Summary + Incremental Raw PPG/RR) -->
+    <!-- LAN Push + Debug Bridge Staging -->
     <div class="panel">
       <div class="card">
-        <text class="summary-line">共 {{ totalRecords }} 条（原始波形 {{ rawRecords }}，未导出 {{ newRawRecords }}）</text>
+        <text class="summary-line">原生记录共 {{ totalRecords }} 条（新增 {{ newRecords }}）</text>
         <text class="host-label">Mac 接收地址（端口 {{ exportPort }}）</text>
         <text class="host-val">192.168.{{ oct3 }}.{{ oct4 }}</text>
         <div class="oct-row">
@@ -29,8 +29,8 @@
       <text class="status-text">{{ wifiStatus }}</text>
 
       <div class="btn-col">
-        <div class="push-btn {{ isPushing || newRawRecords === 0 ? 'push-disabled' : '' }}" onclick="startWifiExport(false)">
-          <text class="push-text">{{ isPushing ? '推送中…' : '推送新增 Raw (' + newRawRecords + ')' }}</text>
+        <div class="push-btn {{ isPushing || newRecords === 0 ? 'push-disabled' : '' }}" onclick="startWifiExport(false)">
+          <text class="push-text">{{ isPushing ? '推送中…' : '推送新增记录 (' + newRecords + ')' }}</text>
         </div>
         <div class="sub-btn-row">
           <div class="resend-btn {{ isPushing || totalRecords === 0 ? 'resend-disabled' : '' }}" onclick="startWifiExport(true)">
@@ -53,7 +53,6 @@ import file from '@system.file'
 import fetch from '@system.fetch'
 import router from '@system.router'
 
-const HISTORY_KEY = 'hrv_history'
 const HOST_KEY = 'hrv_export_host'
 const LAST_EXPORT_KEY = 'hrv_last_export_ts'
 const DEFAULT_OCT3 = 1
@@ -84,7 +83,7 @@ function fetchJson(url) {
         fail: (data, code) => {
           const detail = data ? String(data).slice(0, 40) : '请确认 debug_server.py 已运行'
           reject(new Error(`网络错误(${code}): ${detail}`))
-        }
+        },
       })
     } catch (e) {
       reject(e)
@@ -99,7 +98,7 @@ function writeTextFileAsync(uri, text) {
         uri,
         text,
         success: () => resolve(),
-        fail: (data, code) => reject(new Error(`写入文本失败(${code})`))
+        fail: (data, code) => reject(new Error(`写入文本失败(${code})`)),
       })
     } catch (e) {
       reject(e)
@@ -115,7 +114,7 @@ function writeBufferFileAsync(uri, buffer) {
           uri,
           buffer,
           success: () => resolve(),
-          fail: (data, code) => reject(new Error(`写入二进制失败(${code})`))
+          fail: (data, code) => reject(new Error(`写入二进制失败(${code})`)),
         })
       } catch (e) {
         reject(e)
@@ -180,7 +179,7 @@ function postJson(url, bodyObj) {
         fail: (data, code) => {
           const detail = data ? String(data).slice(0, 40) : '请检查网络与电脑端脚本'
           reject(new Error(`网络错误(${code}): ${detail}`))
-        }
+        },
       })
     } catch (e) {
       reject(e)
@@ -188,29 +187,9 @@ function postJson(url, bodyObj) {
   })
 }
 
-function readJsonFile(rawFile) {
-  return new Promise((resolve) => {
-    if (!rawFile) {
-      resolve(null)
-      return
-    }
-    try {
-      file.readText({
-        uri: `internal://files/${rawFile}`,
-        success: (res) => {
-          try {
-            const parsed = JSON.parse(res && res.text ? res.text : '{}')
-            resolve(parsed)
-          } catch (e) {
-            resolve(null)
-          }
-        },
-        fail: () => resolve(null)
-      })
-    } catch (e) {
-      resolve(null)
-    }
-  })
+function toMsTs(ts) {
+  const n = Number(ts) || 0
+  return n > 0 && n < 1e11 ? n * 1000 : n
 }
 
 export default {
@@ -220,8 +199,7 @@ export default {
     oct4: DEFAULT_OCT4,
     editOct: 4,
     totalRecords: 0,
-    rawRecords: 0,
-    newRawRecords: 0,
+    newRecords: 0,
     isPushing: false,
     wifiStatus: '准备就绪',
     bottomHint: 'Mac 需运行 hrv_export_server 或 debug_server',
@@ -229,6 +207,11 @@ export default {
 
   historyList: [],
   lastExportTs: 0,
+
+  getCtrl() {
+    if (this.$app && this.$app.$def) return this.$app.$def
+    return this.$app
+  },
 
   onInit() {
     this.loadSavedHost()
@@ -249,7 +232,7 @@ export default {
             this.bottomHint = `boot.log: ${txt.slice(0, 36)}`
           }
         },
-        fail: () => {}
+        fail: () => {},
       })
     } catch (e) {}
   },
@@ -268,7 +251,7 @@ export default {
             this.oct4 = obj.oct4
           }
         } catch (e) {}
-      }
+      },
     })
   },
 
@@ -276,7 +259,7 @@ export default {
     try {
       storage.set({
         key: HOST_KEY,
-        value: JSON.stringify({ oct3: this.oct3, oct4: this.oct4 })
+        value: JSON.stringify({ oct3: this.oct3, oct4: this.oct4 }),
       })
     } catch (e) {}
   },
@@ -306,60 +289,43 @@ export default {
       success: (val) => {
         const parsed = parseInt(val, 10)
         this.lastExportTs = !isNaN(parsed) && parsed > 0 ? parsed : 0
-        this.loadHistoryAndRaw()
+        this.loadHistory()
       },
       fail: () => {
         this.lastExportTs = 0
-        this.loadHistoryAndRaw()
-      }
+        this.loadHistory()
+      },
     })
   },
 
   refreshCounts() {
     const list = this.historyList
     this.totalRecords = list.length
-    let rawCnt = 0
-    let newRawCnt = 0
+    let newCnt = 0
     for (let i = 0; i < list.length; i++) {
-      const rec = list[i]
-      if (rec && rec.rawFile) {
-        rawCnt++
-        if ((rec.ts || 0) > this.lastExportTs) {
-          newRawCnt++
-        }
+      if (toMsTs(list[i] && list[i].ts) > this.lastExportTs) {
+        newCnt++
       }
     }
-    this.rawRecords = rawCnt
-    this.newRawRecords = newRawCnt
+    this.newRecords = newCnt
   },
 
-  loadHistoryAndRaw() {
-    storage.get({
-      key: HISTORY_KEY,
-      success: (val) => {
-        let list = []
-        if (val) {
-          try {
-            const parsed = JSON.parse(val)
-            if (Array.isArray(parsed)) list = parsed
-          } catch (e) {}
-        }
-        this.historyList = list
-        this.refreshCounts()
-        if (list.length === 0) {
-          this.wifiStatus = '暂无可导出的历史记录'
-        } else if (!this.isPushing && this.newRawRecords === 0) {
-          this.wifiStatus = '无新增波形，可点击「全部重传」'
-        } else if (!this.isPushing) {
-          this.wifiStatus = '准备就绪'
-        }
-      },
-      fail: () => {
-        this.historyList = []
-        this.totalRecords = 0
-        this.rawRecords = 0
-        this.newRawRecords = 0
-        this.wifiStatus = '读取记录失败'
+  loadHistory() {
+    const ctrl = this.getCtrl()
+    if (!ctrl || typeof ctrl.readHistory !== 'function') {
+      this.historyList = []
+      this.refreshCounts()
+      return
+    }
+    ctrl.readHistory((list) => {
+      this.historyList = list || []
+      this.refreshCounts()
+      if (this.historyList.length === 0) {
+        this.wifiStatus = '暂无可导出的原生记录'
+      } else if (!this.isPushing && this.newRecords === 0) {
+        this.wifiStatus = '无新增记录，可点击「全部重传」'
+      } else if (!this.isPushing) {
+        this.wifiStatus = '准备就绪'
       }
     })
   },
@@ -367,56 +333,50 @@ export default {
   async startWifiExport(fullResend) {
     const resendAll = fullResend === true
     if (this.isPushing || this.historyList.length === 0) return
-    if (!resendAll && this.newRawRecords === 0) return
+    if (!resendAll && this.newRecords === 0) return
 
     this.isPushing = true
     const baseUrl = `http://192.168.${this.oct3}.${this.oct4}:${EXPORT_PORT}`
     const exportId = `exp_${Date.now()}`
-    const rawList = []
-    for (let i = 0; i < this.historyList.length; i++) {
-      const rec = this.historyList[i]
-      if (rec && rec.rawFile && (resendAll || (rec.ts || 0) > this.lastExportTs)) {
-        rawList.push(rec)
-      }
-    }
+    const payloadHistory = this.historyList.map((r) => ({
+      ts: toMsTs(r.ts),
+      mode: r.man ? 'manual' : 'auto',
+      sleep: r.slp ? 1 : 0,
+      ch: r.ch || 12,
+      rmssd: r.rmssd,
+      sdnn: r.sdnn,
+      pnn50: r.pnn50,
+      bpm: r.bpm,
+      beats: r.beats,
+      pairs: r.pairs,
+      a1: r.a1,
+      a2: r.a2,
+      c12: r.c12,
+      agc: r.agc,
+      mot: r.mot,
+      out: r.out,
+      acc_max: r.acc_max,
+      hz: 25,
+    }))
 
     try {
-      this.wifiStatus = '正在连接电脑接收端…'
+      this.wifiStatus = '正在推送原生记录…'
       await postJson(`${baseUrl}/hrv-export/start`, {
         exportId,
         device: 'o65m',
-        appVersion: '0.6.6',
+        appVersion: '1.0.0-native',
         incremental: !resendAll,
-        totalRecords: this.historyList.length,
-        rawCount: rawList.length,
-        history: this.historyList,
+        totalRecords: payloadHistory.length,
+        rawCount: 0,
+        history: payloadHistory,
       })
-
-      let sentRaw = 0
-      for (let i = 0; i < rawList.length; i++) {
-        const rec = rawList[i]
-        this.wifiStatus = `上传 Raw ${i + 1}/${rawList.length}…`
-        const sess = await readJsonFile(rec.rawFile)
-        if (sess && sess.raw) {
-          await postJson(`${baseUrl}/hrv-export/session`, {
-            exportId,
-            index: i,
-            total: rawList.length,
-            ts: rec.ts,
-            record: rec,
-            raw: sess.raw,
-          })
-          sentRaw++
-        }
-      }
 
       this.wifiStatus = '正在生成 CSV / JSON…'
       await postJson(`${baseUrl}/hrv-export/finish`, { exportId })
 
       let maxTs = this.lastExportTs
-      for (let i = 0; i < this.historyList.length; i++) {
-        const t = Number(this.historyList[i] && this.historyList[i].ts) || 0
-        if (t > maxTs) maxTs = t
+      for (let i = 0; i < payloadHistory.length; i++) {
+        if (payloadHistory[i].ts > maxTs) maxTs = payloadHistory[i].ts
       }
       this.lastExportTs = maxTs
       try {
@@ -427,9 +387,9 @@ export default {
       } catch (e) {}
       this.refreshCounts()
 
-      this.wifiStatus = `导出成功！共 ${this.historyList.length} 条汇总 / ${sentRaw} 组新波形`
+      this.wifiStatus = `导出成功！共 ${payloadHistory.length} 条原生记录`
     } catch (e) {
-      this.wifiStatus = e && e.message ? e.message : '推送失败，请检查 Wi-Fi'
+      this.wifiStatus = e && e.message ? e.message : '推送失败，请检查网络'
     } finally {
       this.isPushing = false
     }
@@ -462,7 +422,7 @@ export default {
 
   goBack() {
     router.back()
-  }
+  },
 }
 </script>
 

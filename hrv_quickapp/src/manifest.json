@@ -1,8 +1,8 @@
 {
   "package": "com.hrv.o65m",
   "name": "HRV监测",
-  "versionName": "0.6.6",
-  "versionCode": 14,
+  "versionName": "1.0.0",
+  "versionCode": 20,
   "minPlatformVersion": 1000,
   "icon": "/common/icon.png",
   "deviceTypeList": [
@@ -17,9 +17,6 @@
     },
     {
       "name": "system.device"
-    },
-    {
-      "name": "system.sensor"
     },
     {
       "name": "system.brightness"
@@ -39,13 +36,7 @@
   ],
   "config": {
     "logLevel": "log",
-    "designWidth": 432,
-    "background": {
-      "features": [
-        "system.audio",
-        "system.request"
-      ]
-    }
+    "designWidth": 432
   },
   "display": {
     "backgroundColor": "#000000",

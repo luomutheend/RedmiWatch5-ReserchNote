@@ -1,24 +1,34 @@
-# Example boot.sh — place at /data/quickapp/files/com.hrv.o65m/boot.sh
+# Production boot.sh — place at /data/quickapp/files/com.hrv.o65m/boot.sh
 # Requires firmware patched with `--enable-boot-hook`.
 #
-# Target `<host>:<port>` is read from:
-#   /data/quickapp/files/com.hrv.o65m/debug_target.txt
-# (Both files and `debug_agent.wasm` are staged automatically by the
-#  HRV QuickApp `安装调试桥` button against `debug_server.py --stage-port 9998`.)
-#
-# ANTI-BOOTLOOP GUARD (keep this line when testing experimental code!):
-# Renaming boot.sh before running experimental binaries guarantees that if a
-# crash triggers a reboot, the next boot skips boot.sh and recovers cleanly.
-mv /data/quickapp/files/com.hrv.o65m/boot.sh /data/quickapp/files/com.hrv.o65m/boot.sh.ran
-
 # Note: NuttX NSH does not support `2>&1` redirection.
+# Wait for uORB, display, and filesystem services to settle after cold boot.
 echo "boot.sh start" > /data/quickapp/files/com.hrv.o65m/boot.log
 sleep 15
 
-# Start WAMR reverse-TCP debug agent (`--interp --heap-size=16384` verified on o65m)
-iwasm --interp --heap-size=16384 /data/quickapp/files/com.hrv.o65m/debug_agent.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+# 1. Native 333.3 MHz dynamic UI DVFS booster (kill-switch: /data/no_boost)
+if [ -f /data/quickapp/files/com.hrv.o65m/ui_boost.wasm ]; then
+  if [ ! -f /data/no_boost ]; then
+    iwasm --interp --heap-size=16384 /data/quickapp/files/com.hrv.o65m/ui_boost.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+  fi
+fi
 
-# Optional: run an additional script in /data/boot.sh if present
+# 2. Native Dual-PPG uORB HRV Background Engine (kill-switch: /data/no_hrv)
+if [ -f /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm ]; then
+  if [ ! -f /data/no_hrv ]; then
+    iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+  fi
+fi
+
+# 3. Optional Reverse-TCP debug agent (only start if debug_target.txt exists)
+# Tip: when testing experimental binaries, add `mv boot.sh boot.sh.ran` at top!
+if [ -f /data/quickapp/files/com.hrv.o65m/debug_agent.wasm ]; then
+  if [ -f /data/quickapp/files/com.hrv.o65m/debug_target.txt ]; then
+    iwasm --interp --heap-size=16384 /data/quickapp/files/com.hrv.o65m/debug_agent.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+  fi
+fi
+
+# 4. Optional custom hook in /data/boot.sh
 if [ -f /data/boot.sh ]; then
   sh /data/boot.sh &
 fi
