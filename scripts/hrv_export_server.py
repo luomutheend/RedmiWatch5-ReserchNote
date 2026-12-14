@@ -168,6 +168,98 @@ def write_export_bundle(batch: dict, out_dir: str) -> dict:
     }
 
 
+
+DAEMON_CSV_HEADERS = [
+    "timestamp_ms",
+    "datetime_local",
+    "mode",
+    "sleep_state",
+    "rmssd_ms",
+    "sdnn_ms",
+    "pnn50_pct",
+    "bpm",
+    "valid_beats",
+    "hz",
+    "rr_count",
+    "ppg_samples",
+    "has_raw",
+    "ch",
+    "sleep_stage",
+    "sleep_flag",
+    "temp_c",
+    "a1",
+    "a2",
+    "c12",
+    "acc_max",
+    "mot",
+    "out",
+    "agc",
+]
+
+
+def append_daemon_sync_csv(records: list[dict], out_dir: str) -> dict:
+    os.makedirs(out_dir, exist_ok=True)
+    csv_path = os.path.join(out_dir, "hrv_summary_daemon.csv")
+    seen_ts: set[int] = set()
+    file_exists = os.path.exists(csv_path) and os.path.getsize(csv_path) > 0
+    if file_exists:
+        with open(csv_path, "r", encoding="utf-8-sig", newline="") as rf:
+            for row in csv.DictReader(rf):
+                try:
+                    seen_ts.add(int(row.get("timestamp_ms") or 0))
+                except ValueError:
+                    pass
+
+    saved = 0
+    max_ts = 0
+    with open(csv_path, "a", encoding="utf-8-sig", newline="") as wf:
+        writer = csv.writer(wf)
+        if not file_exists:
+            writer.writerow(DAEMON_CSV_HEADERS)
+        for rec in records:
+            raw_ts = int(rec.get("ts") or 0)
+            if raw_ts <= 0:
+                continue
+            ts_ms = raw_ts * 1000 if raw_ts < 100_000_000_000 else raw_ts
+            if raw_ts > max_ts:
+                max_ts = raw_ts
+            if ts_ms in seen_ts:
+                continue
+            seen_ts.add(ts_ms)
+            mode = "manual" if rec.get("man") else "auto"
+            slp = rec.get("slp")
+            sleep_state = "sleep" if slp == 1 else ("awake" if slp == 0 else "")
+            writer.writerow([
+                ts_ms,
+                fmt_local_dt(ts_ms),
+                mode,
+                sleep_state,
+                rec.get("rmssd"),
+                rec.get("sdnn"),
+                rec.get("pnn50"),
+                rec.get("bpm"),
+                rec.get("beats"),
+                25,
+                rec.get("pairs") or 0,
+                1500,
+                0,
+                rec.get("ch"),
+                rec.get("slp_s"),
+                rec.get("slp_f"),
+                rec.get("temp"),
+                rec.get("a1"),
+                rec.get("a2"),
+                rec.get("c12"),
+                rec.get("acc_max"),
+                rec.get("mot"),
+                rec.get("out"),
+                rec.get("agc"),
+            ])
+            saved += 1
+
+    return {"saved": saved, "last_ts": max_ts, "csv": csv_path}
+
+
 def make_handler(out_dir: str):
     lock = threading.Lock()
     batches: dict[str, dict] = {}
@@ -258,6 +350,18 @@ def make_handler(out_dir: str):
                 if result["kubiosDir"]:
                     print(f"    RR目录: {result['kubiosDir']} ({result['kubiosCount']} 个文件)")
                 self._send_json(200, {"ok": True, **result})
+                return
+
+            if self.path == "/hrv-export/daemon-sync":
+                records = payload.get("records") or []
+                if not isinstance(records, list):
+                    self._send_json(400, {"error": "records must be a list"})
+                    return
+                with lock:
+                    res = append_daemon_sync_csv(records, out_dir)
+                if res["saved"] > 0:
+                    print(f"[✓] 守护进程静默同步 +{res['saved']} 条 (last_ts={res['last_ts']}) -> {res['csv']}")
+                self._send_json(200, {"ok": True, **res})
                 return
 
             self._send_json(404, {"error": "not found"})

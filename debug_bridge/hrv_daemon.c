@@ -9,6 +9,15 @@
  *   - Event topics kept open non-blocking: algo_off_body0, algo_sleep0,
  *     algo_heartrate5, screen_status0.
  *
+ * v3 Native Sensors & Silent LAN Sync Upgrades:
+ *   - Wrist skin temperature via /dev/uorb/sensor_temp1 (16 B: ts + float temp_c),
+ *     opened only during active 60 s captures (zero idle drain).
+ *   - Exact sleep stage (`slp_s` from algo_sleep0 byte 0, `slp_f` from
+ *     app_data_sleep_stage_flag0) & fixed algo_off_body0 byte-8 parsing.
+ *   - Silent background HTTP POST sync over bt-net (`POST /hrv-export/daemon-sync`)
+ *     to <ip>:<port> from hrv_sync_target.txt (or `sync:<ip>:<port>` command),
+ *     with persistent cursor `hrv_sync_ts.txt` and 120 s failure backoff.
+ *
  * v2 DSP & Telemetry Upgrades:
  *   - 25 Hz tuned envelope (0.97 decay) + 0.22*env peak gate + 2.0 s polarity lock
  *     (raises 60 s capture yield from ~44 beats to ~65-72 beats).
@@ -45,6 +54,13 @@ extern int close(int fd);                                     /* (i)i   */
 extern int unlink(const char *pathname);                      /* ($)i   */
 extern int usleep(uint32_t usec);                             /* (i)i   */
 extern int64_t time(int64_t *tloc);                           /* (*)I   */
+extern int socket(int domain, int type, int protocol);                 /* (iii)i */
+extern int connect(int sockfd, const void *addr, uint32_t addrlen);    /* (i*i)i */
+extern int send(int sockfd, const void *buf, uint32_t len, int flags); /* (i*ii)i */
+extern int recv(int sockfd, void *buf, uint32_t len, int flags);       /* (i*ii)i */
+extern int setsockopt(int sockfd, int level, int optname,
+                      const void *optval, uint32_t optlen);            /* (iii*i)i */
+extern uint32_t inet_addr(const char *cp);                             /* ($)i */
 
 /* NuttX O_* flags (verified on o65m FW 3.110.078) */
 #define O_RDONLY    0x0001
@@ -58,15 +74,26 @@ extern int64_t time(int64_t *tloc);                           /* (*)I   */
 #define KILL_PATH     "/data/no_hrv"
 #define CMD_PATH      "/data/quickapp/files/com.hrv.o65m/hrv_cmd.txt"
 #define LIVE_PATH     "/data/quickapp/files/com.hrv.o65m/hrv_live.json"
-#define HIST_PATH     "/data/quickapp/files/com.hrv.o65m/hrv_history.jsonl"
+#define HIST_PATH       "/data/quickapp/files/com.hrv.o65m/hrv_history.jsonl"
+#define SYNC_TGT_PATH   "/data/quickapp/files/com.hrv.o65m/hrv_sync_target.txt"
+#define SYNC_TS_PATH    "/data/quickapp/files/com.hrv.o65m/hrv_sync_ts.txt"
 
-#define PPG1_DEV      "/dev/uorb/sensor_ppgd1"
-#define PPG2_DEV      "/dev/uorb/sensor_ppgd2"
-#define ACC_DEV       "/dev/uorb/sensor_accel0"
-#define OFFBODY_DEV   "/dev/uorb/algo_off_body0"
-#define SLEEP_DEV     "/dev/uorb/algo_sleep0"
-#define HR_DEV        "/dev/uorb/algo_heartrate5"
-#define SCREEN_DEV    "/dev/uorb/screen_status0"
+#define PPG1_DEV        "/dev/uorb/sensor_ppgd1"
+#define PPG2_DEV        "/dev/uorb/sensor_ppgd2"
+#define ACC_DEV         "/dev/uorb/sensor_accel0"
+#define TEMP_DEV        "/dev/uorb/sensor_temp1"
+#define OFFBODY_DEV     "/dev/uorb/algo_off_body0"
+#define SLEEP_DEV       "/dev/uorb/algo_sleep0"
+#define SLEEP_FLAG_DEV  "/dev/uorb/app_data_sleep_stage_flag0"
+#define HR_DEV          "/dev/uorb/algo_heartrate5"
+#define SCREEN_DEV      "/dev/uorb/screen_status0"
+
+/* Verified NuttX socket constants (vela_ap.bin psock_setsockopt @ 0x60B559FA) */
+#define AF_INET       2
+#define SOCK_STREAM   1
+#define SOL_SOCKET    1
+#define SO_RCVTIMEO   10
+#define SO_SNDTIMEO   14
 
 #define DURATION_SEC      60
 #define WARMUP_US         3000000ULL
@@ -112,10 +139,28 @@ struct sensor_accel_s {
     float z;
 };
 
+struct sensor_temp_s {
+    uint64_t timestamp;
+    float temperature;
+    uint32_t pad;
+};
+
 struct algo_u64_u32_s {
     uint64_t timestamp;
     uint32_t val;
     uint32_t pad;
+};
+
+struct sockaddr_in_nuttx {
+    uint16_t sin_family;
+    uint16_t sin_port;
+    uint32_t sin_addr;
+    uint8_t  sin_zero[8];
+};
+
+struct nuttx_timeval_s {
+    int64_t tv_sec;
+    int64_t tv_usec;
 };
 
 /* --- Self-contained helpers (zero libc/libm external dependencies) --- */
@@ -607,16 +652,23 @@ static void dsp_compute_metrics(struct hrv_dsp_s *d) {
 struct daemon_ctx_s {
     int fd_offbody;
     int fd_sleep;
+    int fd_sleep_flag;
     int fd_hr;
     int fd_screen;
     int fd_ppg1;
     int fd_ppg2;
     int fd_acc;
+    int fd_temp;
 
     int is_wrist;
     int is_sleeping;
+    int sleep_stage;
+    int sleep_flag;
     uint32_t sys_hr_bpm;
     int screen_on;
+
+    float temp_c;
+    int has_temp;
 
     /* Channel mode: 1=ppgd1, 2=ppgd2, 12=coherent dual fusion */
     int ch_mode;
@@ -631,21 +683,38 @@ struct daemon_ctx_s {
     int64_t start_sec;
     int64_t last_live_sec;
 
+    /* Silent bt-net HTTP sync */
+    char sync_ip[24];
+    uint16_t sync_port;
+    uint64_t last_sync_ts;
+    uint64_t last_hist_ts;
+    int64_t last_sync_try_sec;
+    int sync_pending;
+    int sync_ok;
+
     struct hrv_dsp_s dsp;
 };
 
 static void poll_event_topics(struct daemon_ctx_s *c) {
     struct algo_u64_u32_s ev;
+    uint8_t obuf[16];
     uint8_t sbuf[24];
+    uint8_t sflag;
 
     if (c->fd_offbody >= 0) {
-        while (read(c->fd_offbody, &ev, sizeof(ev)) == (int)sizeof(ev)) {
-            c->is_wrist = (ev.val != 0) ? 1 : 0;
+        while (read(c->fd_offbody, obuf, sizeof(obuf)) == (int)sizeof(obuf)) {
+            c->is_wrist = (obuf[8] != 0) ? 1 : 0;
         }
     }
     if (c->fd_sleep >= 0) {
         while (read(c->fd_sleep, sbuf, sizeof(sbuf)) == (int)sizeof(sbuf)) {
+            c->sleep_stage = (int)sbuf[0];
             c->is_sleeping = (sbuf[0] != 0) ? 1 : 0;
+        }
+    }
+    if (c->fd_sleep_flag >= 0) {
+        while (read(c->fd_sleep_flag, &sflag, 1) == 1) {
+            c->sleep_flag = (int)sflag;
         }
     }
     if (c->fd_hr >= 0) {
@@ -681,6 +750,8 @@ static void write_live_json(const struct daemon_ctx_s *c, int64_t now, const cha
     sb_str(&b, ",\"ch\":"); sb_i32(&b, c->ch_mode);
     sb_str(&b, ",\"wrist\":"); sb_i32(&b, c->is_wrist);
     sb_str(&b, ",\"slp\":"); sb_i32(&b, c->is_sleeping);
+    sb_str(&b, ",\"slp_s\":"); sb_i32(&b, c->sleep_stage);
+    sb_str(&b, ",\"slp_f\":"); sb_i32(&b, c->sleep_flag);
     sb_str(&b, ",\"mode\":"); sb_i32(&b, c->sched_mode);
     sb_str(&b, ",\"beats\":"); sb_i32(&b, c->dsp.rr_count);
     sb_str(&b, ",\"pairs\":"); sb_i32(&b, c->dsp.valid_pairs);
@@ -698,16 +769,21 @@ static void write_live_json(const struct daemon_ctx_s *c, int64_t now, const cha
         sb_str(&b, ",\"pnn50\":"); sb_f1(&b, c->dsp.pnn50);
         sb_str(&b, ",\"bpm\":");   sb_f1(&b, c->dsp.bpm);
     }
+    if (c->has_temp) {
+        sb_str(&b, ",\"temp\":"); sb_f2(&b, c->temp_c);
+    }
+    sb_str(&b, ",\"sync_ok\":"); sb_i32(&b, c->sync_ok);
+    sb_str(&b, ",\"sync_ts\":"); sb_u64(&b, c->last_sync_ts);
     sb_str(&b, ",\"ts\":"); sb_u64(&b, (uint64_t)now);
     sb_str(&b, "}\n");
     write_file_trunc(LIVE_PATH, buf, b.pos);
 }
 
-static void save_history_record(const struct daemon_ctx_s *c, int64_t now) {
+static void save_history_record(struct daemon_ctx_s *c, int64_t now) {
     if (!c->dsp.has_metrics || c->dsp.rr_count < MIN_VALID_BEATS || c->dsp.valid_pairs < MIN_VALID_PAIRS) {
         return;
     }
-    char buf[320];
+    char buf[384];
     struct sbuf_s b = { buf, 0, (int)sizeof(buf) };
     sb_str(&b, "{\"ts\":"); sb_u64(&b, (uint64_t)now);
     sb_str(&b, ",\"ch\":"); sb_i32(&b, c->ch_mode);
@@ -721,19 +797,256 @@ static void save_history_record(const struct daemon_ctx_s *c, int64_t now) {
     sb_str(&b, ",\"a2\":");    sb_i32(&b, (int32_t)c->dsp.ch2.env);
     sb_str(&b, ",\"c12\":");   sb_i32(&b, c->dsp.ch2_sign);
     sb_str(&b, ",\"slp\":");   sb_i32(&b, c->is_sleeping);
+    sb_str(&b, ",\"slp_s\":"); sb_i32(&b, c->sleep_stage);
+    sb_str(&b, ",\"slp_f\":"); sb_i32(&b, c->sleep_flag);
     sb_str(&b, ",\"man\":");   sb_i32(&b, c->is_manual);
     sb_str(&b, ",\"agc\":");   sb_u64(&b, c->dsp.agc_changes);
     sb_str(&b, ",\"mot\":");   sb_u64(&b, c->dsp.motion_rejected);
     sb_str(&b, ",\"out\":");   sb_u64(&b, c->dsp.outlier_rejected);
     sb_str(&b, ",\"acc_max\":"); sb_f2(&b, c->dsp.acc_max);
+    if (c->has_temp) {
+        sb_str(&b, ",\"temp\":"); sb_f2(&b, c->temp_c);
+    }
     sb_str(&b, "}\n");
     append_file(HIST_PATH, buf, b.pos);
+    c->last_hist_ts = (uint64_t)now;
+    c->sync_pending = 1;
+}
+
+
+/* --- Silent bt-net HTTP Sync Engine --- */
+static char g_hist_read_buf[4096];
+static char g_post_body[3584];
+static char g_http_pkt[4096];
+
+static uint64_t parse_u64_str(const char *s) {
+    uint64_t v = 0;
+    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
+    while (*s >= '0' && *s <= '9') {
+        v = v * 10ULL + (uint64_t)(*s - '0');
+        s++;
+    }
+    return v;
+}
+
+static uint64_t extract_json_ts(const char *line, int len) {
+    for (int i = 0; i + 5 < len; i++) {
+        if (line[i] == '"' && line[i+1] == 't' && line[i+2] == 's' &&
+            line[i+3] == '"' && line[i+4] == ':') {
+            int j = i + 5;
+            uint64_t v = 0;
+            while (j < len && line[j] >= '0' && line[j] <= '9') {
+                v = v * 10ULL + (uint64_t)(line[j] - '0');
+                j++;
+            }
+            return v;
+        }
+    }
+    return 0;
+}
+
+static int parse_host_port(const char *txt, char *ip_out, int ip_cap, uint16_t *port_out) {
+    int i = 0;
+    while (txt[i] == ' ' || txt[i] == '\r' || txt[i] == '\n') i++;
+    int j = 0;
+    while (txt[i] && txt[i] != ':' && txt[i] != '\r' && txt[i] != '\n' && txt[i] != ' ') {
+        if (j < ip_cap - 1) ip_out[j++] = txt[i];
+        i++;
+    }
+    ip_out[j] = '\0';
+    if (j < 7) return 0;
+    uint16_t port = 8765;
+    if (txt[i] == ':') {
+        uint64_t p = parse_u64_str(txt + i + 1);
+        if (p > 0 && p <= 65535) port = (uint16_t)p;
+    }
+    *port_out = port;
+    return 1;
+}
+
+static void load_sync_config(struct daemon_ctx_s *c) {
+    char buf[64];
+    int fd = open(SYNC_TGT_PATH, O_RDONLY, NULL);
+    if (fd >= 0) {
+        int n = read(fd, buf, sizeof(buf) - 1);
+        close(fd);
+        if (n > 0) {
+            buf[n] = '\0';
+            if (!parse_host_port(buf, c->sync_ip, sizeof(c->sync_ip), &c->sync_port)) {
+                c->sync_ip[0] = '\0';
+            }
+        }
+    }
+    fd = open(SYNC_TS_PATH, O_RDONLY, NULL);
+    if (fd >= 0) {
+        int n = read(fd, buf, sizeof(buf) - 1);
+        close(fd);
+        if (n > 0) {
+            buf[n] = '\0';
+            c->last_sync_ts = parse_u64_str(buf);
+        }
+    }
+}
+
+static void save_sync_cursor(uint64_t ts) {
+    char buf[32];
+    struct sbuf_s b = { buf, 0, (int)sizeof(buf) };
+    sb_u64(&b, ts);
+    sb_ch(&b, '\n');
+    write_file_trunc(SYNC_TS_PATH, buf, b.pos);
+}
+
+static int http_post_daemon_sync(const char *ip, uint16_t port, const char *body, int body_len) {
+    uint32_t addr = inet_addr(ip);
+    if (addr == 0xffffffffU) return -1;
+
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock < 0) return -1;
+
+    struct nuttx_timeval_s tv;
+    tv.tv_sec = 3;
+    tv.tv_usec = 0;
+    setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    struct sockaddr_in_nuttx sa;
+    uint8_t *z = (uint8_t *)&sa;
+    for (uint32_t i = 0; i < sizeof(sa); i++) z[i] = 0;
+    sa.sin_family = AF_INET;
+    sa.sin_port = (uint16_t)((port >> 8) | (port << 8));
+    sa.sin_addr = addr;
+
+    if (connect(sock, &sa, sizeof(sa)) < 0) {
+        close(sock);
+        return -1;
+    }
+
+    struct sbuf_s hdr = { g_http_pkt, 0, (int)sizeof(g_http_pkt) };
+    sb_str(&hdr, "POST /hrv-export/daemon-sync HTTP/1.1\r\nHost: ");
+    sb_str(&hdr, ip);
+    sb_str(&hdr, ":"); sb_u64(&hdr, port);
+    sb_str(&hdr, "\r\nContent-Type: application/json\r\nContent-Length: ");
+    sb_i32(&hdr, body_len);
+    sb_str(&hdr, "\r\nConnection: close\r\n\r\n");
+
+    int off = 0;
+    while (off < hdr.pos) {
+        int s = send(sock, g_http_pkt + off, (uint32_t)(hdr.pos - off), 0);
+        if (s <= 0) { close(sock); return -1; }
+        off += s;
+    }
+    off = 0;
+    while (off < body_len) {
+        int s = send(sock, body + off, (uint32_t)(body_len - off), 0);
+        if (s <= 0) { close(sock); return -1; }
+        off += s;
+    }
+
+    char resp[128];
+    int rn = recv(sock, resp, sizeof(resp) - 1, 0);
+    close(sock);
+    if (rn <= 12) return -1;
+    resp[rn] = '\0';
+    for (int i = 0; i + 11 < rn; i++) {
+        if (resp[i] == 'H' && resp[i+1] == 'T' && resp[i+2] == 'T' && resp[i+3] == 'P') {
+            if (resp[i+9] == '2' && resp[i+10] == '0' && resp[i+11] == '0') {
+                return 0;
+            }
+            return -1;
+        }
+    }
+    return -1;
+}
+
+static void try_sync_history(struct daemon_ctx_s *c, int64_t now) {
+    if (c->sync_ip[0] == '\0' || c->running) return;
+    c->last_sync_try_sec = now;
+
+    for (int batch = 0; batch < 4; batch++) {
+        int fd = open(HIST_PATH, O_RDONLY, NULL);
+        if (fd < 0) {
+            c->sync_pending = 0;
+            return;
+        }
+        struct sbuf_s body = { g_post_body, 0, (int)sizeof(g_post_body) };
+        sb_str(&body, "{\"device\":\"o65m\",\"records\":[");
+
+        int count = 0;
+        uint64_t max_ts = c->last_sync_ts;
+        char line[512];
+        int lpos = 0;
+        int carry = 0;
+        int done = 0;
+
+        while (!done) {
+            int n = read(fd, g_hist_read_buf, sizeof(g_hist_read_buf));
+            if (n <= 0) break;
+            for (int i = 0; i < n; i++) {
+                char ch = g_hist_read_buf[i];
+                if (ch == '\n') {
+                    if (lpos > 2 && line[0] == '{') {
+                        uint64_t ts = extract_json_ts(line, lpos);
+                        if (ts > c->last_sync_ts) {
+                            if (body.pos + lpos + 8 >= body.cap) {
+                                done = 1;
+                                break;
+                            }
+                            if (count > 0) sb_ch(&body, ',');
+                            for (int k = 0; k < lpos; k++) sb_ch(&body, line[k]);
+                            count++;
+                            if (ts > max_ts) max_ts = ts;
+                            if (count >= 10) {
+                                done = 1;
+                                break;
+                            }
+                        }
+                    }
+                    lpos = 0;
+                    carry = 0;
+                } else if (ch != '\r') {
+                    if (lpos < (int)sizeof(line) - 1) line[lpos++] = ch;
+                    carry = 1;
+                }
+            }
+        }
+        if (!done && carry && lpos > 2 && line[0] == '{') {
+            uint64_t ts = extract_json_ts(line, lpos);
+            if (ts > c->last_sync_ts && body.pos + lpos + 8 < body.cap) {
+                if (count > 0) sb_ch(&body, ',');
+                for (int k = 0; k < lpos; k++) sb_ch(&body, line[k]);
+                count++;
+                if (ts > max_ts) max_ts = ts;
+            }
+        }
+        close(fd);
+
+        if (count == 0) {
+            c->sync_pending = 0;
+            return;
+        }
+        sb_str(&body, "]}");
+
+        if (http_post_daemon_sync(c->sync_ip, c->sync_port, g_post_body, body.pos) == 0) {
+            c->last_sync_ts = max_ts;
+            c->sync_ok = 1;
+            save_sync_cursor(max_ts);
+            if (count < 10) {
+                c->sync_pending = 0;
+                break;
+            }
+        } else {
+            c->sync_ok = 0;
+            break;
+        }
+    }
+    write_live_json(c, now, "idle");
 }
 
 static void stop_capture(struct daemon_ctx_s *c, int64_t now, int save_res, const char *status) {
     if (c->fd_ppg1 >= 0) { close(c->fd_ppg1); c->fd_ppg1 = -1; }
     if (c->fd_ppg2 >= 0) { close(c->fd_ppg2); c->fd_ppg2 = -1; }
     if (c->fd_acc  >= 0) { close(c->fd_acc);  c->fd_acc  = -1; }
+    if (c->fd_temp >= 0) { close(c->fd_temp); c->fd_temp = -1; }
     c->running = 0;
     if (save_res) {
         dsp_compute_metrics(&c->dsp);
@@ -763,6 +1076,9 @@ static void start_capture(struct daemon_ctx_s *c, int64_t now, int is_manual) {
         return;
     }
     c->fd_acc = open(ACC_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    c->fd_temp = open(TEMP_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    c->has_temp = 0;
+    c->temp_c = 0.0f;
     dsp_reset(&c->dsp);
     c->running = 1;
     c->is_manual = is_manual;
@@ -814,6 +1130,24 @@ static void check_commands(struct daemon_ctx_s *c, int64_t now) {
         c->sched_mode = 30;
         c->next_auto_sec = now + 1800LL;
         write_live_json(c, now, "idle");
+    } else if (str_eq_prefix(cmd, "sync:off")) {
+        c->sync_ip[0] = '\0';
+        unlink(SYNC_TGT_PATH);
+        write_live_json(c, now, c->running ? "manual_run" : "idle");
+    } else if (str_eq_prefix(cmd, "sync:now")) {
+        c->sync_pending = 1;
+        c->last_sync_try_sec = 0;
+        if (!c->running) try_sync_history(c, now);
+    } else if (str_eq_prefix(cmd, "sync:")) {
+        if (parse_host_port(cmd + 5, c->sync_ip, sizeof(c->sync_ip), &c->sync_port)) {
+            char tbuf[36];
+            struct sbuf_s tb = { tbuf, 0, (int)sizeof(tbuf) };
+            sb_str(&tb, c->sync_ip); sb_ch(&tb, ':'); sb_u64(&tb, c->sync_port); sb_ch(&tb, '\n');
+            write_file_trunc(SYNC_TGT_PATH, tbuf, tb.pos);
+            c->sync_pending = 1;
+            c->last_sync_try_sec = 0;
+            if (!c->running) try_sync_history(c, now);
+        }
     }
 }
 
@@ -822,17 +1156,21 @@ int main(void) {
     uint8_t *z = (uint8_t *)&ctx;
     for (uint32_t i = 0; i < sizeof(ctx); i++) z[i] = 0;
 
-    ctx.fd_offbody = open(OFFBODY_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
-    ctx.fd_sleep   = open(SLEEP_DEV,   O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
-    ctx.fd_hr      = open(HR_DEV,      O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
-    ctx.fd_screen  = open(SCREEN_DEV,  O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
-    ctx.fd_ppg1    = -1;
-    ctx.fd_ppg2    = -1;
-    ctx.fd_acc     = -1;
+    ctx.fd_offbody    = open(OFFBODY_DEV,    O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    ctx.fd_sleep      = open(SLEEP_DEV,      O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    ctx.fd_sleep_flag = open(SLEEP_FLAG_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    ctx.fd_hr         = open(HR_DEV,         O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    ctx.fd_screen     = open(SCREEN_DEV,     O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    ctx.fd_ppg1       = -1;
+    ctx.fd_ppg2       = -1;
+    ctx.fd_acc        = -1;
+    ctx.fd_temp       = -1;
 
     ctx.is_wrist = 1;
     ctx.ch_mode = 12;    /* default: coherent dual ppgd1 + ppgd2 fusion */
     ctx.sched_mode = 1;  /* default: smart (5m sleep / 15m awake) */
+    load_sync_config(&ctx);
+    ctx.sync_pending = 1; /* check unsynced backlog once after boot */
     int64_t now = time(NULL);
     ctx.next_auto_sec = now + 900LL;
     write_live_json(&ctx, now, "idle");
@@ -858,6 +1196,19 @@ int main(void) {
                     int ka = na / (int)sizeof(struct sensor_accel_s);
                     for (int i = 0; i < ka; i++) {
                         dsp_feed_accel(&ctx.dsp, &acc_batch[i]);
+                    }
+                }
+            }
+            if (ctx.fd_temp >= 0) {
+                struct sensor_temp_s tb[4];
+                int nt = read(ctx.fd_temp, tb, sizeof(tb));
+                if (nt >= (int)sizeof(struct sensor_temp_s)) {
+                    int kt = nt / (int)sizeof(struct sensor_temp_s);
+                    for (int i = 0; i < kt; i++) {
+                        if (tb[i].temperature >= 10.0f && tb[i].temperature <= 48.0f) {
+                            ctx.temp_c = tb[i].temperature;
+                            ctx.has_temp = 1;
+                        }
                     }
                 }
             }
@@ -940,6 +1291,10 @@ int main(void) {
             }
             usleep(200000);
         } else {
+            if (ctx.sync_pending && ctx.sync_ip[0] != '\0' &&
+                (ctx.last_sync_try_sec == 0 || now - ctx.last_sync_try_sec >= 120LL)) {
+                try_sync_history(&ctx, now);
+            }
             if (ctx.next_auto_sec > 0 && now >= ctx.next_auto_sec) {
                 start_capture(&ctx, now, 0);
             }
@@ -947,8 +1302,9 @@ int main(void) {
         }
     }
 
-    if (ctx.fd_offbody >= 0) close(ctx.fd_offbody);
-    if (ctx.fd_sleep >= 0)   close(ctx.fd_sleep);
+    if (ctx.fd_offbody >= 0)    close(ctx.fd_offbody);
+    if (ctx.fd_sleep >= 0)      close(ctx.fd_sleep);
+    if (ctx.fd_sleep_flag >= 0) close(ctx.fd_sleep_flag);
     if (ctx.fd_hr >= 0)      close(ctx.fd_hr);
     if (ctx.fd_screen >= 0)  close(ctx.fd_screen);
     return 0;

@@ -255,6 +255,13 @@ export default {
     })
   },
 
+  syncTargetToDaemon() {
+    const ctrl = this.getCtrl()
+    if (ctrl && typeof ctrl.sendCmd === 'function') {
+      ctrl.sendCmd(`sync:192.168.${this.oct3}.${this.oct4}:${EXPORT_PORT}`)
+    }
+  },
+
   saveHost() {
     try {
       storage.set({
@@ -262,6 +269,7 @@ export default {
         value: JSON.stringify({ oct3: this.oct3, oct4: this.oct4 }),
       })
     } catch (e) {}
+    this.syncTargetToDaemon()
   },
 
   toggleOctet() {
@@ -336,6 +344,7 @@ export default {
     if (!resendAll && this.newRecords === 0) return
 
     this.isPushing = true
+    this.syncTargetToDaemon()
     const baseUrl = `http://192.168.${this.oct3}.${this.oct4}:${EXPORT_PORT}`
     const exportId = `exp_${Date.now()}`
     const payloadHistory = this.historyList.map((r) => ({

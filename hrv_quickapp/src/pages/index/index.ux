@@ -270,7 +270,9 @@ export default {
     const pairs = live.pairs !== undefined ? live.pairs : 0
     const mot = live.mot !== undefined ? live.mot : 0
     const accMax = live.acc_max !== undefined ? Number(live.acc_max).toFixed(2) : '0.00'
-    this.diagText = `CH${ch} | A:${a1}/${a2} | 搏:${beats}(${pairs}对) | 动:${mot}(${accMax})`
+    const tempPart = live.temp !== undefined ? ` | ${Number(live.temp).toFixed(1)}°` : ''
+    const syncPart = live.sync_ok ? ' | 已同步' : ''
+    this.diagText = `CH${ch}${tempPart} | A:${a1}/${a2} | 搏:${beats}(${pairs}) | 动:${mot}(${accMax})${syncPart}`
   },
 
   setKeepOn(enable) {
