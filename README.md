@@ -40,6 +40,8 @@
    - **薄 UI 快应用 `v1.0.0`**（[hrv_quickapp/](hrv_quickapp/)）：零后台 JS 常驻，通过 `hrv_live.json`、`hrv_history.jsonl` 与 `hrv_cmd.txt` 与原生守护进程通信，提供实时看板、手动触发、历史回顾与局域网导出（经手机蓝牙网络共享转发至局域网接收端）；`hrv_dsp.js` / `sleep_scheduler.js` 同时保留独立 `node --test` 验证。
 6. **零依赖本地 / Docker HRV 趋势看板（[scripts/hrv_dashboard.py](scripts/hrv_dashboard.py)、[dashboard/index.html](dashboard/index.html)、[deploy/hrv-server/](deploy/hrv-server/)）**  
    - 自动合并 `exports/` 下所有历史 CSV/Raw JSON，计算个人 `lnRMSSD` SWC 稳态正常带、恢复准备度评分（`0–100`）、整夜修复斜率、24 小时昼夜节律及骑行/训练建议；支持展开逐搏 **RR 折线图、Poincaré 散点图与 12s 去基线 PPG 脉搏波**。
+7. **硬件 H.264/AAC 视频播放器 Canopus 模块（[canopus/modules/video-player-o65m/](canopus/modules/video-player-o65m/)、[analysis/VIDEO-PLAYER-O65M.md](analysis/VIDEO-PLAYER-O65M.md)）**  
+   - 基于固件原生 `lvx_video_*`、Hantro x170 VPU（`/dev/hx170dec`）、VG-Lite GPU 与 `/dev/audio/pcm0p` 打通全屏硬解音画同步播放（`video_player` `v1.0.7`，预编译包 [canopus/video_player-1.0.7.canopus](canopus/video_player-1.0.7.canopus)），通过运行时 MPU `R1/R7/R8/R15` 无损切片动态提供 3–5 MB VPU Non-Cacheable 堆，根治退出爆音、`mediad` `pp_wait_consumed` 单线程自死锁及控制中心静音卡死，并内置 `bt-net` 非阻塞 HTTP/1.0 拉片客户端与伴生服务端 [serve_video.py](canopus/modules/video-player-o65m/serve_video.py)。
 
 ---
 
@@ -105,11 +107,12 @@ python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 999
 ## 四、仓库结构与逆向笔记索引
 
 - [patch_rmw5.py](patch_rmw5.py)：原上游基础补丁脚本
-- [canopus/](canopus/)：实机验证版 `canopus_supervisor.elf` 与 `manager_icon.bin`（供固件 `/quickapp/` ROMFS 免手动预埋使用）
+- [canopus/](canopus/)：实机验证版 `canopus_supervisor.elf`、`manager_icon.bin`（供固件 `/quickapp/` ROMFS 免手动预埋使用），以及可选原生模块源码与产物（[cpu-freq-o65m](canopus/modules/cpu-freq-o65m/)、[video-player-o65m](canopus/modules/video-player-o65m/)、[video_player-1.0.7.canopus](canopus/video_player-1.0.7.canopus)）
 - [scripts/](scripts/)：`o65m 3.110.078` AP 补丁、`/quickapp` ROMFS 精简/预埋工具、表盘补丁、符号扫描与反汇编审计工具、接收端与看板后端
 - [debug_bridge/](debug_bridge/)：基于内置 `iwasm`（WAMR）的反向 TCP 调试代理源码、Canopus CPC2 设备写入辅助（[cpc_send.c](debug_bridge/cpc_send.c)、[cpc_open_mgr.c](debug_bridge/cpc_open_mgr.c)、[cpc_boot_init.c](debug_bridge/cpc_boot_init.c)）、Python 宿主机控制台与防 Bootloop `boot.sh` 模板
 - [analysis/](analysis/)：逆向分析文档与反汇编审计证据
   - [CANOPUS-O65M-BRINGUP.md](analysis/CANOPUS-O65M-BRINGUP.md)：**Canopus `o65m` (`3.110.078`)** 实机移植、MPU `XN/PXN`、`insmod ET_REL`、MIwear V8/V9 混合 ABI 与三连击 bug 修复全记录
+  - [VIDEO-PLAYER-O65M.md](analysis/VIDEO-PLAYER-O65M.md)：**`o65m` H.264/AAC 硬解视频播放器**逆向与工程研究（`graph.conf` 管线、MPU Non-Cacheable 动态切片、`mediad` `pp_wait_consumed` + `devsink@display flush eos` 自死锁根因与修复、`media_proxy_once` 空指针 Pitfall）
   - [QUICKAPP-ROMFS-DEBLOAT.md](analysis/QUICKAPP-ROMFS-DEBLOAT.md)：`/quickapp` 分区结构、冗余包清理、RPK 预埋与 `onetrack` 遥测禁用
   - [NATIVE-DEBUG-AND-WAMR.md](analysis/NATIVE-DEBUG-AND-WAMR.md)：117 个 builtin 清单、`adbd` USB-only 证明、蓝牙 `bt-net`/SPP 调试与 WAMR 691 原生符号 ABI
   - [CURRENT-FIRMWARE-SENSOR-ACCESS.md](analysis/CURRENT-FIRMWARE-SENSOR-ACCESS.md)

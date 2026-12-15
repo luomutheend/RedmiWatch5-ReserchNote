@@ -1,0 +1,17 @@
+schema = 1
+
+[module]
+id = "video_player"
+version = "1.0.7"
+version_code = 27
+kind = "target"
+language = "c"
+lifecycle = "removable"
+canopus_abi = "2"
+description = "H.264/AAC hardware video player with bt-net/Wi-Fi HTTP pull for REDMI Watch 5 eSIM (o65m 3.110.078)"
+
+[build]
+sources = ["video_player.c"]
+
+[targets]
+include = ["redmi-watch-5-esim-3.110.078"]

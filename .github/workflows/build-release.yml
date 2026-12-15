@@ -238,7 +238,7 @@ jobs:
           if-no-files-found: error
 
   build-canopus-module:
-    name: Build Canopus CPU Freq Module (.canopus)
+    name: Build Canopus Modules (.canopus)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -272,7 +272,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang lld llvm
 
-      - name: Build canopus-cli & compile cpu_freq Canopus module
+      - name: Build canopus-cli & compile Canopus modules
         run: |
           cargo build --release --manifest-path _canopus/Cargo.toml -p canopus-cli
           export CANOPUS_ROOT="$PWD/_canopus"
@@ -283,6 +283,10 @@ jobs:
           "$CANOPUS_BIN" build --manifest canopus/modules/cpu-freq-o65m/Canopus.toml
           "$CANOPUS_BIN" package --manifest canopus/modules/cpu-freq-o65m/Canopus.toml \
             --output "out_canopus/cpu_freq-${VER}.canopus"
+          VIDEO_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/video-player-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          "$CANOPUS_BIN" build --manifest canopus/modules/video-player-o65m/Canopus.toml
+          "$CANOPUS_BIN" package --manifest canopus/modules/video-player-o65m/Canopus.toml \
+            --output "out_canopus/video_player-${VIDEO_VER}.canopus"
           ls -lh out_canopus/
 
       - name: Upload Canopus module artifact
@@ -388,6 +392,8 @@ jobs:
           cp canopus/manager_icon.bin release_assets/manager_icon.bin
           CPU_FREQ_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/cpu-freq-o65m/Canopus.toml", "rb"))["module"]["version"])')
           test -f "release_assets/cpu_freq-${CPU_FREQ_VER}.canopus"
+          VIDEO_PLAYER_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/video-player-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          test -f "release_assets/video_player-${VIDEO_PLAYER_VER}.canopus"
 
       - name: Compute SHA-256 checksums
         working-directory: release_assets
@@ -416,6 +422,7 @@ jobs:
           - **Modded + Debloated + UI Boost + Debug + Canopus + GNSS Fix Firmware**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` (full Canopus build above + opt-in `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; personalized HR Broadcast patches remain disabled)
           - **Private Full Build (with HR Broadcast Suite)**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` (same as full Canopus + GNSS build above, plus personalized Heart Rate Broadcast patches: Settings top entry, skip confirm popup, persistent background BLE HRS, and Watchface Compass → HR Broadcast + Outdoor Cycling)
           - **Optional Canopus Module — CPU Frequency Control**: `cpu_freq-__CPU_FREQ_VER__.canopus` (CI-built from `canopus/modules/cpu-freq-o65m/`; optional install via AstroBox or `canopus-push`; native on-watch UI to switch **200 / 250 / 333.3 / 500 MHz** and `dynamic` / `always` policies with LVGL wake detector + `ui_boost.wasm` v2.2)
+          - **Optional Canopus Module — H.264/AAC Video Player**: `video_player-__VIDEO_PLAYER_VER__.canopus` (CI-built from `canopus/modules/video-player-o65m/`; optional install via AstroBox or `canopus-push`; hardware Hantro x170 VPU + VG-Lite GPU + AAC playback with runtime Non-Cacheable MPU heap slicing, clean `devsink@display flush eos` exit, and non-blocking `bt-net` HTTP/1.0 pull via `serve_video.py`)
           - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
           - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Zero-BG Thin UI v1.0.0: zero background JS residency, communicates with native `hrv_daemon.wasm` via `hrv_live.json` / `hrv_history.jsonl` / `hrv_cmd.txt`, supports history review & Wi-Fi export)
           - **Native HRV Background Daemon**: `hrv_daemon.wasm` (WAMR `iwasm` dual-channel `ppgd1+ppgd2` 25 Hz uORB engine, coherent phase-aligned fusion `ch:12`, `MOTION_STD_THRESH=0.45`, auto sleep-aware cadence, `/data/no_hrv` kill-switch)
@@ -432,7 +439,8 @@ jobs:
           ```
           EOF
           CPU_FREQ_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/cpu-freq-o65m/Canopus.toml", "rb"))["module"]["version"])')
-          sed -i "s/__TAG__/${TAG}/g; s/__CPU_FREQ_VER__/${CPU_FREQ_VER}/g" release_notes.md
+          VIDEO_PLAYER_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/video-player-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          sed -i "s/__TAG__/${TAG}/g; s/__CPU_FREQ_VER__/${CPU_FREQ_VER}/g; s/__VIDEO_PLAYER_VER__/${VIDEO_PLAYER_VER}/g" release_notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/* --clobber
             gh release edit "$TAG" -F release_notes.md
