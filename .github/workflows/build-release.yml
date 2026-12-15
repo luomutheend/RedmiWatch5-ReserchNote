@@ -291,6 +291,7 @@ jobs:
           cp debug_bridge/boot.sh.example release_assets/boot.sh.example
           cp canopus/canopus_supervisor.elf release_assets/canopus_supervisor.elf
           cp canopus/manager_icon.bin release_assets/manager_icon.bin
+          cp canopus/cpu_freq-1.0.1.canopus release_assets/cpu_freq-1.0.1.canopus
 
       - name: Compute SHA-256 checksums
         working-directory: release_assets
@@ -313,13 +314,14 @@ jobs:
 
           ### Release Assets
           - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, persistent background HR Broadcast + Watchface Compass → HR Broadcast & Outdoor Cycling, snappy LVGL touch, `onetrack` telemetry disabled, `/quickapp/u.sh` UI boost hook)
-          - **Modded + Debloated + Offline 333.3MHz UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline dynamic **333.3 MHz / 750 mV** UI Boost `/quickapp/ui_boost.wasm` with zero screen-off drain & `/data/no_uiboost` kill-switch)
+          - **Modded + Debloated + Offline 333.3MHz UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline `ui_boost.wasm` v2.0 supporting selectable **200 / 333.3 / 500 MHz** & `dynamic` / `always` policies, defaulting to `333 dynamic`, zero screen-off drain, `/data/no_uiboost` kill-switch)
           - **Modded + Debloated + UI Boost + Debug Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (same as debloat+UI Boost build above + `--enable-boot-hook` rcS tail hook executing `/data/quickapp/files/com.hrv.o65m/boot.sh &` for WAMR `iwasm` reverse-TCP debugging)
           - **Modded + Debloated + UI Boost + Debug + Canopus Firmware**: `3.110.078_o65m_hrv_debloat_canopus_mod.zip` (same as debug build above + `--enable-canopus` clearing MPU Region 1 `XN+PXN` in `xr_mpu_init` + Canopus Supervisor, `manager_icon.bin`, and `cpc_boot_init.wasm` pre-baked into `/quickapp/` ROMFS for zero-manual-install boot via `/quickapp/u.sh`, with `/data/no_canopus` kill-switch and `/data/canopus/.loading` anti-bootloop protection)
+          - **Optional Canopus Module — CPU Frequency Control**: `cpu_freq-1.0.1.canopus` (optional install via AstroBox or `canopus-push`; native on-watch UI to switch **200 / 333.3 / 500 MHz** and `dynamic` / `always` policies with pre-baked `ui_boost.wasm` v2.0)
           - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
           - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Zero-BG Thin UI v1.0.0: zero background JS residency, communicates with native `hrv_daemon.wasm` via `hrv_live.json` / `hrv_history.jsonl` / `hrv_cmd.txt`, supports history review & Wi-Fi export)
           - **Native HRV Background Daemon**: `hrv_daemon.wasm` (WAMR `iwasm` dual-channel `ppgd1+ppgd2` 25 Hz uORB engine, coherent phase-aligned fusion `ch:12`, `MOTION_STD_THRESH=0.45`, auto sleep-aware cadence, `/data/no_hrv` kill-switch)
-          - **Standalone UI Boost Daemon**: `ui_boost.wasm` (333.3 MHz / 750 mV dynamic UI DVFS booster, also pre-baked into `debloat` firmwares)
+          - **Standalone UI Boost Daemon**: `ui_boost.wasm` (v2.0 selectable **200 / 333.3 / 500 MHz** UI DVFS booster with `dynamic` / `always` policy, default `333 dynamic`, zero screen-off drain, also pre-baked into `debloat` firmwares)
           - **Canopus Silent Boot Initializer**: `cpc_boot_init.wasm` (WAMR `iwasm` helper that silently registers native Canopus Manager and restores enabled modules via `/dev/canopus` on cold boot)
           - **Production Boot Script**: `boot.sh.example` (launches `ui_boost.wasm`, `hrv_daemon.wasm`, and optional `debug_agent.wasm` when `debug_target.txt` exists)
           - **Checksums**: `SHA256SUMS.txt`

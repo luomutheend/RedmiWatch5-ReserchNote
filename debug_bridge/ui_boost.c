@@ -1,23 +1,28 @@
 /*
- * ui_boost.c — Zero-Idle-Drain Dynamic 333.3 MHz UI Boost Daemon
+ * ui_boost.c (v2.0) — Selectable 200 / 333.3 / 500 MHz Zero-Idle-Drain Daemon
  * targeting REDMI Watch 5 eSIM (o65m, FW 3.110.078) built-in `iwasm` (WAMR).
  *
- * Verified on real o65m hardware (2026-12-14):
- *   - Stock firmware leaves `clk_ap_main` at 200 MHz (650 mV) during list scroll
- *     (only `marconi_modem_rptun_start` calls `cpufreq_qos_update_request`).
- *   - Engaging `333.3 MHz @ 750 mV` (`clk_com_main = 200 MHz`, ~58.6% dynamic
- *     power vs `500 MHz @ 800 mV`) eliminates non-watchface list stutter.
- *   - Hardware-safe staging:
- *       1. `xr_dvfs_qos add uib 500000 500000` (sets `clk_com_main=200MHz` + bus_div=1)
- *       2. `echo 394000000 > /proc/dvfs/clk_ap_main` (rounds down cleanly to 333.3 MHz @ 750 mV)
- *       3. `xr_dvfs_qos rmv uib` (restores 200 MHz @ 650 mV, `clk_com_main=125MHz`, bus_div=0)
+ * Verified hardware DVFS staging on o65m (3.110.078):
+ *   - 200 MHz (650 mV, stock):
+ *       xr_dvfs_qos rmv uib
+ *   - 333.3 MHz (750 mV, sweet spot, ~41% lower dynamic power vs 500 MHz):
+ *       xr_dvfs_qos rmv uib
+ *       xr_dvfs_qos add uib 500000 500000
+ *       echo 394000000 > /proc/dvfs/clk_ap_main
+ *   - 500 MHz (800 mV, max performance):
+ *       xr_dvfs_qos rmv uib
+ *       xr_dvfs_qos add uib 500000 500000
  *
- * State machine (zero wakelocks, read-only `/proc/fb` polling):
- *   - Kill-switch: create `/data/no_uiboost` to immediately unboost & exit.
- *   - Screen OFF (`sleep in count != sleep out count`): unboost & poll every 500 ms.
- *   - Screen ON: poll every 50 ms; boost when `pandisplay` delta >= 2 in 50 ms OR
- *     2 consecutive windows have delta >= 1 (>= 10 FPS animation, ignoring 1 Hz AOD/watchface);
- *     unboost after 1.8 s (36 ticks) of static screen.
+ * Configuration (`/data/cpu_freq_mode`, default if absent: "333 dynamic"):
+ *   - Tier:   "200" | "333" | "500"
+ *   - Policy: "dynamic" (boost on >=10 FPS UI activity, 1.8 s idle -> 200 MHz)
+ *             "always"  (hold selected tier while screen ON, screen OFF -> 200 MHz)
+ *
+ * IPC with Canopus `cpu_freq` module:
+ *   - Module writes `/data/cpu_freq_mode` and touches `/tmp/cpu_freq_reload`.
+ *   - Daemon polls `/tmp/cpu_freq_reload` in RAM tmpfs every 50 ms (zero flash wear),
+ *     applies the new tier immediately, and publishes `/tmp/uib_state`.
+ *   - Kill-switch: create `/data/no_uiboost` to immediately restore 200 MHz & exit.
  *
  * Build:
  *   /opt/homebrew/opt/llvm/bin/clang --target=wasm32 -Os -nostdlib -fno-builtin \
@@ -47,6 +52,22 @@ extern unsigned int sleep(unsigned int seconds);                       /* (i)i *
 #define O_CREAT   0x0004
 #define O_TRUNC   0x0020
 
+#define KILL_PATH    "/data/no_uiboost"
+#define CFG_PATH     "/data/cpu_freq_mode"
+#define RELOAD_PATH  "/tmp/cpu_freq_reload"
+#define STATE_PATH   "/tmp/uib_state"
+
+enum {
+    TIER_200 = 200u,
+    TIER_333 = 333u,
+    TIER_500 = 500u,
+};
+
+enum {
+    POLICY_DYNAMIC = 0u,
+    POLICY_ALWAYS  = 1u,
+};
+
 static size_t c_strlen(const char *s) {
     size_t n = 0;
     while (s[n]) n++;
@@ -70,6 +91,88 @@ static int file_exists(const char *path) {
         return 1;
     }
     return 0;
+}
+
+static int read_small_file(const char *path, char *buf, int cap) {
+    int fd = open(path, O_RDONLY, NULL);
+    if (fd < 0) return -1;
+    int total = 0;
+    while (total < cap - 1) {
+        int n = read(fd, buf + total, (uint32_t)(cap - 1 - total));
+        if (n <= 0) break;
+        total += n;
+    }
+    close(fd);
+    buf[total] = '\0';
+    return total;
+}
+
+static int str_contains(const char *buf, int len, const char *key) {
+    int klen = (int)c_strlen(key);
+    if (klen <= 0 || len < klen) return 0;
+    for (int i = 0; i + klen <= len; i++) {
+        int ok = 1;
+        for (int j = 0; j < klen; j++) {
+            if (buf[i + j] != key[j]) {
+                ok = 0;
+                break;
+            }
+        }
+        if (ok) return 1;
+    }
+    return 0;
+}
+
+static int parse_first_u32(const char *buf, int len, uint32_t *out) {
+    int i = 0;
+    while (i < len && (buf[i] < '0' || buf[i] > '9')) i++;
+    if (i >= len) return 0;
+    uint32_t v = 0;
+    while (i < len && buf[i] >= '0' && buf[i] <= '9') {
+        v = v * 10u + (uint32_t)(buf[i] - '0');
+        i++;
+    }
+    *out = v;
+    return 1;
+}
+
+static int append_str(char *dst, int pos, int cap, const char *src) {
+    for (int i = 0; src[i] && pos + 1 < cap; i++) {
+        dst[pos++] = src[i];
+    }
+    if (pos < cap) dst[pos] = '\0';
+    return pos;
+}
+
+static int append_u32(char *dst, int pos, int cap, uint32_t val) {
+    char digits[12];
+    int n = 0;
+    do {
+        digits[n++] = (char)('0' + (val % 10u));
+        val /= 10u;
+    } while (val != 0u);
+    while (n > 0 && pos + 1 < cap) {
+        dst[pos++] = digits[--n];
+    }
+    if (pos < cap) dst[pos] = '\0';
+    return pos;
+}
+
+static void publish_state(uint32_t active_mhz, uint32_t cfg_mhz, uint32_t policy) {
+    char buf[96];
+    int pos = 0;
+    int mode = 0644;
+    pos = append_str(buf, pos, (int)sizeof(buf), "active=");
+    pos = append_u32(buf, pos, (int)sizeof(buf), active_mhz);
+    pos = append_str(buf, pos, (int)sizeof(buf), " cfg=");
+    pos = append_u32(buf, pos, (int)sizeof(buf), cfg_mhz);
+    pos = append_str(buf, pos, (int)sizeof(buf),
+                     policy == POLICY_ALWAYS ? " policy=always\n" : " policy=dynamic\n");
+    int fd = open(STATE_PATH, O_WRONLY | O_CREAT | O_TRUNC, &mode);
+    if (fd >= 0) {
+        write_all(fd, buf, pos);
+        close(fd);
+    }
 }
 
 static void run_nsh_script(const char *script) {
@@ -123,19 +226,50 @@ static void run_nsh_script(const char *script) {
     unlink(in_path);
 }
 
-static void do_boost(void) {
-    run_nsh_script(
-        "xr_dvfs_qos add uib 500000 500000\r\n"
-        "echo 394000000 > /proc/dvfs/clk_ap_main\r\n"
-        "exit\r\n"
-    );
+static void apply_tier(uint32_t target_mhz, uint32_t *active_mhz,
+                       uint32_t cfg_mhz, uint32_t policy) {
+    if (target_mhz == *active_mhz) {
+        return;
+    }
+    if (target_mhz == TIER_500) {
+        run_nsh_script(
+            "xr_dvfs_qos rmv uib\r\n"
+            "xr_dvfs_qos add uib 500000 500000\r\n"
+            "exit\r\n"
+        );
+    } else if (target_mhz == TIER_333) {
+        run_nsh_script(
+            "xr_dvfs_qos rmv uib\r\n"
+            "xr_dvfs_qos add uib 500000 500000\r\n"
+            "echo 394000000 > /proc/dvfs/clk_ap_main\r\n"
+            "exit\r\n"
+        );
+    } else {
+        target_mhz = TIER_200;
+        run_nsh_script(
+            "xr_dvfs_qos rmv uib\r\n"
+            "exit\r\n"
+        );
+    }
+    *active_mhz = target_mhz;
+    publish_state(*active_mhz, cfg_mhz, policy);
 }
 
-static void do_unboost(void) {
-    run_nsh_script(
-        "xr_dvfs_qos rmv uib\r\n"
-        "exit\r\n"
-    );
+static void load_config(uint32_t *cfg_mhz, uint32_t *policy) {
+    char buf[96];
+    int n = read_small_file(CFG_PATH, buf, (int)sizeof(buf));
+    if (n <= 0) {
+        *cfg_mhz = TIER_333;
+        *policy = POLICY_DYNAMIC;
+        return;
+    }
+    uint32_t v = 0;
+    if (parse_first_u32(buf, n, &v)) {
+        if (v == TIER_200 || v == TIER_333 || v == TIER_500) {
+            *cfg_mhz = v;
+        }
+    }
+    *policy = str_contains(buf, n, "always") ? POLICY_ALWAYS : POLICY_DYNAMIC;
 }
 
 static int parse_fb_metric(const char *buf, int len, const char *key, uint32_t *out) {
@@ -167,19 +301,9 @@ static int parse_fb_metric(const char *buf, int len, const char *key, uint32_t *
 }
 
 static int read_fb_stats(uint32_t *pan, uint32_t *sleep_in, uint32_t *sleep_out) {
-    int fd = open("/proc/fb", O_RDONLY, NULL);
-    if (fd < 0) return 0;
-
     char buf[512];
-    int total = 0;
-    while (total < (int)sizeof(buf) - 1) {
-        int n = read(fd, buf + total, (uint32_t)(sizeof(buf) - 1 - total));
-        if (n <= 0) break;
-        total += n;
-    }
-    close(fd);
+    int total = read_small_file("/proc/fb", buf, (int)sizeof(buf));
     if (total <= 0) return 0;
-    buf[total] = '\0';
 
     if (!parse_fb_metric(buf, total, "pandisplay count", pan)) return 0;
     if (!parse_fb_metric(buf, total, "sleep in count", sleep_in)) return 0;
@@ -188,54 +312,106 @@ static int read_fb_stats(uint32_t *pan, uint32_t *sleep_in, uint32_t *sleep_out)
 }
 
 int main(void) {
-    const char *kill_path = "/data/no_uiboost";
-    if (file_exists(kill_path)) {
+    if (file_exists(KILL_PATH)) {
         return 0;
     }
-    do_unboost();
+
+    uint32_t cfg_mhz = TIER_333;
+    uint32_t policy = POLICY_DYNAMIC;
+    uint32_t active_mhz = 0u; /* force initial clean restore to 200 MHz */
+
+    load_config(&cfg_mhz, &policy);
+    apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
 
     uint32_t prev_pan = 0;
     uint32_t pan = 0, sleep_in = 0, sleep_out = 0;
     int have_prev = 0;
-    int boosted = 0;
+    int was_screen_off = 0;
     int consec = 0;
     int idle_ticks = 0;
-    int kill_check_ticks = 0;
+    int check_ticks = 0;
 
     for (;;) {
-        kill_check_ticks++;
-        if (kill_check_ticks >= 200) {
-            kill_check_ticks = 0;
-            if (file_exists(kill_path)) {
-                if (boosted) do_unboost();
+        int reload_now = 0;
+        if (file_exists(RELOAD_PATH)) {
+            unlink(RELOAD_PATH);
+            reload_now = 1;
+        }
+
+        check_ticks++;
+        if (check_ticks >= 200) {
+            check_ticks = 0;
+            if (file_exists(KILL_PATH)) {
+                apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
+                unlink(STATE_PATH);
                 return 0;
+            }
+            reload_now = 1;
+        }
+
+        if (reload_now) {
+            uint32_t old_mhz = cfg_mhz;
+            uint32_t old_pol = policy;
+            load_config(&cfg_mhz, &policy);
+            if (cfg_mhz != old_mhz || policy != old_pol) {
+                publish_state(active_mhz, cfg_mhz, policy);
+                /* If screen is ON and user picked 333/500, engage right away. */
+                if (!was_screen_off) {
+                    if (cfg_mhz == TIER_200) {
+                        apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
+                    } else {
+                        apply_tier(cfg_mhz, &active_mhz, cfg_mhz, policy);
+                        idle_ticks = 0;
+                    }
+                }
             }
         }
 
         if (!read_fb_stats(&pan, &sleep_in, &sleep_out)) {
-            if (boosted) {
-                do_unboost();
-                boosted = 0;
-            }
+            apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
             sleep(1);
             continue;
         }
 
         if (sleep_in != sleep_out) {
-            /* Screen is OFF: unboost immediately and sleep 500 ms */
-            if (boosted) {
-                do_unboost();
-                boosted = 0;
-            }
+            /* Screen is OFF: always drop to 200 MHz and sleep 500 ms. */
+            apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
+            was_screen_off = 1;
             prev_pan = pan;
             have_prev = 1;
             consec = 0;
             idle_ticks = 0;
-            kill_check_ticks += 9; /* check kill-switch ~every 10s even while sleeping */
+            check_ticks += 9;
             usleep(500000);
             continue;
         }
 
+        if (was_screen_off) {
+            was_screen_off = 0;
+            load_config(&cfg_mhz, &policy);
+        }
+
+        if (cfg_mhz == TIER_200) {
+            apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
+            prev_pan = pan;
+            have_prev = 1;
+            consec = 0;
+            idle_ticks = 0;
+            usleep(100000);
+            continue;
+        }
+
+        if (policy == POLICY_ALWAYS) {
+            apply_tier(cfg_mhz, &active_mhz, cfg_mhz, policy);
+            prev_pan = pan;
+            have_prev = 1;
+            consec = 0;
+            idle_ticks = 0;
+            usleep(100000);
+            continue;
+        }
+
+        /* POLICY_DYNAMIC: boost to cfg_mhz on >=10 FPS UI motion, idle 1.8 s -> 200 MHz. */
         if (!have_prev) {
             prev_pan = pan;
             have_prev = 1;
@@ -246,10 +422,9 @@ int main(void) {
         uint32_t delta = pan - prev_pan;
         prev_pan = pan;
 
-        if (!boosted) {
+        if (active_mhz != cfg_mhz) {
             if (delta >= 2u || (delta == 1u && consec >= 1)) {
-                do_boost();
-                boosted = 1;
+                apply_tier(cfg_mhz, &active_mhz, cfg_mhz, policy);
                 consec = 0;
                 idle_ticks = 0;
             } else if (delta == 1u) {
@@ -263,8 +438,7 @@ int main(void) {
             } else {
                 idle_ticks++;
                 if (idle_ticks >= 36) {
-                    do_unboost();
-                    boosted = 0;
+                    apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
                     consec = 0;
                     idle_ticks = 0;
                 }

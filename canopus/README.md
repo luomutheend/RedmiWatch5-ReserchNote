@@ -23,3 +23,9 @@ When built via `scripts/patch_quickapp_romfs.py --inject-canopus-supervisor ... 
 5. Loads `/data/canopus/supervisor.elf` (user override priority) or `/quickapp/canopus_supervisor.elf` (ROMFS fallback) via `insmod`.
 6. Executes `/data/canopus/cpc_boot_init.wasm` (user override) or `/quickapp/cpc_boot_init.wasm` (ROMFS fallback) via `iwasm --interp --heap-size=16384`.
 7. Logs output to `/data/canopus/boot.log` and removes `/data/canopus/.loading` on completion.
+
+## Optional Canopus Modules
+
+| File | Size (bytes) | SHA-256 | Role |
+|---|---:|---|---|
+| `cpu_freq-1.0.1.canopus` | `17920` | `95f0ce00936de54e36aaaa52a7af67b8d6c7d1c9970905f4425fe924f15d9b2c` | Optional installable Canopus module (source in `canopus/modules/cpu-freq-o65m/`) providing on-watch 200 / 333.3 / 500 MHz (`dynamic` / `always`) CPU frequency selection via the pre-baked `debug_bridge/ui_boost.wasm` v2.0 daemon (`/data/cpu_freq_mode`, `/tmp/cpu_freq_reload`, `/tmp/uib_state`) |
