@@ -626,8 +626,13 @@ def extract_romfs_to_dir(qa_bytes: bytes, dest_dir: str) -> int:
     def dump(d: RomfsDir, base: str) -> None:
         nonlocal count
         os.makedirs(base, exist_ok=True)
+        root_real = os.path.realpath(dest_dir)
         for e in d.entries:
+            if not e.name or e.name in (".", "..") or "/" in e.name or "\\" in e.name:
+                raise ValueError(f"Unsafe ROMFS entry name: {e.name!r}")
             path = os.path.join(base, e.name)
+            if os.path.commonpath([root_real, os.path.realpath(path)]) != root_real:
+                raise ValueError(f"ROMFS entry escapes dest_dir: {e.name!r}")
             if isinstance(e, RomfsDir):
                 dump(e, path)
             else:

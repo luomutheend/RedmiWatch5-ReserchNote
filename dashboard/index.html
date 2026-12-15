@@ -368,6 +368,11 @@
       hourHits: [],
     };
 
+    function escHtml(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
     function fmtNum(v, digits = 1) {
       return v === null || v === undefined || Number.isNaN(v) ? '--' : Number(v).toFixed(digits);
     }
@@ -465,10 +470,10 @@
       grid.innerHTML = advice.map(a => `
         <div class="advice-item">
           <div class="advice-head">
-            <span class="advice-cat">${a.category}</span>
-            <span class="tone-badge tone-${a.tone}">${a.badge}</span>
+            <span class="advice-cat">${escHtml(a.category)}</span>
+            <span class="tone-badge tone-${escHtml(a.tone)}">${escHtml(a.badge)}</span>
           </div>
-          <div class="advice-text">${a.text}</div>
+          <div class="advice-text">${escHtml(a.text)}</div>
         </div>
       `).join('');
     }
@@ -957,7 +962,7 @@
         const clk = r.hasRaw ? 'clickable' : '';
         return `
           <tr class="${clk} ${sel}" data-ts="${r.ts}" data-raw="${r.hasRaw ? 1 : 0}">
-            <td>${r.datetimeLocal}${anomBadge}</td>
+            <td>${escHtml(r.datetimeLocal)}${anomBadge}</td>
             <td>${modeBadge}</td>
             <td style="color:var(--teal);font-weight:700">${fmtNum(r.rmssd)} ms</td>
             <td>${fmtNum(r.sdnn)} ms</td>
@@ -1038,7 +1043,7 @@
       const p = best.p;
       const stTxt = p.mode === 'manual' ? '手动' : (p.sleepState === 'sleep' ? '睡眠' : (p.sleepState === 'awake' ? '清醒' : '自动'));
       trendTooltip.innerHTML = `
-        <div class="tt-time">${p.datetimeLocal} (${stTxt})</div>
+        <div class="tt-time">${escHtml(p.datetimeLocal)} (${stTxt})</div>
         <div class="tt-row"><span>RMSSD</span><strong>${fmtNum(p.rmssd)} ms</strong></div>
         <div class="tt-row"><span>SDNN</span><strong>${fmtNum(p.sdnn)} ms</strong></div>
         <div class="tt-row"><span>心率</span><strong>${fmtNum(p.bpm, 0)} bpm</strong></div>

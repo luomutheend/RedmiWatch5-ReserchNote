@@ -7,10 +7,15 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
+import time
 import socket
 import threading
 
 DEFAULT_PORT = 8765
+MAX_BODY_BYTES = 32 * 1024 * 1024
+MAX_PENDING_BATCHES = 16
+BATCH_TTL_SEC = 3600
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_OUT_DIR = os.environ.get("EXPORTS_DIR") or os.path.join(_REPO_ROOT, "exports")
 
@@ -51,10 +56,17 @@ def fmt_file_stamp(ts_ms: int) -> str:
     return datetime.fromtimestamp(ts_ms / 1000.0).strftime("%Y%m%d_%H%M%S")
 
 
-def write_export_bundle(batch: dict, out_dir: str) -> dict:
+def _safe_token(val: object, fallback: str = "unk", max_len: int = 24) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", str(val or "")).strip("_")
+    return cleaned[:max_len] if cleaned else fallback
+
+
+def write_export_bundle(batch: dict, out_dir: str, export_id: str = "") -> dict:
     """Persist received export batch to summary CSV, full raw JSON, and Kubios RR text files."""
     os.makedirs(out_dir, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    base_stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    suffix = _safe_token(export_id, fallback="", max_len=16)
+    stamp = f"{base_stamp}_{suffix}" if suffix else base_stamp
     history = batch.get("history") or []
     raw_by_ts = batch.get("rawSessions") or {}
 
@@ -137,7 +149,7 @@ def write_export_bundle(batch: dict, out_dir: str) -> dict:
 
                 if rr:
                     os.makedirs(kubios_dir, exist_ok=True)
-                    rr_name = f"session_{fmt_file_stamp(ts)}_{mode or 'unk'}.txt"
+                    rr_name = f"session_{fmt_file_stamp(ts)}_{_safe_token(mode, 'unk')}.txt"
                     rr_path = os.path.join(kubios_dir, rr_name)
                     with open(rr_path, "w", encoding="utf-8") as rf:
                         for interval in rr:
@@ -239,9 +251,9 @@ def append_daemon_sync_csv(records: list[dict], out_dir: str) -> dict:
                 rec.get("pnn50"),
                 rec.get("bpm"),
                 rec.get("beats"),
-                25,
+                rec.get("hz") or 25,
                 rec.get("pairs") or 0,
-                1500,
+                rec.get("samples") or 1500,
                 0,
                 rec.get("ch"),
                 rec.get("slp_s"),
@@ -260,7 +272,7 @@ def append_daemon_sync_csv(records: list[dict], out_dir: str) -> dict:
     return {"saved": saved, "last_ts": max_ts, "csv": csv_path}
 
 
-def make_handler(out_dir: str):
+def make_handler(out_dir: str, auth_token: str = ""):
     lock = threading.Lock()
     batches: dict[str, dict] = {}
 
@@ -276,10 +288,25 @@ def make_handler(out_dir: str):
             self.end_headers()
             self.wfile.write(body)
 
+        def _check_auth(self) -> bool:
+            if not auth_token:
+                return True
+            hdr = self.headers.get("Authorization") or ""
+            x_tok = self.headers.get("X-Export-Token") or ""
+            return hdr == f"Bearer {auth_token}" or x_tok == auth_token
+
         def _read_json(self) -> dict:
-            length = int(self.headers.get("Content-Length") or "0")
+            raw_len = self.headers.get("Content-Length") or "0"
+            length = int(raw_len)
+            if length < 0:
+                raise ValueError("negative Content-Length")
+            if length > MAX_BODY_BYTES:
+                raise OverflowError(f"payload too large ({length} > {MAX_BODY_BYTES})")
             raw = self.rfile.read(length) if length > 0 else b"{}"
-            return json.loads(raw.decode("utf-8"))
+            obj = json.loads(raw.decode("utf-8"))
+            if not isinstance(obj, dict):
+                raise ValueError("JSON root must be an object")
+            return obj
 
         def log_message(self, fmt: str, *args) -> None:
             pass  # keep terminal output clean
@@ -291,16 +318,36 @@ def make_handler(out_dir: str):
                 self._send_json(404, {"error": "not found"})
 
         def do_POST(self) -> None:
+            if not self._check_auth():
+                self._send_json(401, {"error": "unauthorized"})
+                return
             try:
                 payload = self._read_json()
+            except OverflowError as exc:
+                self._send_json(413, {"error": str(exc)})
+                return
             except Exception as exc:
                 self._send_json(400, {"error": f"invalid json: {exc}"})
                 return
 
+            try:
+                self._handle_post(payload)
+            except Exception as exc:
+                self._send_json(500, {"error": f"internal error: {exc}"})
+
+        def _handle_post(self, payload: dict) -> None:
             if self.path == "/hrv-export/start":
                 export_id = str(payload.get("exportId") or datetime.now().timestamp())
+                now_ts = time.time()
                 with lock:
+                    stale = [k for k, v in batches.items() if now_ts - v.get("_created", now_ts) > BATCH_TTL_SEC]
+                    for k in stale:
+                        batches.pop(k, None)
+                    while len(batches) >= MAX_PENDING_BATCHES:
+                        oldest = min(batches, key=lambda k: batches[k].get("_created", 0))
+                        batches.pop(oldest, None)
                     batches[export_id] = {
+                        "_created": now_ts,
                         "device": payload.get("device", "o65m"),
                         "appVersion": payload.get("appVersion", ""),
                         "history": payload.get("history") or [],
@@ -341,7 +388,7 @@ def make_handler(out_dir: str):
                 if batch is None:
                     self._send_json(404, {"error": "unknown exportId"})
                     return
-                result = write_export_bundle(batch, out_dir)
+                result = write_export_bundle(batch, out_dir, export_id=export_id)
                 print(
                     f"[✓] 导出完成！共 {result['totalRecords']} 条汇总 / {result['rawSessionCount']} 组原始波形\n"
                     f"    CSV  : {result['csv']}\n"
@@ -371,12 +418,14 @@ def make_handler(out_dir: str):
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--bind", default=os.environ.get("HRV_EXPORT_BIND", "0.0.0.0"), help="Bind address (default: 0.0.0.0)")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"Listen port (default: {DEFAULT_PORT})")
     ap.add_argument("--out-dir", default=DEFAULT_OUT_DIR, help=f"Export output directory (default: {DEFAULT_OUT_DIR})")
+    ap.add_argument("--token", default=os.environ.get("HRV_EXPORT_TOKEN", ""), help="Optional bearer/X-Export-Token auth secret")
     args = ap.parse_args()
 
     lan_ip = detect_lan_ip()
-    server = ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(args.out_dir))
+    server = ThreadingHTTPServer((args.bind, args.port), make_handler(args.out_dir, auth_token=args.token))
     print(f"HRV 导出接收服务已启动：http://{lan_ip}:{args.port}")
     print(f"保存目录：{args.out_dir}")
     print("请在手表打开 HRV监测 -> 历史 -> 导出 -> 核对 IP 后点击「推送全部 Raw Data」（Ctrl+C 退出）\n")

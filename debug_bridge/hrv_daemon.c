@@ -40,7 +40,7 @@
  *     -o hrv_daemon.wasm hrv_daemon.c
  *
  * Run:
- *   iwasm --interp --heap-size=32768 /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm > /dev/null &
+ *   iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm > /dev/null &
  */
 
 #include <stdint.h>
@@ -1072,6 +1072,9 @@ static void start_capture(struct daemon_ctx_s *c, int64_t now, int is_manual) {
         c->fd_ppg2 = open(PPG2_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     }
     if (c->fd_ppg1 < 0 && c->fd_ppg2 < 0) {
+        if (!is_manual) {
+            c->next_auto_sec = now + 60LL;
+        }
         write_live_json(c, now, "ppg_open_err");
         return;
     }
@@ -1278,6 +1281,10 @@ int main(void) {
                 while (j < k2) {
                     bp_feed(&ctx.dsp.ch2, &b2[j]);
                     j++;
+                }
+            } else if (ctx.ch_mode == 12 && k2 > 0) {
+                for (int j = 0; j < k2; j++) {
+                    bp_feed(&ctx.dsp.ch2, &b2[j]);
                 }
             }
 

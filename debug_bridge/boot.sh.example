@@ -6,9 +6,9 @@
 echo "boot.sh start" > /data/quickapp/files/com.hrv.o65m/boot.log
 sleep 15
 
-# 1. Native 333.3 MHz dynamic UI DVFS booster (kill-switch: /data/no_boost)
+# 1. Native 333.3 MHz dynamic UI DVFS booster (kill-switch: /data/no_uiboost)
 if [ -f /data/quickapp/files/com.hrv.o65m/ui_boost.wasm ]; then
-  if [ ! -f /data/no_boost ]; then
+  if [ ! -f /data/no_uiboost ]; then
     iwasm --interp --heap-size=16384 /data/quickapp/files/com.hrv.o65m/ui_boost.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
   fi
 fi

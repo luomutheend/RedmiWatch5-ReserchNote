@@ -1,5 +1,7 @@
 # REDMI Watch 5 eSIM (`o65m`) 逆向研究、魔改固件、快应用精简/预埋、WAMR 网络调试与 HRV 分析看板
 
+> **刷机与安全提示**：本仓库 AP 补丁会修改已签名分区并破坏官方 AVB 校验（在部分开启强制验签的设备上可能存在变砖风险，刷机前请确认回退路径）；`--enable-canopus` 会清除 MPU Region 1 的 `XN/PXN` 位以允许 `insmod` 动态模块执行，属于为原生开发做的安全权衡，请勿在非信任网络长期启用调试桥。
+
 > 基于 [sensen1234/RedmiWatch5-ReserchNote](https://github.com/sensen1234/RedmiWatch5-ReserchNote) 继续深入研究与扩展（Apache-2.0）。
 > [!WARNING]
 > 本项目仅针对 **REDMI Watch 5 eSIM (`miwear.watch.o65m`，固件 `3.110.078`)**。刷机及原生调试均存在风险，请先核对设备型号与固件版本并自行承担风险。
@@ -21,7 +23,7 @@
    - 保留 iOS Mi Fitness 配对同步后安装的自制快应用（禁止官方同步清理用户快应用）
    - 「心率广播」置顶到设置菜单首位且跳过二次确认弹窗；表盘「指南针」控件槽位（`0x18`）重定向至「心率广播」
    - LVGL 滑动/拖拽交互响应与惯性阻尼微调
-   - **离线动态 333.3 MHz UI 流畅度加速**（`--enable-ui-boost`，已纳入 `--all`）：实机 `/proc/fb` + `/proc/gpu` + `/proc/dvfs` 定位确认原厂非表盘列表卡顿根因为触控/UI 全程未向 DVFS 投票、CPU 锁在 `200 MHz (650 mV)`；经实机对比 `200 / 250 / 333.3 / 500 MHz` 后，通过 `rcS` 引导 `/quickapp/u.sh` 拉起轻量 WAMR 守护 [ui_boost.wasm](debug_bridge/ui_boost.wasm)（2.4 KB）：亮屏检测到连续刷帧动画时瞬时切入 **`333.3 MHz @ 750 mV`**（动态功耗较 500 MHz 降约 41%），静止 1.8 s 或息屏立即回落 `200 MHz @ 650 mV` 零待机损耗（支持 `/data/no_uiboost` 一键关闭）
+   - **离线动态 333.3 MHz UI 流畅度加速**（`--enable-ui-boost`，已纳入 `--all`）：实机 `/proc/fb` + `/proc/gpu` + `/proc/dvfs` 定位确认原厂非表盘列表卡顿根因为触控/UI 全程未向 DVFS 投票、CPU 锁在 `200 MHz (650 mV)`；经实机对比 `200 / 250 / 333.3 / 500 MHz` 后，通过 `rcS` 引导 `/quickapp/u.sh` 拉起轻量 WAMR 守护 [ui_boost.wasm](debug_bridge/ui_boost.wasm)（~4.5 KB）：亮屏检测到连续刷帧动画时瞬时切入 **`333.3 MHz @ 750 mV`**（动态功耗较 500 MHz 降约 41%），静止 1.8 s 或息屏立即回落 `200 MHz @ 650 mV` 零待机损耗（支持 `/data/no_uiboost` 一键关闭）
    - 禁用内嵌 `rcS` 中的小米遥测守护进程 `onetrack &`（`--disable-onetrack`，已纳入 `--all`）
    - **可选进阶项**：`--disable-modem`（关闭 eSIM/ofono/xril 蜂窝栈改跑轻量 `miniap` 省电）；`--enable-boot-hook`（在 `rcS` 末尾植入一次性常驻引导钩子，开机执行 `/data/quickapp/files/com.hrv.o65m/boot.sh &`）；`--enable-canopus`（在 `xr_mpu_init @ 0x60f5e2d4` 精确修改 2 字节以清除 Region 1 的 `XN+PXN` 位，冷启动与深睡唤醒后均保持 `0x63xxxxxx` 模块可执行，无需 `pmconfig stay normal`）
 2. **预装快应用精简与自定义 RPK 预埋（[scripts/patch_quickapp_romfs.py](scripts/patch_quickapp_romfs.py)）**  

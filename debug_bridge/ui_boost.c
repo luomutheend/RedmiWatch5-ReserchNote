@@ -13,7 +13,7 @@
  *       xr_dvfs_qos rmv uib
  *       xr_dvfs_qos add uib 500000 500000
  *
- * Configuration (`/data/cpu_freq_mode`, default if absent: "333 dynamic"):
+ * Configuration (`/data/cpu_freq_mode`, default if absent: "500 dynamic"):
  *   - Tier:   "200" | "333" | "500"
  *   - Policy: "dynamic" (boost on >=10 FPS UI activity, 1.8 s idle -> 200 MHz)
  *             "always"  (hold selected tier while screen ON, screen OFF -> 200 MHz)
@@ -226,17 +226,53 @@ static void run_nsh_script(const char *script) {
     unlink(in_path);
 }
 
+static int parse_fb_metric(const char *buf, int len, const char *key, uint32_t *out);
+
+static uint32_t read_ap_main_hz(void) {
+    char buf[160];
+    int n = read_small_file("/proc/dvfs/clk_ap_main", buf, (int)sizeof(buf));
+    if (n <= 0) return 0u;
+    uint32_t hz = 0u;
+    if (parse_fb_metric(buf, n, "Freq", &hz)) return hz;
+    if (parse_first_u32(buf, n, &hz)) return hz;
+    return 0u;
+}
+
 static void apply_tier(uint32_t target_mhz, uint32_t *active_mhz,
                        uint32_t cfg_mhz, uint32_t policy) {
     if (target_mhz == *active_mhz) {
         return;
     }
+    uint32_t prev_mhz = *active_mhz;
+    /*
+     * eSIM / Modem (marconi_modem_rptun_start) holds a 500 MHz / 800 mV
+     * cpufreq_qos vote. Writing 394000000 > /proc/dvfs/clk_ap_main bypasses
+     * cpufreq, drops shared VCORE to 750 mV, and leaves policy->cur == 500000
+     * so __cpufreq_driver_target skips restoring 500 MHz / 800 mV.
+     * Avoid touching clk_ap_main whenever an external 500 MHz vote is active.
+     */
+    if (target_mhz == TIER_333 && prev_mhz != TIER_333) {
+        uint32_t cur_hz = read_ap_main_hz();
+        if (cur_hz >= 450000000u) {
+            target_mhz = TIER_500;
+        }
+    }
+
     if (target_mhz == TIER_500) {
-        run_nsh_script(
-            "xr_dvfs_qos rmv uib\r\n"
-            "xr_dvfs_qos add uib 500000 500000\r\n"
-            "exit\r\n"
-        );
+        if (prev_mhz == TIER_333) {
+            run_nsh_script(
+                "xr_dvfs_qos rmv uib\r\n"
+                "xr_dvfs_qos add uib 500000 500000\r\n"
+                "echo 500000000 > /proc/dvfs/clk_ap_main\r\n"
+                "exit\r\n"
+            );
+        } else {
+            run_nsh_script(
+                "xr_dvfs_qos rmv uib\r\n"
+                "xr_dvfs_qos add uib 500000 500000\r\n"
+                "exit\r\n"
+            );
+        }
     } else if (target_mhz == TIER_333) {
         run_nsh_script(
             "xr_dvfs_qos rmv uib\r\n"
@@ -250,6 +286,17 @@ static void apply_tier(uint32_t target_mhz, uint32_t *active_mhz,
             "xr_dvfs_qos rmv uib\r\n"
             "exit\r\n"
         );
+        if (prev_mhz == TIER_333) {
+            /* If an external 500 MHz voter (e.g. Modem) kept policy->cur == 500000,
+             * cpufreq skipped hardware update; resync clk_ap_main back to 500 MHz. */
+            uint32_t after_hz = read_ap_main_hz();
+            if (after_hz >= 280000000u && after_hz < 450000000u) {
+                run_nsh_script(
+                    "echo 500000000 > /proc/dvfs/clk_ap_main\r\n"
+                    "exit\r\n"
+                );
+            }
+        }
     }
     *active_mhz = target_mhz;
     publish_state(*active_mhz, cfg_mhz, policy);
@@ -259,7 +306,7 @@ static void load_config(uint32_t *cfg_mhz, uint32_t *policy) {
     char buf[96];
     int n = read_small_file(CFG_PATH, buf, (int)sizeof(buf));
     if (n <= 0) {
-        *cfg_mhz = TIER_333;
+        *cfg_mhz = TIER_500;
         *policy = POLICY_DYNAMIC;
         return;
     }
@@ -316,7 +363,7 @@ int main(void) {
         return 0;
     }
 
-    uint32_t cfg_mhz = TIER_333;
+    uint32_t cfg_mhz = TIER_500;
     uint32_t policy = POLICY_DYNAMIC;
     uint32_t active_mhz = 0u; /* force initial clean restore to 200 MHz */
 
@@ -422,7 +469,7 @@ int main(void) {
         uint32_t delta = pan - prev_pan;
         prev_pan = pan;
 
-        if (active_mhz != cfg_mhz) {
+        if (active_mhz == TIER_200) {
             if (delta >= 2u || (delta == 1u && consec >= 1)) {
                 apply_tier(cfg_mhz, &active_mhz, cfg_mhz, policy);
                 consec = 0;
