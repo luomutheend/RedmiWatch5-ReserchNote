@@ -851,6 +851,11 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         action="store_true",
         help="Enable --all plus --space-limit",
     )
+    p.add_argument(
+        "--no-hr-broadcast",
+        action="store_true",
+        help="Disable all personalized Heart Rate Broadcast patches (overrides --all)",
+    )
     args = p.parse_args(argv)
 
     if args.all_with_space:
@@ -870,6 +875,13 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         args.qapp_bg_timers = True
         args.disable_onetrack = True
         args.enable_ui_boost = True
+
+    if args.no_hr_broadcast:
+        args.hr_broadcast_top = False
+        args.hr_broadcast_direct = False
+        args.hr_broadcast_bg = False
+        args.wf_compass_ride_hr = False
+        args.wf_compass_hr_broadcast = False
 
     if not any(
         [

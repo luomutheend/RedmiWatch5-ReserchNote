@@ -37,6 +37,7 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p "test_patch_quickapp_romfs.py" -v
           python3 -m unittest discover -s scripts -p "test_canopus_mpu_patch.py" -v
+          python3 -m unittest discover -s scripts -p "test_gnss_patches.py" -v
 
       - name: Fetch stock 3.110.078.zip
         env:
@@ -55,9 +56,11 @@ jobs:
       - name: Patch firmware & cycling watchface
         run: |
           mkdir -p out out_debug_ap
-          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all -o out/3.110.078_o65m_hrv_mod.zip
-          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all --enable-boot-hook -o out_debug_ap/3.110.078_o65m_hrv_debug_ap.zip
-          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all --enable-boot-hook --enable-canopus -o out_debug_ap/3.110.078_o65m_hrv_canopus_ap.zip
+          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all --no-hr-broadcast -o out/3.110.078_o65m_hrv_mod.zip
+          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all --no-hr-broadcast --enable-boot-hook -o out_debug_ap/3.110.078_o65m_hrv_debug_ap.zip
+          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all --no-hr-broadcast --enable-boot-hook --enable-canopus -o out_debug_ap/3.110.078_o65m_hrv_canopus_ap.zip
+          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all --no-hr-broadcast --enable-boot-hook --enable-canopus --fix-gnss-altitude --fix-gnss-epo -o out_debug_ap/3.110.078_o65m_hrv_canopus_gnss_ap.zip
+          python3 scripts/patch_o65m_3110078.py 3.110.078.zip --all --enable-boot-hook --enable-canopus --fix-gnss-altitude --fix-gnss-epo -o out_debug_ap/3.110.078_o65m_hrv_canopus_gnss_private_ap.zip
           python3 scripts/patch_watchface_cycling_hr.py \
             --from-firmware 3.110.078.zip \
             --new-id 120917345996 \
@@ -207,6 +210,24 @@ jobs:
             --inject-canopus-icon canopus/manager_icon.bin \
             --inject-canopus-init in_fw/cpc_boot_init.wasm \
             -o out_debloat/3.110.078_o65m_hrv_debloat_canopus_mod.zip
+          python3 scripts/patch_quickapp_romfs.py \
+            in_fw_debug/3.110.078_o65m_hrv_canopus_gnss_ap.zip \
+            --debloat \
+            --inject "$RPK_FILE" \
+            --inject-ui-boost in_fw/ui_boost.wasm \
+            --inject-canopus-supervisor canopus/canopus_supervisor.elf \
+            --inject-canopus-icon canopus/manager_icon.bin \
+            --inject-canopus-init in_fw/cpc_boot_init.wasm \
+            -o out_debloat/3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip
+          python3 scripts/patch_quickapp_romfs.py \
+            in_fw_debug/3.110.078_o65m_hrv_canopus_gnss_private_ap.zip \
+            --debloat \
+            --inject "$RPK_FILE" \
+            --inject-ui-boost in_fw/ui_boost.wasm \
+            --inject-canopus-supervisor canopus/canopus_supervisor.elf \
+            --inject-canopus-icon canopus/manager_icon.bin \
+            --inject-canopus-init in_fw/cpc_boot_init.wasm \
+            -o out_debloat/3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip
           ls -lh out_debloat/
 
       - name: Upload debloated firmware artifact
@@ -214,6 +235,61 @@ jobs:
         with:
           name: firmware-debloat
           path: out_debloat/*
+          if-no-files-found: error
+
+  build-canopus-module:
+    name: Build Canopus CPU Freq Module (.canopus)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout Canopus SDK & CLI (feat/o65m)
+        uses: actions/checkout@v4
+        with:
+          repository: xxvinciaxx/Canopus
+          ref: feat/o65m
+          path: _canopus
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Canopus CLI cargo build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            _canopus/target
+          key: ${{ runner.os }}-canopus-cli-${{ hashFiles('_canopus/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-canopus-cli-
+
+      - name: Install LLVM toolchain (clang, ld.lld, llvm-ar)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld llvm
+
+      - name: Build canopus-cli & compile cpu_freq Canopus module
+        run: |
+          cargo build --release --manifest-path _canopus/Cargo.toml -p canopus-cli
+          export CANOPUS_ROOT="$PWD/_canopus"
+          CANOPUS_BIN="$PWD/_canopus/target/release/canopus"
+          "$CANOPUS_BIN" doctor
+          mkdir -p out_canopus
+          VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/cpu-freq-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          "$CANOPUS_BIN" build --manifest canopus/modules/cpu-freq-o65m/Canopus.toml
+          "$CANOPUS_BIN" package --manifest canopus/modules/cpu-freq-o65m/Canopus.toml \
+            --output "out_canopus/cpu_freq-${VER}.canopus"
+          ls -lh out_canopus/
+
+      - name: Upload Canopus module artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: canopus-modules
+          path: out_canopus/*.canopus
           if-no-files-found: error
 
   build-docker:
@@ -268,7 +344,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release Bundle
-    needs: [build-firmware, build-rpk, build-debloat-firmware, build-docker]
+    needs: [build-firmware, build-rpk, build-debloat-firmware, build-canopus-module, build-docker]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
     runs-on: ubuntu-latest
     permissions:
@@ -296,6 +372,12 @@ jobs:
           name: hrv-quickapp-rpk
           path: release_assets
 
+      - name: Download Canopus module artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: canopus-modules
+          path: release_assets
+
       - name: Stage Canopus assets & production boot script (WASMs come from CI build)
         run: |
           test -f release_assets/hrv_daemon.wasm
@@ -304,7 +386,8 @@ jobs:
           cp debug_bridge/boot.sh.example release_assets/boot.sh.example
           cp canopus/canopus_supervisor.elf release_assets/canopus_supervisor.elf
           cp canopus/manager_icon.bin release_assets/manager_icon.bin
-          cp canopus/cpu_freq-1.0.1.canopus release_assets/cpu_freq-1.0.1.canopus
+          CPU_FREQ_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/cpu-freq-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          test -f "release_assets/cpu_freq-${CPU_FREQ_VER}.canopus"
 
       - name: Compute SHA-256 checksums
         working-directory: release_assets
@@ -326,15 +409,17 @@ jobs:
           ## REDMI Watch 5 eSIM (`o65m`, FW `3.110.078`) — Complete Build __TAG__
 
           ### Release Assets
-          - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, persistent background HR Broadcast + Watchface Compass → HR Broadcast & Outdoor Cycling, snappy LVGL touch, `onetrack` telemetry disabled, `/quickapp/u.sh` UI boost hook)
-          - **Modded + Debloated + Offline 333.3MHz UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline `ui_boost.wasm` v2.0 supporting selectable **200 / 333.3 / 500 MHz** & `dynamic` / `always` policies, defaulting to `500 dynamic` (eSIM/Modem-safe), zero screen-off drain, `/data/no_uiboost` kill-switch)
+          - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, snappy LVGL touch (personalized HR Broadcast patches disabled on public builds), `onetrack` telemetry disabled, `/quickapp/u.sh` UI boost hook)
+          - **Modded + Debloated + Offline 333.3MHz UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline `ui_boost.wasm` v2.2 supporting selectable **200 / 250 / 333.3 / 500 MHz** & `dynamic` / `always` policies, defaulting to `500 dynamic` (eSIM/Modem-safe with wake pre-boost), zero screen-off drain, `/data/no_uiboost` kill-switch)
           - **Modded + Debloated + UI Boost + Debug Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (same as debloat+UI Boost build above + `--enable-boot-hook` rcS tail hook executing `/data/quickapp/files/com.hrv.o65m/boot.sh &` for WAMR `iwasm` reverse-TCP debugging)
           - **Modded + Debloated + UI Boost + Debug + Canopus Firmware**: `3.110.078_o65m_hrv_debloat_canopus_mod.zip` (same as debug build above + `--enable-canopus` clearing MPU Region 1 `XN+PXN` in `xr_mpu_init` + Canopus Supervisor, `manager_icon.bin`, and `cpc_boot_init.wasm` pre-baked into `/quickapp/` ROMFS for zero-manual-install boot via `/quickapp/u.sh`, with `/data/no_canopus` kill-switch and `/data/canopus/.loading` anti-bootloop protection)
-          - **Optional Canopus Module — CPU Frequency Control**: `cpu_freq-1.0.1.canopus` (optional install via AstroBox or `canopus-push`; native on-watch UI to switch **200 / 333.3 / 500 MHz** and `dynamic` / `always` policies with pre-baked `ui_boost.wasm` v2.0)
+          - **Modded + Debloated + UI Boost + Debug + Canopus + GNSS Fix Firmware**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` (full Canopus build above + opt-in `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; personalized HR Broadcast patches remain disabled)
+          - **Private Full Build (with HR Broadcast Suite)**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` (same as full Canopus + GNSS build above, plus personalized Heart Rate Broadcast patches: Settings top entry, skip confirm popup, persistent background BLE HRS, and Watchface Compass → HR Broadcast + Outdoor Cycling)
+          - **Optional Canopus Module — CPU Frequency Control**: `cpu_freq-__CPU_FREQ_VER__.canopus` (CI-built from `canopus/modules/cpu-freq-o65m/`; optional install via AstroBox or `canopus-push`; native on-watch UI to switch **200 / 250 / 333.3 / 500 MHz** and `dynamic` / `always` policies with LVGL wake detector + `ui_boost.wasm` v2.2)
           - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
           - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Zero-BG Thin UI v1.0.0: zero background JS residency, communicates with native `hrv_daemon.wasm` via `hrv_live.json` / `hrv_history.jsonl` / `hrv_cmd.txt`, supports history review & Wi-Fi export)
           - **Native HRV Background Daemon**: `hrv_daemon.wasm` (WAMR `iwasm` dual-channel `ppgd1+ppgd2` 25 Hz uORB engine, coherent phase-aligned fusion `ch:12`, `MOTION_STD_THRESH=0.45`, auto sleep-aware cadence, `/data/no_hrv` kill-switch)
-          - **Standalone UI Boost Daemon**: `ui_boost.wasm` (v2.0 selectable **200 / 333.3 / 500 MHz** UI DVFS booster with `dynamic` / `always` policy, default `500 dynamic` (eSIM/Modem-safe), zero screen-off drain, also pre-baked into `debloat` firmwares)
+          - **Standalone UI Boost Daemon**: `ui_boost.wasm` (v2.2 selectable **200 / 250 / 333.3 / 500 MHz** UI DVFS booster with `dynamic` / `always` policy, default `500 dynamic`, eSIM/Modem-safe 250/500 MHz wake pre-boost, zero screen-off drain, also pre-baked into `debloat` firmwares)
           - **Canopus Silent Boot Initializer**: `cpc_boot_init.wasm` (WAMR `iwasm` helper that silently registers native Canopus Manager and restores enabled modules via `/dev/canopus` on cold boot)
           - **Production Boot Script**: `boot.sh.example` (launches `ui_boost.wasm`, `hrv_daemon.wasm`, and optional `debug_agent.wasm` when `debug_target.txt` exists)
           - **Checksums**: `SHA256SUMS.txt`
@@ -346,7 +431,8 @@ jobs:
           docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest
           ```
           EOF
-          sed -i "s/__TAG__/${TAG}/g" release_notes.md
+          CPU_FREQ_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/cpu-freq-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          sed -i "s/__TAG__/${TAG}/g; s/__CPU_FREQ_VER__/${CPU_FREQ_VER}/g" release_notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/* --clobber
             gh release edit "$TAG" -F release_notes.md

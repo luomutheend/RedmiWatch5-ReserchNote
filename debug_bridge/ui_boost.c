@@ -1,28 +1,32 @@
 /*
- * ui_boost.c (v2.0) — Selectable 200 / 333.3 / 500 MHz Zero-Idle-Drain Daemon
+ * ui_boost.c (v2.2) — Selectable 200 / 250 / 333.3 / 500 MHz Zero-Idle-Drain Daemon
  * targeting REDMI Watch 5 eSIM (o65m, FW 3.110.078) built-in `iwasm` (WAMR).
  *
  * Verified hardware DVFS staging on o65m (3.110.078):
- *   - 200 MHz (650 mV, stock):
+ *   - 200 MHz (650 mV, stock, eSIM-safe):
  *       xr_dvfs_qos rmv uib
- *   - 333.3 MHz (750 mV, sweet spot, ~41% lower dynamic power vs 500 MHz):
+ *   - 250 MHz (700 mV, native cpufreq_qos tier, eSIM-safe):
+ *       xr_dvfs_qos rmv uib
+ *       xr_dvfs_qos add uib 250000 250000
+ *   - 333.3 MHz (750 mV, non-standard PLL step — bypasses cpufreq, disable eSIM):
  *       xr_dvfs_qos rmv uib
  *       xr_dvfs_qos add uib 500000 500000
  *       echo 394000000 > /proc/dvfs/clk_ap_main
- *   - 500 MHz (800 mV, max performance):
+ *   - 500 MHz (800 mV, default, native cpufreq_qos tier, eSIM-safe):
  *       xr_dvfs_qos rmv uib
  *       xr_dvfs_qos add uib 500000 500000
  *
  * Configuration (`/data/cpu_freq_mode`, default if absent: "500 dynamic"):
- *   - Tier:   "200" | "333" | "500"
- *   - Policy: "dynamic" (boost on >=10 FPS UI activity, 1.8 s idle -> 200 MHz)
+ *   - Tier:   "200" | "250" | "333" | "500"
+ *   - Policy: "dynamic" (1.8 s wake pre-boost on eSIM-safe 250/500 tiers +
+ *                        >=10 FPS UI motion boost; 1.8 s idle -> 200 MHz)
  *             "always"  (hold selected tier while screen ON, screen OFF -> 200 MHz)
  *
- * IPC with Canopus `cpu_freq` module:
- *   - Module writes `/data/cpu_freq_mode` and touches `/tmp/cpu_freq_reload`.
- *   - Daemon polls `/tmp/cpu_freq_reload` in RAM tmpfs every 50 ms (zero flash wear),
- *     applies the new tier immediately, and publishes `/tmp/uib_state`.
- *   - Kill-switch: create `/data/no_uiboost` to immediately restore 200 MHz & exit.
+ * IPC with Canopus `cpu_freq` module (v1.2.0):
+ *   - `/tmp/cpu_freq_reload`: written on user tier/policy change (RAM tmpfs).
+ *   - `/tmp/cpu_freq_wake`:   written on first LVGL tick after screen wake (RAM tmpfs).
+ *   - `/tmp/uib_state`:       live daemon status read by UI.
+ *   - `/data/no_uiboost`:     kill-switch to immediately restore 200 MHz & exit.
  *
  * Build:
  *   /opt/homebrew/opt/llvm/bin/clang --target=wasm32 -Os -nostdlib -fno-builtin \
@@ -55,10 +59,12 @@ extern unsigned int sleep(unsigned int seconds);                       /* (i)i *
 #define KILL_PATH    "/data/no_uiboost"
 #define CFG_PATH     "/data/cpu_freq_mode"
 #define RELOAD_PATH  "/tmp/cpu_freq_reload"
+#define WAKE_PATH    "/tmp/cpu_freq_wake"
 #define STATE_PATH   "/tmp/uib_state"
 
 enum {
     TIER_200 = 200u,
+    TIER_250 = 250u,
     TIER_333 = 333u,
     TIER_500 = 500u,
 };
@@ -238,6 +244,18 @@ static uint32_t read_ap_main_hz(void) {
     return 0u;
 }
 
+static void resync_external_500_if_stuck(void) {
+    /* If an external 500 MHz voter (e.g. Modem) kept policy->cur == 500000,
+     * cpufreq skipped hardware update; resync clk_ap_main back to 500 MHz. */
+    uint32_t after_hz = read_ap_main_hz();
+    if (after_hz >= 280000000u && after_hz < 450000000u) {
+        run_nsh_script(
+            "echo 500000000 > /proc/dvfs/clk_ap_main\r\n"
+            "exit\r\n"
+        );
+    }
+}
+
 static void apply_tier(uint32_t target_mhz, uint32_t *active_mhz,
                        uint32_t cfg_mhz, uint32_t policy) {
     if (target_mhz == *active_mhz) {
@@ -255,6 +273,10 @@ static void apply_tier(uint32_t target_mhz, uint32_t *active_mhz,
         uint32_t cur_hz = read_ap_main_hz();
         if (cur_hz >= 450000000u) {
             target_mhz = TIER_500;
+            /* Avoid 10 Hz /bin/sh respawn storm in POLICY_ALWAYS when already at 500 MHz. */
+            if (target_mhz == *active_mhz) {
+                return;
+            }
         }
     }
 
@@ -280,6 +302,15 @@ static void apply_tier(uint32_t target_mhz, uint32_t *active_mhz,
             "echo 394000000 > /proc/dvfs/clk_ap_main\r\n"
             "exit\r\n"
         );
+    } else if (target_mhz == TIER_250) {
+        run_nsh_script(
+            "xr_dvfs_qos rmv uib\r\n"
+            "xr_dvfs_qos add uib 250000 250000\r\n"
+            "exit\r\n"
+        );
+        if (prev_mhz == TIER_333) {
+            resync_external_500_if_stuck();
+        }
     } else {
         target_mhz = TIER_200;
         run_nsh_script(
@@ -287,15 +318,7 @@ static void apply_tier(uint32_t target_mhz, uint32_t *active_mhz,
             "exit\r\n"
         );
         if (prev_mhz == TIER_333) {
-            /* If an external 500 MHz voter (e.g. Modem) kept policy->cur == 500000,
-             * cpufreq skipped hardware update; resync clk_ap_main back to 500 MHz. */
-            uint32_t after_hz = read_ap_main_hz();
-            if (after_hz >= 280000000u && after_hz < 450000000u) {
-                run_nsh_script(
-                    "echo 500000000 > /proc/dvfs/clk_ap_main\r\n"
-                    "exit\r\n"
-                );
-            }
+            resync_external_500_if_stuck();
         }
     }
     *active_mhz = target_mhz;
@@ -312,7 +335,7 @@ static void load_config(uint32_t *cfg_mhz, uint32_t *policy) {
     }
     uint32_t v = 0;
     if (parse_first_u32(buf, n, &v)) {
-        if (v == TIER_200 || v == TIER_333 || v == TIER_500) {
+        if (v == TIER_200 || v == TIER_250 || v == TIER_333 || v == TIER_500) {
             *cfg_mhz = v;
         }
     }
@@ -369,6 +392,7 @@ int main(void) {
 
     load_config(&cfg_mhz, &policy);
     apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
+    unlink(WAKE_PATH);
 
     uint32_t prev_pan = 0;
     uint32_t pan = 0, sleep_in = 0, sleep_out = 0;
@@ -380,9 +404,15 @@ int main(void) {
 
     for (;;) {
         int reload_now = 0;
+        int wake_hint = 0;
+
         if (file_exists(RELOAD_PATH)) {
             unlink(RELOAD_PATH);
             reload_now = 1;
+        }
+        if (file_exists(WAKE_PATH)) {
+            unlink(WAKE_PATH);
+            wake_hint = 1;
         }
 
         check_ticks++;
@@ -402,7 +432,6 @@ int main(void) {
             load_config(&cfg_mhz, &policy);
             if (cfg_mhz != old_mhz || policy != old_pol) {
                 publish_state(active_mhz, cfg_mhz, policy);
-                /* If screen is ON and user picked 333/500, engage right away. */
                 if (!was_screen_off) {
                     if (cfg_mhz == TIER_200) {
                         apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
@@ -421,21 +450,34 @@ int main(void) {
         }
 
         if (sleep_in != sleep_out) {
-            /* Screen is OFF: always drop to 200 MHz and sleep 500 ms. */
+            /* Screen is OFF: always drop to 200 MHz and sleep 250 ms (zero wakelocks). */
             apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
             was_screen_off = 1;
             prev_pan = pan;
             have_prev = 1;
             consec = 0;
             idle_ticks = 0;
-            check_ticks += 9;
-            usleep(500000);
+            check_ticks += 4;
+            usleep(250000);
             continue;
         }
 
-        if (was_screen_off) {
-            was_screen_off = 0;
-            load_config(&cfg_mhz, &policy);
+        if (was_screen_off || wake_hint) {
+            if (was_screen_off) {
+                was_screen_off = 0;
+                load_config(&cfg_mhz, &policy);
+            }
+            /*
+             * Pre-boost immediately on screen wake ONLY for eSIM-safe native
+             * cpufreq_qos tiers (250 / 500 MHz). Skip blind wake pre-boost on
+             * non-standard 333 MHz to avoid creating a 1.8 s undervolt race
+             * window if the user taps eSIM right after waking the watch.
+             */
+            if (cfg_mhz == TIER_250 || cfg_mhz == TIER_500) {
+                apply_tier(cfg_mhz, &active_mhz, cfg_mhz, policy);
+                consec = 0;
+                idle_ticks = 0;
+            }
         }
 
         if (cfg_mhz == TIER_200) {
@@ -458,7 +500,7 @@ int main(void) {
             continue;
         }
 
-        /* POLICY_DYNAMIC: boost to cfg_mhz on >=10 FPS UI motion, idle 1.8 s -> 200 MHz. */
+        /* POLICY_DYNAMIC: maintain boost on >=10 FPS UI motion, idle 1.8 s -> 200 MHz. */
         if (!have_prev) {
             prev_pan = pan;
             have_prev = 1;

@@ -1,17 +1,17 @@
 /*
- * cpu_freq.c — Selectable 200 / 333 / 500 MHz Wake CPU Frequency Module
+ * cpu_freq.c (v1.2.0) — Selectable 200 / 250 / 333 / 500 MHz Wake CPU Frequency Module
  * Target: REDMI Watch 5 eSIM (miwear.watch.o65m, FW 3.110.078)
  *
- * Works together with the zero-wakelock WAMR daemon `ui_boost.wasm` (v2.0):
- *   - Persists user choice to `/data/cpu_freq_mode` (e.g. "333 dynamic\n").
- *   - Touches `/tmp/cpu_freq_reload` (RAM tmpfs) so `ui_boost.wasm` applies
- *     the new tier within ~50 ms without polling flash.
- *   - Reads live `/proc/dvfs/clk_ap_main` and `/tmp/uib_state` to show
- *     actual AP clock and daemon status directly in native Canopus UI.
- *
- * Strictly uses allowlisted `redmi-watch-5-esim-3.110.078` target symbols
- * (`CANOPUS_SUP_NUTTX_OPEN` + `canopus_fw_read/write/close`) and NuttX flags
- * (`O_RDONLY=0x0001`, `O_WRONLY=0x0002`, `O_CREAT=0x0004`, `O_TRUNC=0x0020`).
+ * Works together with the zero-wakelock WAMR daemon `ui_boost.wasm` (v2.2):
+ *   - Defaults to 500 MHz dynamic (matching `ui_boost.wasm` eSIM-safe default).
+ *   - Supports 200 / 250 / 500 MHz (native cpufreq_qos, 100% eSIM-safe) and
+ *     333 MHz (non-standard 750 mV PLL step; labeled eSIM-off only).
+ *   - Persists user choice to `/data/cpu_freq_mode` and touches `/tmp/cpu_freq_reload`.
+ *   - Registers a foreground LVGL timer (`ctx->time->timer_create`, NOT background):
+ *     suspends automatically during screen-off (0 wakes), fires on the first LVGL
+ *     tick upon screen wake, and touches `/tmp/cpu_freq_wake` for eSIM-safe tiers
+ *     (250 / 500 MHz) to pre-boost immediately on wake.
+ *   - Reads live `/proc/dvfs/clk_ap_main` ("Freq" key first) and `/tmp/uib_state`.
  */
 
 #include "canopus_module_entry.h"
@@ -20,7 +20,7 @@
 #include "canopus_veneer.h"
 
 #define CPU_FREQ_MODULE_ID      "cpu_freq"
-#define CPU_FREQ_MODULE_VERSION "1.0.1"
+#define CPU_FREQ_MODULE_VERSION "1.2.0"
 
 /* Verified NuttX VFS open() flags on o65m (NOT Linux values). */
 #define NUTTX_O_RDONLY 0x0001
@@ -30,26 +30,32 @@
 
 #define CFG_PATH       "/data/cpu_freq_mode"
 #define RELOAD_PATH    "/tmp/cpu_freq_reload"
+#define WAKE_PATH      "/tmp/cpu_freq_wake"
 #define STATE_PATH     "/tmp/uib_state"
 #define CLK_AP_PATH    "/proc/dvfs/clk_ap_main"
 
+#define FG_TIMER_PERIOD_MS 500u
+#define FG_WAKE_GAP_MS     1200u
+
 enum {
     TIER_200 = 200u,
+    TIER_250 = 250u,
     TIER_333 = 333u,
     TIER_500 = 500u,
 };
 
 enum {
-    POLICY_DYNAMIC = 0u, /* Boost on active UI (>=10 FPS), idle 1.8s -> 200 MHz */
-    POLICY_ALWAYS  = 1u, /* Hold selected tier while screen ON, screen OFF -> 200 MHz */
+    POLICY_DYNAMIC = 0u,
+    POLICY_ALWAYS  = 1u,
 };
 
 enum {
     EV_TIER_200 = 1u,
-    EV_TIER_333 = 2u,
-    EV_TIER_500 = 3u,
-    EV_POLICY   = 4u,
-    EV_REFRESH  = 5u,
+    EV_TIER_250 = 2u,
+    EV_TIER_333 = 3u,
+    EV_TIER_500 = 4u,
+    EV_POLICY   = 5u,
+    EV_REFRESH  = 6u,
 };
 
 static struct {
@@ -58,11 +64,15 @@ static struct {
     uint32_t live_mhz;
     uint32_t daemon_online;
     uint32_t daemon_active_mhz;
+    int32_t  fg_timer_id;
+    uint32_t last_fg_ms;
 } s_state = {
-    TIER_333,
+    TIER_500,
     POLICY_DYNAMIC,
     0u,
     0u,
+    0u,
+    -1,
     0u,
 };
 
@@ -199,12 +209,12 @@ static void load_config(void)
     int n = read_small_file(CFG_PATH, buf, sizeof(buf));
     uint32_t v = 0u;
     if (n <= 0) {
-        s_state.tier_mhz = TIER_333;
+        s_state.tier_mhz = TIER_500;
         s_state.policy = POLICY_DYNAMIC;
         return;
     }
     if (parse_first_u32(buf, (uint32_t)n, &v)) {
-        if (v == TIER_200 || v == TIER_333 || v == TIER_500) {
+        if (v == TIER_200 || v == TIER_250 || v == TIER_333 || v == TIER_500) {
             s_state.tier_mhz = v;
         }
     }
@@ -219,19 +229,69 @@ static void save_config(void)
     pos = append_str(buf, pos, sizeof(buf),
                      s_state.policy == POLICY_ALWAYS ? " always\n" : " dynamic\n");
     (void)write_small_file(CFG_PATH, buf, pos);
-    /* Signal ui_boost.wasm via RAM tmpfs so it reloads within ~50 ms. */
     (void)write_small_file(RELOAD_PATH, "1\n", 2u);
+}
+
+/*
+ * Foreground LVGL timer callback:
+ * Suspends automatically while screen is OFF (0 wakes). On the first LVGL tick
+ * after screen-on, signals `ui_boost.wasm` via RAM `/tmp/cpu_freq_wake` for
+ * eSIM-safe tiers (250 / 500 MHz).
+ */
+static void on_fg_tick(const struct canopus_context_v1 *ctx, int32_t timer_id, void *user_data)
+{
+    uint32_t now;
+    (void)timer_id;
+    (void)user_data;
+    if (ctx == 0 || ctx->time == 0 || ctx->time->monotonic_ms == 0) return;
+    now = ctx->time->monotonic_ms(ctx);
+    if (s_state.last_fg_ms != 0u && (now - s_state.last_fg_ms) >= FG_WAKE_GAP_MS) {
+        if (s_state.tier_mhz == TIER_250 || s_state.tier_mhz == TIER_500) {
+            (void)write_small_file(WAKE_PATH, "1\n", 2u);
+        }
+    }
+    s_state.last_fg_ms = now;
+}
+
+static void start_fg_wake_timer(const struct canopus_context_v1 *ctx)
+{
+    if (ctx == 0 || ctx->time == 0 || ctx->time->timer_create == 0 ||
+        ctx->time->timer_start == 0) {
+        return;
+    }
+    if (s_state.fg_timer_id >= 0) return;
+    s_state.last_fg_ms = (ctx->time->monotonic_ms != 0) ? ctx->time->monotonic_ms(ctx) : 0u;
+    s_state.fg_timer_id = ctx->time->timer_create(ctx, FG_TIMER_PERIOD_MS, 1, on_fg_tick, 0);
+    if (s_state.fg_timer_id >= 0) {
+        (void)ctx->time->timer_start(ctx, s_state.fg_timer_id);
+    }
+}
+
+static void stop_fg_wake_timer(const struct canopus_context_v1 *ctx)
+{
+    if (s_state.fg_timer_id < 0) return;
+    if (ctx != 0 && ctx->time != 0) {
+        if (ctx->time->timer_stop != 0) {
+            (void)ctx->time->timer_stop(ctx, s_state.fg_timer_id);
+        }
+        if (ctx->time->timer_destroy != 0) {
+            (void)ctx->time->timer_destroy(ctx, s_state.fg_timer_id);
+        }
+    }
+    s_state.fg_timer_id = -1;
+    s_state.last_fg_ms = 0u;
 }
 
 static void refresh_telemetry(void)
 {
-    char buf[128];
+    char buf[160];
     int n;
     uint32_t raw = 0u;
 
     s_state.live_mhz = 0u;
     n = read_small_file(CLK_AP_PATH, buf, sizeof(buf));
-    if (n > 0 && parse_first_u32(buf, (uint32_t)n, &raw)) {
+    if (n > 0 && (parse_key_u32(buf, (uint32_t)n, "Freq", &raw) ||
+                  parse_first_u32(buf, (uint32_t)n, &raw))) {
         if (raw >= 1000000u) {
             s_state.live_mhz = (raw + 500000u) / 1000000u;
         } else if (raw >= 1000u) {
@@ -343,15 +403,19 @@ static int32_t render(const struct canopus_context_v1 *ctx, struct canopus_ui_co
         rc = ctx->ui->section(tree, 5u, &sec);
     }
     if (rc == CANOPUS_UI_OK) {
-        rc = add_radio(ctx, tree, 6u, "200 MHz 原厂", "650mV · 省电默认",
+        rc = add_radio(ctx, tree, 6u, "200 MHz 原厂", "650mV · 省电/支持eSIM",
                        EV_TIER_200, s_state.tier_mhz == TIER_200);
     }
     if (rc == CANOPUS_UI_OK) {
-        rc = add_radio(ctx, tree, 7u, "333 MHz 甜点", "750mV · 流畅均衡",
+        rc = add_radio(ctx, tree, 7u, "250 MHz 均衡", "700mV · 流畅/支持eSIM",
+                       EV_TIER_250, s_state.tier_mhz == TIER_250);
+    }
+    if (rc == CANOPUS_UI_OK) {
+        rc = add_radio(ctx, tree, 8u, "333 MHz 甜点", "750mV · 仅限关eSIM",
                        EV_TIER_333, s_state.tier_mhz == TIER_333);
     }
     if (rc == CANOPUS_UI_OK) {
-        rc = add_radio(ctx, tree, 8u, "500 MHz 满血", "800mV · 最高性能",
+        rc = add_radio(ctx, tree, 9u, "500 MHz 满血", "800mV · 默认/支持eSIM",
                        EV_TIER_500, s_state.tier_mhz == TIER_500);
     }
     if (rc == CANOPUS_UI_OK) rc = ctx->ui->end(tree);
@@ -361,21 +425,21 @@ static int32_t render(const struct canopus_context_v1 *ctx, struct canopus_ui_co
         struct canopus_ui_section_props_v1 sec = {
             sizeof(sec), "触发策略", str_len("触发策略")
         };
-        rc = ctx->ui->section(tree, 9u, &sec);
+        rc = ctx->ui->section(tree, 10u, &sec);
     }
     if (rc == CANOPUS_UI_OK) {
         const char *detail = (s_state.policy == POLICY_ALWAYS)
             ? "亮屏锁定所选档位，息屏降回200M"
-            : "滑动按需提频，静止1.8s回落200M";
+            : "亮屏预提频1.8s，静止自动回落200M";
         struct canopus_ui_switch_row_props_v1 sw = {
             sizeof(sw), "亮屏常驻高频", str_len("亮屏常驻高频"),
             detail, str_len(detail),
             EV_POLICY, s_state.policy == POLICY_ALWAYS ? 1u : 0u, 1u
         };
-        rc = ctx->ui->switch_row(tree, 10u, &sw);
+        rc = ctx->ui->switch_row(tree, 11u, &sw);
     }
     if (rc == CANOPUS_UI_OK) {
-        rc = add_action(ctx, tree, 11u, "刷新当前频率", "重新读取 /proc/dvfs", EV_REFRESH);
+        rc = add_action(ctx, tree, 12u, "刷新当前频率", "重新读取 /proc/dvfs", EV_REFRESH);
     }
     if (rc == CANOPUS_UI_OK) rc = ctx->ui->end(tree);
 
@@ -410,6 +474,10 @@ static int32_t on_event(const struct canopus_context_v1 *ctx, struct canopus_ui_
         s_state.tier_mhz = TIER_200;
         changed = 1;
         break;
+    case EV_TIER_250:
+        s_state.tier_mhz = TIER_250;
+        changed = 1;
+        break;
     case EV_TIER_333:
         s_state.tier_mhz = TIER_333;
         changed = 1;
@@ -431,7 +499,6 @@ static int32_t on_event(const struct canopus_context_v1 *ctx, struct canopus_ui_
     if (changed) {
         save_config();
         trigger_haptic(ctx);
-        /* Give ui_boost.wasm a brief window (~120 ms) to apply before reading back. */
         if (ctx->time != 0 && ctx->time->sleep_ms != 0) {
             ctx->time->sleep_ms(ctx, 120u);
         }
@@ -446,7 +513,7 @@ static int32_t on_back(const struct canopus_context_v1 *ctx, struct canopus_ui_c
     (void)ctx;
     (void)ui;
     (void)user_data;
-    return 1; /* close page back to Canopus Manager */
+    return 1;
 }
 
 static void on_close(const struct canopus_context_v1 *ctx, void *user_data)
@@ -455,6 +522,7 @@ static void on_close(const struct canopus_context_v1 *ctx, void *user_data)
     (void)user_data;
 }
 
+/* Keep label < CANOPUS_UI_ENTRY_LABEL_MAX (24 bytes UTF-8). */
 static const struct canopus_ui_entry_v1 s_entry = {
     sizeof(struct canopus_ui_entry_v1),
     "CPU 频率调节",
@@ -477,13 +545,19 @@ static int32_t mod_prepare(const struct canopus_context_v1 *ctx)
 
 static int32_t mod_activate(const struct canopus_context_v1 *ctx)
 {
+    int32_t rc;
     if (ctx->ui == 0) return -1;
     load_config();
-    return ctx->ui->set_entry(ctx, &s_entry);
+    rc = ctx->ui->set_entry(ctx, &s_entry);
+    if (rc == 0) {
+        start_fg_wake_timer(ctx);
+    }
+    return rc;
 }
 
 static int32_t mod_deactivate(const struct canopus_context_v1 *ctx)
 {
+    stop_fg_wake_timer(ctx);
     if (ctx->ui != 0) {
         (void)ctx->ui->set_entry(ctx, 0);
     }
