@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 patch_o65m_3110078.py — Strictly verified constant/table patcher for
-REDMI Watch 5 eSIM (o65m, FW 3.110.078) OTA zip (vela_ap.bin only).
+REDMI Watch 5 eSIM (o65m, FW 3.110.078) OTA zip (vela_ap.bin + opt-in vela_sensor.bin).
 """
 
 import argparse
@@ -14,6 +14,10 @@ from typing import Callable, List, Tuple
 EXPECTED_AP_SIZE = 21_979_136
 EXPECTED_AP_SHA256 = "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400"
 BASE_ADDR = 0x605C0000
+
+EXPECTED_SENSOR_SIZE = 876_544
+EXPECTED_SENSOR_SHA256 = "42a771bd3a993563434ac3ef869b0912e8d25cca4c43c582720ccc0f0645254b"
+SENSOR_BASE_ADDR = 0x0000A000
 
 # Pre-verified constant/data table expectations (file offsets in vela_ap.bin)
 QA_LIMIT_OFF = 0x4882D4
@@ -231,17 +235,46 @@ CANOPUS_MPU_R1_RLAR_OFF = 0x60F5E430 - BASE_ADDR      # file 0x99e430 (literal p
 CANOPUS_MPU_R1_RLAR_EXPECT = b"\xf9\x3f\xd7\x63"      # 0x63d73ff9 (LIMIT=0x63d73fe0, PXN=1, Attr=4, EN=1)
 CANOPUS_MPU_R1_RLAR_NEW = b"\xe9\x3f\xd7\x63"         # 0x63d73fe9 (LIMIT=0x63d73fe0, PXN=0, Attr=4, EN=1)
 
+# 17. Opt-in GNSS fixes (--fix-gnss-altitude for vela_ap.bin, --fix-gnss-epo for vela_sensor.bin):
+# 17a) vela_ap.bin sensor_gps_topic_cb @ VA 0x60D69AE0:
+#      Static cache [0x61a7c884] (init -10010.0f) is never reset on unsubscribeGPS, locking QuickApp
+#      altitude to the first GPS fix + unbounded barometer drift until reboot. NOP `bpl #0x60d69bb6`
+#      so every valid GPS callback reports live GPS altitude [r5, #0x18] and refreshes [0x61a7c884].
+GNSS_ALT_LOCK_OFF = 0x60D69AE0 - BASE_ADDR            # file 0x7a9ae0
+GNSS_ALT_LOCK_EXPECT = bytes.fromhex("69d595ed060a")  # bpl #0x60d69bb6; vldr s0, [r5, #0x18]
+GNSS_ALT_LOCK_NEW = bytes.fromhex("00bf")             # nop
 
-def patch_bytes(buf: bytearray, off: int, expected: bytes, repl: bytes, label: str) -> str:
+# 17b) vela_sensor.bin gnss_epo_6h_aiding @ VA 0x0001D402 & 0x0001D422:
+#      - 0x0001D402: when segment_index > 11, fallback reopens the exact same /data/user/gps/elpo_G&R.arh
+#        and runs the identical check. Short-circuit `bhi #0x1d44a` -> `bhi #0x1d4a2` (fclose + invalid epo).
+#      - 0x0001D422: on GPS (r6==0) lseek failure, branches to 0x1d3c0 without closing r4 (FD leak).
+#        Redirect `movs r3, #0xdf; b #0x1d3c0` -> `b #0x1d440` (reuse fclose(r4) + b #0x1d3c0).
+GNSS_EPO_FALLBACK_OFF = 0x0001D402 - SENSOR_BASE_ADDR      # file 0x13402
+GNSS_EPO_FALLBACK_EXPECT = bytes.fromhex("22d84ff47c63")   # bhi #0x1d44a; mov.w r3, #0xfc0
+GNSS_EPO_FALLBACK_NEW = bytes.fromhex("4ed8")              # bhi #0x1d4a2
+
+GNSS_EPO_FDLEAK_OFF = 0x0001D422 - SENSOR_BASE_ADDR        # file 0x13422
+GNSS_EPO_FDLEAK_EXPECT = bytes.fromhex("df23cce7")         # movs r3, #0xdf; b #0x1d3c0
+GNSS_EPO_FDLEAK_NEW = bytes.fromhex("0de0")                # b #0x1d440
+
+
+def patch_bytes(
+    buf: bytearray,
+    off: int,
+    expected: bytes,
+    repl: bytes,
+    label: str,
+    base_addr: int = BASE_ADDR,
+) -> str:
     actual = bytes(buf[off : off + len(expected)])
     if actual != expected:
         raise ValueError(
-            f"[{label}] Byte mismatch at 0x{off:x} (VA 0x{BASE_ADDR + off:08x}): "
+            f"[{label}] Byte mismatch at 0x{off:x} (VA 0x{base_addr + off:08x}): "
             f"expected {expected.hex(' ')}, got {actual.hex(' ')}"
         )
     buf[off : off + len(repl)] = repl
     return (
-        f"  - {label}: off=0x{off:x} (VA 0x{BASE_ADDR + off:08x}) "
+        f"  - {label}: off=0x{off:x} (VA 0x{base_addr + off:08x}) "
         f"{expected[:len(repl)].hex(' ')} -> {repl.hex(' ')}"
     )
 
@@ -620,10 +653,65 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
             )
         )
 
+    if getattr(args, "fix_gnss_altitude", False):
+        notes.append(
+            patch_bytes(
+                buf,
+                GNSS_ALT_LOCK_OFF,
+                GNSS_ALT_LOCK_EXPECT,
+                GNSS_ALT_LOCK_NEW,
+                "sensor_gps_topic_cb: nop bpl #0x60d69bb6 so live GPS altitude refreshes [0x61a7c884]",
+            )
+        )
+
     return buf, notes
 
 
-def verify_output_zip(orig_zip: str, out_zip: str) -> None:
+def apply_sensor_patches(sensor_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray, List[str]]:
+    if len(sensor_bytes) != EXPECTED_SENSOR_SIZE:
+        raise ValueError(
+            f"Unexpected vela_sensor.bin size: {len(sensor_bytes)} (expected {EXPECTED_SENSOR_SIZE})"
+        )
+    sha = hashlib.sha256(sensor_bytes).hexdigest()
+    if sha != EXPECTED_SENSOR_SHA256:
+        raise ValueError(
+            f"Unexpected vela_sensor.bin SHA256: {sha} (expected {EXPECTED_SENSOR_SHA256})"
+        )
+
+    buf = bytearray(sensor_bytes)
+    notes: List[str] = []
+
+    if getattr(args, "fix_gnss_epo", False):
+        notes.append(
+            patch_bytes(
+                buf,
+                GNSS_EPO_FALLBACK_OFF,
+                GNSS_EPO_FALLBACK_EXPECT,
+                GNSS_EPO_FALLBACK_NEW,
+                "gnss_epo_6h_aiding: skip redundant reopen of elpo_G&R.arh (bhi #0x1d44a -> bhi #0x1d4a2)",
+                base_addr=SENSOR_BASE_ADDR,
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                GNSS_EPO_FDLEAK_OFF,
+                GNSS_EPO_FDLEAK_EXPECT,
+                GNSS_EPO_FDLEAK_NEW,
+                "gnss_epo_6h_aiding: close r4 on GPS lseek failure (b #0x1d440 -> fclose + error return)",
+                base_addr=SENSOR_BASE_ADDR,
+            )
+        )
+
+    return buf, notes
+
+
+def verify_output_zip(
+    orig_zip: str,
+    out_zip: str,
+    expected_diffs: List[str] | None = None,
+) -> None:
+    targets = set(expected_diffs or ["vela_ap.bin"])
     with zipfile.ZipFile(orig_zip, "r") as za, zipfile.ZipFile(out_zip, "r") as zb:
         infos_a = {i.filename: i for i in za.infolist()}
         infos_b = {i.filename: i for i in zb.infolist()}
@@ -632,13 +720,13 @@ def verify_output_zip(orig_zip: str, out_zip: str) -> None:
         diffs = []
         for name, ia in infos_a.items():
             ib = infos_b[name]
-            if name == "vela_ap.bin":
+            if name in targets:
                 if ib.file_size != ia.file_size:
                     raise AssertionError(
-                        f"vela_ap.bin size changed: {ia.file_size} -> {ib.file_size}"
+                        f"{name} size changed: {ia.file_size} -> {ib.file_size}"
                     )
                 if ib.CRC == ia.CRC:
-                    raise AssertionError("vela_ap.bin CRC did not change (no patches applied?)")
+                    raise AssertionError(f"{name} CRC did not change (no patches applied?)")
                 diffs.append(name)
             else:
                 if ib.file_size != ia.file_size or ib.CRC != ia.CRC:
@@ -646,8 +734,8 @@ def verify_output_zip(orig_zip: str, out_zip: str) -> None:
                         f"Non-target file modified: {name} "
                         f"(size {ia.file_size}->{ib.file_size}, crc {ia.CRC:08x}->{ib.CRC:08x})"
                     )
-        if diffs != ["vela_ap.bin"]:
-            raise AssertionError(f"Unexpected diff list: {diffs}")
+        if set(diffs) != targets:
+            raise AssertionError(f"Unexpected diff list: {diffs} (expected {sorted(targets)})")
 
 
 def parse_args(argv: List[str]) -> argparse.Namespace:
@@ -744,6 +832,16 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         help="Opt-in: clear MPU Region 1 XN+PXN in xr_mpu_init so Canopus insmod modules survive deep sleep without pmconfig stay normal",
     )
     p.add_argument(
+        "--fix-gnss-altitude",
+        action="store_true",
+        help="Opt-in: fix QuickApp GPS altitude lock/barometer drift in vela_ap.bin sensor_gps_topic_cb",
+    )
+    p.add_argument(
+        "--fix-gnss-epo",
+        action="store_true",
+        help="Opt-in: fix gnss_epo_6h_aiding dead fallback and GPS lseek FD leak in vela_sensor.bin",
+    )
+    p.add_argument(
         "--all",
         action="store_true",
         help="Enable all standard patches (limits, HR broadcast, PPG, BG keepalive, iOS QuickApps, BG timers, watchface shortcut, UI snappy, UI boost)",
@@ -793,6 +891,8 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             args.enable_boot_hook,
             args.enable_ui_boost,
             args.enable_canopus,
+            args.fix_gnss_altitude,
+            args.fix_gnss_epo,
         ]
     ):
         p.error("No patch options selected (specify --all or individual flags)")
@@ -812,21 +912,68 @@ def main() -> int:
         print(f"ERROR: Input file not found: {args.input_zip}", file=sys.stderr)
         return 1
 
-    with zipfile.ZipFile(args.input_zip, "r") as zin:
-        if "vela_ap.bin" not in zin.namelist():
-            print("ERROR: vela_ap.bin not found in zip", file=sys.stderr)
-            return 1
-        ap_bytes = zin.read("vela_ap.bin")
+    need_ap = any(
+        [
+            args.quickapp_limit,
+            args.watchface_limit,
+            args.space_limit,
+            args.hr_broadcast_top,
+            args.hr_broadcast_direct,
+            args.ppg_via_humidity,
+            args.qapp_bg_keepalive,
+            args.wf_compass_hr_broadcast,
+            args.hr_broadcast_bg,
+            args.wf_compass_ride_hr,
+            args.ui_snappy,
+            args.ios_quickapp_keep,
+            args.qapp_bg_timers,
+            args.disable_onetrack,
+            args.disable_modem,
+            args.enable_boot_hook,
+            args.enable_ui_boost,
+            args.enable_canopus,
+            args.fix_gnss_altitude,
+        ]
+    )
+    need_sensor = bool(args.fix_gnss_epo)
 
-    patched_ap, notes = apply_patches(ap_bytes, args)
-    patched_sha = hashlib.sha256(patched_ap).hexdigest()
+    patched_files = {}
+    notes: List[str] = []
+
+    with zipfile.ZipFile(args.input_zip, "r") as zin:
+        names = set(zin.namelist())
+        total_entries = len(names)
+        if need_ap:
+            if "vela_ap.bin" not in names:
+                print("ERROR: vela_ap.bin not found in zip", file=sys.stderr)
+                return 1
+            ap_bytes = zin.read("vela_ap.bin")
+        if need_sensor:
+            if "vela_sensor.bin" not in names:
+                print("ERROR: vela_sensor.bin not found in zip", file=sys.stderr)
+                return 1
+            sensor_bytes = zin.read("vela_sensor.bin")
 
     print(f"Input:  {args.input_zip}")
-    print(f"Stock vela_ap.bin:   {len(ap_bytes)} B, sha256={EXPECTED_AP_SHA256} (VERIFIED)")
+    if need_ap:
+        patched_ap, ap_notes = apply_patches(ap_bytes, args)
+        patched_files["vela_ap.bin"] = bytes(patched_ap)
+        notes.extend(ap_notes)
+        print(f"Stock vela_ap.bin:       {len(ap_bytes)} B, sha256={EXPECTED_AP_SHA256} (VERIFIED)")
+    if need_sensor:
+        patched_sensor, sensor_notes = apply_sensor_patches(sensor_bytes, args)
+        patched_files["vela_sensor.bin"] = bytes(patched_sensor)
+        notes.extend(sensor_notes)
+        print(
+            f"Stock vela_sensor.bin:   {len(sensor_bytes)} B, "
+            f"sha256={EXPECTED_SENSOR_SHA256} (VERIFIED)"
+        )
+
     print("Applied patches:")
     for n in notes:
         print(n)
-    print(f"Patched vela_ap.bin: {len(patched_ap)} B, sha256={patched_sha}")
+    for fname, data in patched_files.items():
+        print(f"Patched {fname:16s} {len(data)} B, sha256={hashlib.sha256(data).hexdigest()}")
 
     if args.dry_run:
         print("Dry-run complete. No output written.")
@@ -841,8 +988,8 @@ def main() -> int:
             tmp_out, "w", compression=zipfile.ZIP_DEFLATED
         ) as zout:
             for info in zin.infolist():
-                if info.filename == "vela_ap.bin":
-                    zout.writestr("vela_ap.bin", bytes(patched_ap))
+                if info.filename in patched_files:
+                    zout.writestr(info.filename, patched_files[info.filename])
                 else:
                     zout.writestr(info.filename, zin.read(info.filename))
         os.replace(tmp_out, args.output)
@@ -850,8 +997,13 @@ def main() -> int:
         if os.path.exists(tmp_out):
             os.remove(tmp_out)
 
-    verify_output_zip(args.input_zip, args.output)
-    print(f"Output: {args.output} (verified: ONLY vela_ap.bin changed, 32 other files byte-identical)")
+    expected_diffs = list(patched_files.keys())
+    verify_output_zip(args.input_zip, args.output, expected_diffs=expected_diffs)
+    untouched = total_entries - len(expected_diffs)
+    print(
+        f"Output: {args.output} (verified: ONLY {', '.join(expected_diffs)} changed, "
+        f"{untouched} other files byte-identical)"
+    )
     return 0
 
 
