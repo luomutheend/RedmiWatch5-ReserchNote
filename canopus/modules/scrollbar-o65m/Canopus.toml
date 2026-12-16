@@ -13,7 +13,7 @@ description = "Lightweight runtime native scrollbar enabler (xwin/xlist/pageview
 [build]
 sources = ["scrollbar_enhancer.c"]
 # Includes 0x61626c6c ("llba" ASCII slice of "scrollbar" in .data descriptor)
-allowed_constants = ["0x605c0000", "0x609ae4a5", "0x609afcf5", "0x609afd09", "0x609b6f19", "0x609b6fad", "0x609b9159", "0x609b91d9", "0x60efae1d", "0x618f89f4", "0x618f90a0", "0x618f91d0", "0x618ff598", "0x61626c6c"]
+allowed_constants = ["0x605c0000", "0x618f89f4", "0x618f90a0", "0x618f91d0", "0x618ff598", "0x61626c6c"]
 
 [targets]
 include = ["redmi-watch-5-esim-3.110.078"]

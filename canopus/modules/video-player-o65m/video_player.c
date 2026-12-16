@@ -80,7 +80,7 @@
 #define FW_WAKELOCK_RELEASE            0x60f04badu
 #endif
 #ifndef FW_SCREEN_TURN_ON
-#define FW_SCREEN_TURN_ON              0x60f0a5e1u
+#define FW_SCREEN_TURN_ON              0x60f0bb01u
 #endif
 
 /* LVGL v9 core */
@@ -188,9 +188,9 @@ typedef int (*fn_send_t)(int, const void *, uint32_t, int);
 typedef int (*fn_recv_t)(int, void *, uint32_t, int);
 typedef int (*fn_setsockopt_t)(int, int, int, const void *, uint32_t);
 
-typedef void *(*fn_wakelock_create_t)(const char *, int, uint32_t);
+typedef void *(*fn_wakelock_create_t)(uint32_t, const char *);
 typedef void (*fn_wakelock_op_t)(void *);
-typedef int (*fn_screen_turn_on_t)(const char *);
+typedef void (*fn_screen_turn_on_t)(const char *, uint32_t);
 
 typedef void *(*fn_lv_layer_top_t)(void *);
 typedef void *(*fn_lv_obj_create_t)(void *, const void *);
@@ -502,13 +502,15 @@ static void vp_load_server_config(void)
 static void vp_acquire_wakelock(void)
 {
     if (!g_vp.wakelock) {
-        g_vp.wakelock = CALL_FW(fn_wakelock_create_t, FW_WAKELOCK_CREATE)("vp_mvp", 1, 0u);
+        /* Firmware 0x60f0498d takes (level, tag): level 6 = KEEP_ON screen wakelock */
+        g_vp.wakelock = CALL_FW(fn_wakelock_create_t, FW_WAKELOCK_CREATE)(6u, "vp_mvp");
     }
     if (g_vp.wakelock && !g_vp.wakelock_held) {
         CALL_FW(fn_wakelock_op_t, FW_WAKELOCK_ACQUIRE)(g_vp.wakelock);
         g_vp.wakelock_held = 1u;
     }
-    (void)CALL_FW(fn_screen_turn_on_t, FW_SCREEN_TURN_ON)("video_player");
+    /* Public wrapper 0x60f0bb01 refreshes dimmer timer when already ON without leaking refcount */
+    CALL_FW(fn_screen_turn_on_t, FW_SCREEN_TURN_ON)("video_player", 0x1au);
 }
 
 static void vp_release_wakelock(void)
@@ -1924,7 +1926,8 @@ static int32_t vp_prepare(const struct canopus_context_v1 *ctx)
 
 static int32_t vp_activate(const struct canopus_context_v1 *ctx)
 {
-    g_vp.ctx = ctx;
+    /* Supervisor validates prepare != NULL but only invokes activate() */
+    (void)vp_prepare(ctx);
     if (ctx != 0 && ctx->ui != 0 && ctx->ui->set_entry != 0) {
         (void)ctx->ui->set_entry(ctx, &s_ui_entry);
     }
@@ -1938,6 +1941,12 @@ static int32_t vp_deactivate(const struct canopus_context_v1 *ctx)
     if (ctx != 0 && ctx->ui != 0 && ctx->ui->set_entry != 0) {
         (void)ctx->ui->set_entry(ctx, 0);
     }
+    if (g_mpu_restore_timer) {
+        CALL_FW(fn_lv_timer_del_t, FW_LV_TIMER_DEL)(g_mpu_restore_timer);
+        g_mpu_restore_timer = 0;
+    }
+    vp_do_restore_mpu_now();
+    vp_release_wakelock();
     g_vp.ui_open = 0;
     g_vp.ui_ctx = 0;
     return 0;

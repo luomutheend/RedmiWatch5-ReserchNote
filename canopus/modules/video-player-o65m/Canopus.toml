@@ -2,8 +2,8 @@ schema = 1
 
 [module]
 id = "video_player"
-version = "1.0.7"
-version_code = 27
+version = "1.0.8"
+version_code = 28
 kind = "target"
 language = "c"
 lifecycle = "removable"
@@ -12,11 +12,6 @@ description = "H.264/AAC hardware video player with bt-net/Wi-Fi HTTP pull for R
 
 [build]
 sources = ["video_player.c"]
-# Firmware-range Thumb callable addresses not yet covered by standalone symbol JSONs:
-#   0x60aae679 = lvx_video_frame_cb
-#   0x60aae955 = lvx_video_set_event_cb
-#   0x60d8f39d = media_graph_send_command
-allowed_constants = ["0x60aae679", "0x60aae955", "0x60d8f39d"]
 
 [targets]
 include = ["redmi-watch-5-esim-3.110.078"]
