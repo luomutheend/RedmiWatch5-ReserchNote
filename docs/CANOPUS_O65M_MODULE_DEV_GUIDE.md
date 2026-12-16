@@ -257,6 +257,9 @@ static const struct canopus_ui_entry_v1 s_entry = {
    - `cpufreq_verify_policy`（`0x605CFA60`）强制 `eff_min = min(eff_min, eff_max)`。因此**绝对不要**注册 `max < 500000` 的 `xr_dvfs_qos` 请求（例如 `250000 250000`），否则会静默把 Modem 的 500 MHz 需求钳位在 250 MHz 导致 eSIM 无法打开；同时在 eSIM 启用期间禁止直写 `/proc/dvfs/clk_ap_main` 降压。
 5. **媒体管线与 MPU 切分**：若模块使用 `lvx_video_*` / Hantro VPU，需按需切分 Non-Cacheable MPU 堆并在退出时延迟恢复；停止播放前须先调用 `media_graph_send_command("devsink@display", "flush", "eos", NULL, 0)`（`0x60d8f39d`），避免单线程 `mediad` 自死锁和退场爆音。
 6. **NSH 脚本嵌套限制**：若模块配套 `/quickapp/u.sh` 或 `boot.sh` 脚本，注意 NuttX NSH `CONFIG_NSH_NESTDEPTH=3`，`if` 嵌套深度必须 `<= 2` 层。
+7. **`prepare()` 不会被 Supervisor 调用**：Canopus 运行时（`runtime/module/canopus_module.c:137`）仅校验 `d->prepare != NULL`，实际只调用 `activate()`。所有默认状态初始化与配置读取必须放在 `activate()` 中执行。
+8. **NuttX `open()` 标志位与 `on_back()` 约定**：`o65m` NuttX VFS 的 `O_CREAT` 是 **`0x0004`**（不是 `0x0008`，后者为 `O_EXCL`）；`canopus_ui_entry_v1.on_back()` 返回 `1` 表示交由 Manager 关闭页面（返回 `0` 表示模块自己消费返回事件）。
+9. **`o65m` 的 `LV_EVENT_VALUE_CHANGED` 为 `29u`**：与 Band 11（`30u` / `DELETE=36u`）相比，`o65m` 整体偏移 1 位（`VALUE_CHANGED=29u` / `DELETE=35u`）；新版 `canopus_supervisor.elf` 已同步修正，如需兼容旧版 Supervisor 可改用 `action_row`（`LV_EVENT_CLICKED=7u`）。
 
 ---
 

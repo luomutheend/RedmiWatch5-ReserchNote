@@ -7,7 +7,7 @@
  *       xr_dvfs_qos rmv uib
  *   - 250 MHz (700 mV, native cpufreq_qos tier, eSIM-safe):
  *       xr_dvfs_qos rmv uib
- *       xr_dvfs_qos add uib 250000 250000
+ *       xr_dvfs_qos add uib 250000 500000
  *   - 333.3 MHz (750 mV, non-standard PLL step — bypasses cpufreq, disable eSIM):
  *       xr_dvfs_qos rmv uib
  *       xr_dvfs_qos add uib 500000 500000

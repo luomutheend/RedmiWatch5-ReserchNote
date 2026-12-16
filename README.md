@@ -42,6 +42,8 @@
    - 自动合并 `exports/` 下所有历史 CSV/Raw JSON，计算个人 `lnRMSSD` SWC 稳态正常带、恢复准备度评分（`0–100`）、整夜修复斜率、24 小时昼夜节律及骑行/训练建议；支持展开逐搏 **RR 折线图、Poincaré 散点图与 12s 去基线 PPG 脉搏波**。
 7. **硬件 H.264/AAC 视频播放器 Canopus 模块（[canopus/modules/video-player-o65m/](canopus/modules/video-player-o65m/)、[analysis/VIDEO-PLAYER-O65M.md](analysis/VIDEO-PLAYER-O65M.md)）**  
    - 基于固件原生 `lvx_video_*`、Hantro x170 VPU（`/dev/hx170dec`）、VG-Lite GPU 与 `/dev/audio/pcm0p` 打通全屏硬解音画同步播放（`video_player` `v1.0.7`，预编译包 [canopus/video_player-1.0.7.canopus](canopus/video_player-1.0.7.canopus)），通过运行时 MPU `R1/R7/R8/R15` 无损切片动态提供 3–5 MB VPU Non-Cacheable 堆，根治退出爆音、`mediad` `pp_wait_consumed` 单线程自死锁及控制中心静音卡死，并内置 `bt-net` 非阻塞 HTTP/1.0 拉片客户端与伴生服务端 [serve_video.py](canopus/modules/video-player-o65m/serve_video.py)。
+8. **轻量原生滚动条 Canopus 模块（[canopus/modules/scrollbar-o65m/](canopus/modules/scrollbar-o65m/)）与 WAMR 多实例 eSIM 修复**
+   - `scrollbar` `v1.0.2` 通过纯运行时 `lv_timer` 扫描 `xwin`/`xlist`/`pageview` 按需开启系统原生滚动条（支持 `AUTO`/`ON` 切换与 `/data/scrollbar_enhancer.cfg` 持久化，无需固件补丁）；AP 补丁新增 WAMR（`iwasm`）多实例安全修复，保护 `/etc/ofonod.aot` 与 eSIM 通话/数据稳定运行。
 
 ---
 
@@ -107,7 +109,8 @@ python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 999
 ## 四、仓库结构与逆向笔记索引
 
 - [patch_rmw5.py](patch_rmw5.py)：原上游基础补丁脚本
-- [canopus/](canopus/)：实机验证版 `canopus_supervisor.elf`、`manager_icon.bin`（供固件 `/quickapp/` ROMFS 免手动预埋使用），以及可选原生模块源码与产物（[cpu-freq-o65m](canopus/modules/cpu-freq-o65m/)、[video-player-o65m](canopus/modules/video-player-o65m/)、[video_player-1.0.7.canopus](canopus/video_player-1.0.7.canopus)）
+- [canopus/](canopus/)：实机验证版 `canopus_supervisor.elf`、`manager_icon.bin`（供固件 `/quickapp/` ROMFS 免手动预埋使用），以及可选原生模块源码与模板（[cpu-freq-o65m](canopus/modules/cpu-freq-o65m/)、[video-player-o65m](canopus/modules/video-player-o65m/)、[scrollbar-o65m](canopus/modules/scrollbar-o65m/)、[rust-o65m 模板](canopus/templates/rust-o65m/)）
+- [docs/CANOPUS_O65M_MODULE_DEV_GUIDE.md](docs/CANOPUS_O65M_MODULE_DEV_GUIDE.md) 与 [AGENTS.md](AGENTS.md)：面向人类开发者与 Coding Agent 的 `o65m` Canopus 模块开发规范（含 C / `#![no_std]` Rust 模板、符号表与 `CAN-P1-011` 避坑指南）
 - [scripts/](scripts/)：`o65m 3.110.078` AP 补丁、`/quickapp` ROMFS 精简/预埋工具、表盘补丁、符号扫描与反汇编审计工具、接收端与看板后端
 - [debug_bridge/](debug_bridge/)：基于内置 `iwasm`（WAMR）的反向 TCP 调试代理源码、Canopus CPC2 设备写入辅助（[cpc_send.c](debug_bridge/cpc_send.c)、[cpc_open_mgr.c](debug_bridge/cpc_open_mgr.c)、[cpc_boot_init.c](debug_bridge/cpc_boot_init.c)）、Python 宿主机控制台与防 Bootloop `boot.sh` 模板
 - [analysis/](analysis/)：逆向分析文档与反汇编审计证据

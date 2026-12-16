@@ -61,6 +61,11 @@
     - If a module has local `symbols/*.json`, `.github/workflows/build-release.yml` MUST copy them to `_canopus/targets/redmi-watch-5-esim-3.110.078/symbols/` BEFORE invoking `canopus build`.
     - If editing symbols inside `xxvinciaxx/Canopus`, run `canopus target generate redmi-watch-5-esim-3.110.078` and commit generated headers.
     - Always push commits to `main` before creating/moving release tags.
+13. **`RULE-14` Lifecycle, NuttX Flags & UI Callbacks (`o65m` Verified)**:
+    - Supervisor NEVER invokes `descriptor->prepare()` (`canopus_module.c:137` only checks non-NULL); ALWAYS perform state initialization and config loading in `activate()`.
+    - NuttX VFS `open()` flags on `o65m`: `O_RDONLY=0x0001`, `O_WRONLY=0x0002`, `O_CREAT=0x0004` (NEVER `0x0008`, which is `O_EXCL`), `O_TRUNC=0x0020`.
+    - `canopus_ui_entry_v1.on_back()` MUST return `1` to let Manager close the page (`0` means consumed by the module).
+    - On `o65m`, `LV_EVENT_VALUE_CHANGED` is `29u` (shifted -1 from Band 11's `30u`, matching `LV_EVENT_DELETE=35u`).
 
 ---
 

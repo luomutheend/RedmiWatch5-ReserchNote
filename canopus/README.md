@@ -4,12 +4,12 @@ This directory stores the hardware-verified Canopus runtime binaries pre-baked i
 
 ## Provenance & Checksums
 
-- Source repository: [`xxvinciaxx/Canopus` (`feat/o65m`)](https://github.com/xxvinciaxx/Canopus/tree/feat/o65m), commit `af13069d`
+- Source repository: [`xxvinciaxx/Canopus` (`feat/o65m`)](https://github.com/xxvinciaxx/Canopus/tree/feat/o65m) (with o65m Manager `detail_module_id` & `LV_EVENT_VALUE_CHANGED=29u` fixes)
 - Target: `redmi-watch-5-esim-3.110.078`
 
 | File | Size (bytes) | SHA-256 | Role |
 |---|---:|---|---|
-| `canopus_supervisor.elf` | `128748` | `5fd3e0512de14ee5193aec3dee797ae67968c05ff49ec9815b3dad88f873fb6b` | `ET_REL` NuttX kernel module (`insmod` entry `module_initialize`), provides `L2 0x43`, `/dev/canopus`, and native Manager UI |
+| `canopus_supervisor.elf` | `129232` | `9691bcb63ee057ca83f66136d6538f7ea0cbf29e54066b226fbf982a836a4b6b` | `ET_REL` NuttX kernel module (`insmod` entry `module_initialize`), provides `L2 0x43`, `/dev/canopus`, and native Manager UI |
 | `manager_icon.bin` | `54768` | `d0573a7caae7e6534934f7567c2060be92dae2bc0fa7cd8e7026b1e46848452c` | LVGL v9 ARGB8888 launcher/notification icon (`lv_image_header_t` magic `0x19`), staged to `/data/canopus/manager_icon.bin` |
 
 ## Zero-Manual-Install Boot Flow (`/quickapp/u.sh`)
@@ -28,5 +28,6 @@ When built via `scripts/patch_quickapp_romfs.py --inject-canopus-supervisor ... 
 
 | File | Size (bytes) | SHA-256 | Role |
 |---|---:|---|---|
-| `cpu_freq-1.0.1.canopus` | `17920` | `95f0ce00936de54e36aaaa52a7af67b8d6c7d1c9970905f4425fe924f15d9b2c` | Optional installable Canopus module (source in `canopus/modules/cpu-freq-o65m/`) providing on-watch 200 / 333.3 / 500 MHz (`dynamic` / `always`) CPU frequency selection via the pre-baked `debug_bridge/ui_boost.wasm` v2.0 daemon (`/data/cpu_freq_mode`, `/tmp/cpu_freq_reload`, `/tmp/uib_state`) |
+| `cpu_freq-1.2.0.canopus` (CI Release) | — | See Release `SHA256SUMS.txt` | Optional installable Canopus module (source in `canopus/modules/cpu-freq-o65m/`) providing eSIM-safe on-watch 200 / 250 / 333.3 / 500 MHz (`dynamic` / `always`) CPU frequency selection via `debug_bridge/ui_boost.wasm` v2.2 (`cpu_freq-1.0.1.canopus` in repo is legacy; prefer GitHub Releases) |
+| `scrollbar-1.0.2.canopus` (CI Release) | — | See Release `SHA256SUMS.txt` | Optional lightweight runtime native scrollbar module (source in `canopus/modules/scrollbar-o65m/`): enables `xwin`/`xlist`/`pageview` scrollbars (`AUTO`/`ON`) without firmware patching |
 | `video_player-1.0.7.canopus` | `33280` | `57e56dce1a2af276b415287b59d063e558f55dc37621c66ba350c9ed7c379976` | Optional installable Canopus hardware H.264/AAC video player module (source in `canopus/modules/video-player-o65m/`, research in `../analysis/VIDEO-PLAYER-O65M.md`): drives Hantro x170 VPU + VG-Lite GPU + `/dev/audio/pcm0p` with runtime 3–5 MB Non-Cacheable MPU heap slicing, two-stage `devsink@display flush eos` exit fix, and non-blocking `bt-net` HTTP/1.0 pull (`serve_video.py`) |
