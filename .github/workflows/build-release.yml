@@ -301,6 +301,7 @@ jobs:
           "$CANOPUS_BIN" build --manifest canopus/modules/cpu-freq-o65m/Canopus.toml
           "$CANOPUS_BIN" package --manifest canopus/modules/cpu-freq-o65m/Canopus.toml \
             --output "out_canopus/cpu_freq-${VER}.canopus"
+          cp canopus/modules/video-player-o65m/symbols/*.json _canopus/targets/redmi-watch-5-esim-3.110.078/symbols/
           VIDEO_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/video-player-o65m/Canopus.toml", "rb"))["module"]["version"])')
           "$CANOPUS_BIN" build --manifest canopus/modules/video-player-o65m/Canopus.toml
           "$CANOPUS_BIN" package --manifest canopus/modules/video-player-o65m/Canopus.toml \
