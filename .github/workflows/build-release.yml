@@ -306,6 +306,10 @@ jobs:
           "$CANOPUS_BIN" build --manifest canopus/modules/video-player-o65m/Canopus.toml
           "$CANOPUS_BIN" package --manifest canopus/modules/video-player-o65m/Canopus.toml \
             --output "out_canopus/video_player-${VIDEO_VER}.canopus"
+          SCROLL_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/scrollbar-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          "$CANOPUS_BIN" build --manifest canopus/modules/scrollbar-o65m/Canopus.toml
+          "$CANOPUS_BIN" package --manifest canopus/modules/scrollbar-o65m/Canopus.toml \
+            --output "out_canopus/scrollbar-${SCROLL_VER}.canopus"
           ls -lh out_canopus/
 
       - name: Upload Canopus module artifact
