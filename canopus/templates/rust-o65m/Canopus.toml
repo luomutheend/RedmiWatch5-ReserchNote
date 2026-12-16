@@ -1,0 +1,20 @@
+schema = 1
+
+[module]
+id = "rust_demo"
+version = "0.1.0"
+version_code = 1
+kind = "target"
+language = "rust"
+lifecycle = "removable"
+canopus_abi = "2"
+description = "no_std Rust Canopus UI module template for REDMI Watch 5 eSIM (o65m 3.110.078)"
+
+[build]
+sources = ["Cargo.toml"]
+# Static ASCII slice in ModuleDescriptorV1.target_id ("redmi-watch-5-esim-3.110.078"):
+#   "i-wa" = 0x61772d69 falls inside o65m firmware range [0x605C0000, 0x61AB6000).
+allowed_constants = ["0x61772d69"]
+
+[targets]
+include = ["redmi-watch-5-esim-3.110.078"]

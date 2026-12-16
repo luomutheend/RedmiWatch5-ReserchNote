@@ -1,0 +1,23 @@
+[package]
+name = "rust_demo"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib"]
+
+[features]
+default = []
+# Turned on by `canopus build` for device builds.
+# To call target-bound generated firmware bindings, add:
+#   canopus-target-generated = { path = "../../../../Canopus/sdk/rust/canopus-target-generated", optional = true, default-features = false }
+# and include "dep:canopus-target-generated" in `device = [...]`.
+device = []
+
+[dependencies]
+# Adjust paths if your Canopus checkout is located elsewhere (or run `canopus new <id> --lang rust --ui --target redmi-watch-5-esim-3.110.078`).
+canopus-abi = { path = "../../../../Canopus/sdk/rust/canopus-abi" }
+canopus-runtime = { path = "../../../../Canopus/sdk/rust/canopus-runtime" }
+
+# Keep this crate standalone even when placed inside another repository.
+[workspace]
