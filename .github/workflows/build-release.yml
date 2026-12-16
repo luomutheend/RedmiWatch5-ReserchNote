@@ -417,6 +417,8 @@ jobs:
           test -f "release_assets/cpu_freq-${CPU_FREQ_VER}.canopus"
           VIDEO_PLAYER_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/video-player-o65m/Canopus.toml", "rb"))["module"]["version"])')
           test -f "release_assets/video_player-${VIDEO_PLAYER_VER}.canopus"
+          SCROLLBAR_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/scrollbar-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          test -f "release_assets/scrollbar-${SCROLLBAR_VER}.canopus"
 
       - name: Compute SHA-256 checksums
         working-directory: release_assets
@@ -435,17 +437,62 @@ jobs:
             TAG="v${VER}"
           fi
           cat > release_notes.md << 'EOF'
-          ## REDMI Watch 5 eSIM (`o65m`, FW `3.110.078`) — Complete Build __TAG__
+          ## REDMI Watch 5 eSIM (`o65m`, 固件 `3.110.078`) — 构建版本 __TAG__
+
+          > **适用机型**：仅限 **REDMI Watch 5 eSIM（代号 `o65m`，底包 `3.110.078`）**，请勿刷入标准蓝牙版或其他型号。刷机前建议核对 `SHA256SUMS.txt`。
+
+          ### 中文下载指南（不知道下哪个？看这里）
+
+          - **绝大多数用户推荐（最稳 / 省心日常版）**：下载 `3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip`（精简 + Canopus 插件框架 + GPS/GNSS 修复，100% 保留原厂 CPU 调频与无调试后门，eSIM 与续航最稳）。
+          - **折腾/全功能推荐（带动态升频 + 调试/HRV 后台钩子）**：下载 `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip`（在上面基础上内置 `ui_boost` 500MHz 动态升频与 `boot.sh` 开机钩子，支持流畅度调频和 HRV 后台采集）。
+
+          #### 1. 固件包对照表（按需任选一个 `.zip` 刷入即可）
+
+          | 文件名 | 精简预装 | Canopus 插件 | GNSS 修复 | UI 升频 / 调试钩子 | 适合人群 |
+          | :--- | :---: | :---: | :---: | :---: | :--- |
+          | `3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip` | 是 | 是 | 是 | 原厂调频 / 无调试 | **首选日常版**：稳定、支持插件与 GPS 修复 |
+          | `3.110.078_o65m_hrv_debloat_canopus_clean_mod.zip` | 是 | 是 | 否 | 原厂调频 / 无调试 | 同上，不需要 GNSS 补丁的稳定版 |
+          | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` | 是 | 是 | 是 | 500MHz 动态升频 + 调试钩子 | **全功能极客版**：需调频、HRV 后台或调试 |
+          | `3.110.078_o65m_hrv_debloat_canopus_mod.zip` | 是 | 是 | 否 | 500MHz 动态升频 + 调试钩子 | 全功能版（不含 GNSS 补丁） |
+          | `3.110.078_o65m_hrv_debloat_debug_mod.zip` | 是 | 否 | 否 | 500MHz 动态升频 + 调试钩子 | 仅需精简 + 升频 + `boot.sh` 调试，不用 Canopus |
+          | `3.110.078_o65m_hrv_debloat_mod.zip` | 是 | 否 | 否 | 500MHz 动态升频 / 无调试 | 仅需精简系统 + 滑动升频 |
+          | `3.110.078_o65m_hrv_mod.zip` | 否 | 否 | 否 | 仅基础 AP 补丁 | 保留全部原厂预装，仅解除 256 应用限制/去遥测等 |
+          | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` | 是 | 是 | 是 | 全功能 + 个人骑行心率广播定制 | 作者自用版（额外改动设置顶栏与指南针快捷心率广播） |
+
+          #### 2. 可选 Canopus 原生插件（刷入带 `canopus` 的固件后，通过 AstroBox 或 `canopus-push` 安装）
+
+          - `scrollbar-__SCROLLBAR_VER__.canopus`：**原生滚动条增强** — 解锁系统隐藏的原生滚动条，支持“自动淡出 / 常驻显示”和 TileView 开关。
+          - `cpu_freq-__CPU_FREQ_VER__.canopus`：**CPU 频率控制** — 手表端切换 `200 / 250 / 333.3 / 500 MHz` 与 `动态 / 常驻` 策略（需刷入含 `ui_boost` 的固件，默认 `500 动态` 兼顾流畅与 eSIM 稳定）。
+          - `video_player-__VIDEO_PLAYER_VER__.canopus`：**硬件视频播放器** — 调用手表 Hantro 硬解播放 H.264/AAC 视频，支持通过蓝牙网络/Wi-Fi 从电脑拉取视频。
+
+          #### 3. 其他配套文件与 Docker 面板
+
+          - `com.hrv.o65m.release.*.rpk`：HRV 监测快应用前端（所有 `debloat` 精简版固件已预装，无需单独安装）。
+          - `hrv_daemon.wasm` & `boot.sh.example`：HRV 后台采集引擎与开机启动脚本示例（配合带调试钩子的固件使用）。
+          - `vital_flow_cycling_hr_120917345996.bin`：活力骑行快捷表盘（指南针位一键开启心率广播并进入户外骑行）。
+          - `ui_boost.wasm` / `cpc_boot_init.wasm` / `canopus_supervisor.elf` / `manager_icon.bin`：独立组件产物（精简/Canopus 固件已内置，普通用户无需单独下载）。
+          - `SHA256SUMS.txt`：全部文件 SHA-256 校验值。
+
+          ```bash
+          # HRV 数据接收与网页看板（Docker 多架构镜像：linux/amd64 + linux/arm64）
+          docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:__TAG__
+          # 或拉取最新版：
+          docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest
+          ```
+
+          <details>
+          <summary>English Release Notes (Click to expand)</summary>
 
           ### Release Assets
           - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, snappy LVGL touch (personalized HR Broadcast patches disabled on public builds), `onetrack` telemetry disabled, `/quickapp/u.sh` UI boost hook)
-          - **Modded + Debloated + Offline 333.3MHz UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline `ui_boost.wasm` v2.2 supporting selectable **200 / 250 / 333.3 / 500 MHz** & `dynamic` / `always` policies, defaulting to `500 dynamic` (eSIM/Modem-safe with wake pre-boost), zero screen-off drain, `/data/no_uiboost` kill-switch)
+          - **Modded + Debloated + Offline UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline `ui_boost.wasm` v2.2 supporting selectable **200 / 250 / 333.3 / 500 MHz** & `dynamic` / `always` policies, defaulting to `500 dynamic` (eSIM/Modem-safe with wake pre-boost), zero screen-off drain, `/data/no_uiboost` kill-switch)
           - **Modded + Debloated + UI Boost + Debug Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (same as debloat+UI Boost build above + `--enable-boot-hook` rcS tail hook executing `/data/quickapp/files/com.hrv.o65m/boot.sh &` for WAMR `iwasm` reverse-TCP debugging)
           - **Modded + Debloated + UI Boost + Debug + Canopus Firmware**: `3.110.078_o65m_hrv_debloat_canopus_mod.zip` (same as debug build above + `--enable-canopus` clearing MPU Region 1 `XN+PXN` in `xr_mpu_init` + Canopus Supervisor, `manager_icon.bin`, and `cpc_boot_init.wasm` pre-baked into `/quickapp/` ROMFS for zero-manual-install boot via `/quickapp/u.sh`, with `/data/no_canopus` kill-switch and `/data/canopus/.loading` anti-bootloop protection)
           - **Modded + Debloated + UI Boost + Debug + Canopus + GNSS Fix Firmware**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` (full Canopus build above + opt-in `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; personalized HR Broadcast patches remain disabled)
           - **Modded + Debloated + Canopus Firmware (No Debug / Stock CPU, eSIM-Safe)**: `3.110.078_o65m_hrv_debloat_canopus_clean_mod.zip` (same Canopus build without `--enable-boot-hook` debug bridge and without `ui_boost.wasm` / any CPU DVFS mods; both debug path and CPU frequency scaling remain 100% stock for cellular/eSIM stability)
           - **Modded + Debloated + Canopus + GNSS Fix Firmware (No Debug / Stock CPU, eSIM-Safe)**: `3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip` (same clean Canopus build above + opt-in `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; no debug bridge and 100% stock CPU/DVFS)
           - **Private Full Build (with HR Broadcast Suite)**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` (same as full Canopus + GNSS build above, plus personalized Heart Rate Broadcast patches: Settings top entry, skip confirm popup, persistent background BLE HRS, and Watchface Compass → HR Broadcast + Outdoor Cycling)
+          - **Optional Canopus Module — Native Scrollbar Enhancer**: `scrollbar-__SCROLLBAR_VER__.canopus` (CI-built from `canopus/modules/scrollbar-o65m/`; restores hidden native Vela scrollbars across system pages with AUTO/ALWAYS-ON and TileView toggles)
           - **Optional Canopus Module — CPU Frequency Control**: `cpu_freq-__CPU_FREQ_VER__.canopus` (CI-built from `canopus/modules/cpu-freq-o65m/`; optional install via AstroBox or `canopus-push`; native on-watch UI to switch **200 / 250 / 333.3 / 500 MHz** and `dynamic` / `always` policies with LVGL wake detector + `ui_boost.wasm` v2.2)
           - **Optional Canopus Module — H.264/AAC Video Player**: `video_player-__VIDEO_PLAYER_VER__.canopus` (CI-built from `canopus/modules/video-player-o65m/`; optional install via AstroBox or `canopus-push`; hardware Hantro x170 VPU + VG-Lite GPU + AAC playback with runtime Non-Cacheable MPU heap slicing, clean `devsink@display flush eos` exit, and non-blocking `bt-net` HTTP/1.0 pull via `serve_video.py`)
           - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
@@ -456,16 +503,12 @@ jobs:
           - **Production Boot Script**: `boot.sh.example` (launches `ui_boost.wasm`, `hrv_daemon.wasm`, and optional `debug_agent.wasm` when `debug_target.txt` exists)
           - **Checksums**: `SHA256SUMS.txt`
 
-          ### Multi-Arch Docker Dashboard & Receiver (`linux/amd64` + `linux/arm64`)
-          ```bash
-          docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:__TAG__
-          # or latest:
-          docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest
-          ```
+          </details>
           EOF
           CPU_FREQ_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/cpu-freq-o65m/Canopus.toml", "rb"))["module"]["version"])')
           VIDEO_PLAYER_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/video-player-o65m/Canopus.toml", "rb"))["module"]["version"])')
-          sed -i "s/__TAG__/${TAG}/g; s/__CPU_FREQ_VER__/${CPU_FREQ_VER}/g; s/__VIDEO_PLAYER_VER__/${VIDEO_PLAYER_VER}/g" release_notes.md
+          SCROLLBAR_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/scrollbar-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          sed -i "s/__TAG__/${TAG}/g; s/__CPU_FREQ_VER__/${CPU_FREQ_VER}/g; s/__VIDEO_PLAYER_VER__/${VIDEO_PLAYER_VER}/g; s/__SCROLLBAR_VER__/${SCROLLBAR_VER}/g" release_notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/* --clobber
             gh release edit "$TAG" -F release_notes.md
