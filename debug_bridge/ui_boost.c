@@ -305,7 +305,7 @@ static void apply_tier(uint32_t target_mhz, uint32_t *active_mhz,
     } else if (target_mhz == TIER_250) {
         run_nsh_script(
             "xr_dvfs_qos rmv uib\r\n"
-            "xr_dvfs_qos add uib 250000 250000\r\n"
+            "xr_dvfs_qos add uib 250000 500000\r\n"
             "exit\r\n"
         );
         if (prev_mhz == TIER_333) {

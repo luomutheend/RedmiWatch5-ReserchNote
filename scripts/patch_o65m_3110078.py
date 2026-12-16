@@ -257,6 +257,34 @@ GNSS_EPO_FDLEAK_OFF = 0x0001D422 - SENSOR_BASE_ADDR        # file 0x13422
 GNSS_EPO_FDLEAK_EXPECT = bytes.fromhex("df23cce7")         # movs r3, #0xdf; b #0x1d3c0
 GNSS_EPO_FDLEAK_NEW = bytes.fromhex("0de0")                # b #0x1d440
 
+# 18. Fix WAMR (`iwasm`) multi-instance conflict with `/etc/ofonod.aot` on NuttX FLAT build:
+#     In NuttX FLAT build all `iwasm` tasks share one global WAMR runtime (BSS).
+#     Stock `iwasm_main` unconditionally calls `wasm_runtime_full_init` wrapper (0x607d1898) on
+#     startup (overwriting global `g_module_inst_list` @ 0x61b7e91c and live mutexes) and
+#     `wasm_runtime_destroy` (0x607e2750) on exit (zeroing `mem_alloc_type` @ 0x61b7e8f4 and
+#     freeing `g_native_symbols_list` @ 0x61b7e900). Any short-lived `iwasm` (e.g. cpc_boot_init.wasm)
+#     exiting breaks `/etc/ofonod.aot` permanently (eSIM/mobile network/calls/airplane-mode control).
+#     Fix:
+#       a) `wasm_runtime_destroy` @ 0x607e2750 -> `bx lr` (no-op; ofonod.aot runs for full uptime).
+#       b) Reuse 0x607e2754..0x607e276b as an idempotent init trampoline for `0x607d1898`:
+#          if `*(uint8_t *)0x61b7e8f4 != 0`, return 1 immediately; else run original prologue & init.
+WAMR_INIT_WRAP_OFF = 0x607D1898 - BASE_ADDR                # file 0x211898
+WAMR_INIT_WRAP_EXPECT = bytes.fromhex("80b500af")          # push {r7, lr}; add r7, sp, #0
+WAMR_INIT_WRAP_NEW = bytes.fromhex("10f05cbf")             # b.w #0x607e2754
+
+WAMR_DESTROY_OFF = 0x607E2750 - BASE_ADDR                  # file 0x222750
+WAMR_DESTROY_EXPECT = bytes.fromhex(
+    "80b5094b00af1868e5f720fb0748eef7a5f901f021ffeef7a9fcfef7"
+)
+WAMR_DESTROY_NEW = bytes.fromhex(
+    "704700bf"              # 0x607e2750: bx lr; nop
+    "044b1b7813b101207047"  # 0x607e2754: ldr r3,[pc,#16]; ldrb r3,[r3]; cbz r3,#+4; movs r0,#1; bx lr
+    "00bf"                  # 0x607e275e: nop
+    "80b500af"              # 0x607e2760: push {r7, lr}; add r7, sp, #0
+    "eff79ab8"              # 0x607e2764: b.w #0x607d189c
+    "f4e8b761"              # 0x607e2768: .word 0x61b7e8f4 (&mem_alloc_type)
+)
+
 
 def patch_bytes(
     buf: bytearray,
@@ -664,6 +692,26 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
             )
         )
 
+    if getattr(args, "fix_wamr_multi_instance", False):
+        notes.append(
+            patch_bytes(
+                buf,
+                WAMR_INIT_WRAP_OFF,
+                WAMR_INIT_WRAP_EXPECT,
+                WAMR_INIT_WRAP_NEW,
+                "iwasm init wrapper @ 0x607d1898 -> b.w idempotent guard trampoline @ 0x607e2754",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                WAMR_DESTROY_OFF,
+                WAMR_DESTROY_EXPECT,
+                WAMR_DESTROY_NEW,
+                "wasm_runtime_destroy @ 0x607e2750 -> bx lr + WAMR init guard (protects /etc/ofonod.aot)",
+            )
+        )
+
     return buf, notes
 
 
@@ -842,6 +890,11 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         help="Opt-in: fix gnss_epo_6h_aiding dead fallback and GPS lseek FD leak in vela_sensor.bin",
     )
     p.add_argument(
+        "--fix-wamr-multi-instance",
+        action="store_true",
+        help="Make WAMR (iwasm) init idempotent and destroy a no-op so secondary iwasm tasks never break /etc/ofonod.aot (included in --all)",
+    )
+    p.add_argument(
         "--all",
         action="store_true",
         help="Enable all standard patches (limits, HR broadcast, PPG, BG keepalive, iOS QuickApps, BG timers, watchface shortcut, UI snappy, UI boost)",
@@ -875,6 +928,7 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         args.qapp_bg_timers = True
         args.disable_onetrack = True
         args.enable_ui_boost = True
+        args.fix_wamr_multi_instance = True
 
     if args.no_hr_broadcast:
         args.hr_broadcast_top = False
@@ -904,7 +958,9 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             args.enable_ui_boost,
             args.enable_canopus,
             args.fix_gnss_altitude,
+            args.fix_wamr_multi_instance,
             args.fix_gnss_epo,
+            args.fix_wamr_multi_instance,
         ]
     ):
         p.error("No patch options selected (specify --all or individual flags)")
