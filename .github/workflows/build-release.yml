@@ -175,6 +175,56 @@ jobs:
           path: hrv_quickapp/dist/*.rpk
           if-no-files-found: error
 
+  build-store-rpk:
+    name: Test & Build Canopus Store QuickApp (.rpk)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run unit tests (SHA-256 & store manifest/fallback logic)
+        working-directory: canopus_store
+        run: npm test
+
+      - name: Install aiot-toolkit & prepare signing keys
+        working-directory: canopus_store
+        env:
+          RPK_PRIVATE_KEY: ${{ secrets.RPK_PRIVATE_KEY }}
+          RPK_CERTIFICATE: ${{ secrets.RPK_CERTIFICATE }}
+        run: |
+          npm install --no-audit --no-fund --registry=https://registry.npmjs.org
+          mkdir -p sign/release
+          if [ -n "$RPK_PRIVATE_KEY" ] && [ -n "$RPK_CERTIFICATE" ]; then
+            printf '%s\n' "$RPK_PRIVATE_KEY" > sign/release/private.pem
+            printf '%s\n' "$RPK_CERTIFICATE" > sign/release/certificate.pem
+          else
+            echo "::notice::RPK secrets not set; generating ephemeral self-signed release certificate"
+            openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+              -subj "/CN=store.canopus.local/O=CanopusStore/C=CN" \
+              -keyout sign/release/private.pem \
+              -out sign/release/certificate.pem
+          fi
+
+      - name: Build release RPK
+        working-directory: canopus_store
+        run: |
+          npm run release
+          ls -lh dist/*.rpk
+
+      - name: Upload Canopus Store RPK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: canopus-store-rpk
+          path: canopus_store/dist/*.rpk
+          if-no-files-found: error
+
   build-canopus-module:
     name: Build Canopus Modules (.canopus)
     runs-on: ubuntu-latest
@@ -291,7 +341,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release Bundle
-    needs: [build-firmware, build-rpk, build-canopus-module, build-docker]
+    needs: [build-firmware, build-rpk, build-store-rpk, build-canopus-module, build-docker]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
     runs-on: ubuntu-latest
     permissions:
@@ -314,6 +364,12 @@ jobs:
           name: hrv-quickapp-rpk
           path: release_assets
 
+      - name: Download Canopus Store RPK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: canopus-store-rpk
+          path: release_assets
+
       - name: Download Canopus module artifact
         uses: actions/download-artifact@v4
         with:
@@ -334,6 +390,33 @@ jobs:
           test -f "release_assets/video_player-${VIDEO_PLAYER_VER}.canopus"
           SCROLLBAR_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/scrollbar-o65m/Canopus.toml", "rb"))["module"]["version"])')
           test -f "release_assets/scrollbar-${SCROLLBAR_VER}.canopus"
+
+      - name: Build Canopus Store manifest & Cloudflare Pages bundle
+        env:
+          PAGES_BASE_URL: ${{ vars.CANOPUS_PAGES_URL || 'https://canopus-store.pages.dev' }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VER=$(python3 -c 'import json; print(json.load(open("hrv_quickapp/src/manifest.json"))["versionName"])')
+            TAG="v${VER}"
+          fi
+          python3 scripts/build_canopus_store_manifest.py \
+            --repo-root . \
+            --modules-dir release_assets \
+            --release-tag "$TAG" \
+            --github-repo "${GITHUB_REPOSITORY}" \
+            --pages-base-url "$PAGES_BASE_URL" \
+            --github-manifest release_assets/canopus_manifest.json \
+            --pages-dir pages_dist
+
+      - name: Deploy static module catalog to Cloudflare Pages (if configured)
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy pages_dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT || 'canopus-store' }}
 
       - name: Compute SHA-256 checksums
         working-directory: release_assets
@@ -383,6 +466,7 @@ jobs:
           #### 3. 其他配套文件与 Docker 面板
 
           - `com.hrv.o65m.release.*.rpk`：HRV 监测快应用前端（所有 `debloat` 精简版固件已预装，无需单独安装）。
+          - `com.canopus.store.release.*.rpk` & `canopus_manifest.json`：Canopus 轻量模块商店快应用（Cloudflare Pages 主源 + GitHub Releases 备用源，内置 SHA-256 校验）。
           - `hrv_daemon.wasm` & `boot.sh.example`：HRV 后台采集引擎（全部 8 个 `*_hrv_*` 固件已内置 `/quickapp/hrv_daemon.wasm` 开机自启，独立文件仅用于手动热替换 `hrv_daemon.override.wasm`）与开机脚本示例。
           - `vital_flow_cycling_hr_120917345996.bin`：活力骑行快捷表盘（指南针位一键开启心率广播并进入户外骑行）。
           - `ui_boost.wasm` / `cpc_boot_init.wasm` / `canopus_supervisor.elf` / `manager_icon.bin`：独立组件产物（精简/Canopus 固件已内置，普通用户无需单独下载）。

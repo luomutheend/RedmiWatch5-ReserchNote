@@ -1,0 +1,14 @@
+{
+  "name": "canopus_store",
+  "version": "1.0.0",
+  "description": "Lightweight Canopus Module Store QuickApp for REDMI Watch 5 eSIM (o65m)",
+  "private": true,
+  "scripts": {
+    "build": "aiot build",
+    "release": "aiot release",
+    "test": "node --test test/store_core.test.mjs"
+  },
+  "devDependencies": {
+    "aiot-toolkit": "2.0.5"
+  }
+}

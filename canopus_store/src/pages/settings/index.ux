@@ -1,0 +1,202 @@
+<template>
+  <div class="page">
+    <scroll class="scroller" scroll-y="true" bounces="true">
+      <div class="header">
+        <text class="title">下载源设置</text>
+      </div>
+
+      <text class="sec-label">选择策略</text>
+
+      <div
+        class="{{ sourceMode === 'auto' ? 'opt-btn opt-active' : 'opt-btn' }}"
+        onclick="selectMode('auto')"
+      >
+        <text class="opt-title">自动切换 (推荐)</text>
+        <text class="opt-sub">Cloudflare Pages 主源，失败回退 GitHub</text>
+      </div>
+
+      <div
+        class="{{ sourceMode === 'pages' ? 'opt-btn opt-active' : 'opt-btn' }}"
+        onclick="selectMode('pages')"
+      >
+        <text class="opt-title">仅 Cloudflare Pages</text>
+        <text class="opt-sub">{{ pagesBase }}</text>
+      </div>
+
+      <div
+        class="{{ sourceMode === 'github' ? 'opt-btn opt-active' : 'opt-btn' }}"
+        onclick="selectMode('github')"
+      >
+        <text class="opt-title">仅 GitHub Releases</text>
+        <text class="opt-sub">官方 Release 直连备用源</text>
+      </div>
+
+      <div class="action-row">
+        <div class="btn-sec" onclick="onClearCache">
+          <text class="btn-txt">清除缓存</text>
+        </div>
+        <div class="btn-back" onclick="goBack">
+          <text class="btn-txt">返回</text>
+        </div>
+      </div>
+
+      <text class="tip-txt" if="{{ tip }}">{{ tip }}</text>
+    </scroll>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import {
+  DEFAULT_PAGES_BASE,
+  DEFAULT_GITHUB_RELEASE_BASE,
+} from '../../common/store_core.js'
+import {
+  loadPrefs,
+  savePrefs,
+  clearStoreCache,
+} from '../../common/store_io.js'
+
+export default {
+  private: {
+    sourceMode: 'auto',
+    pagesBase: DEFAULT_PAGES_BASE,
+    githubBase: DEFAULT_GITHUB_RELEASE_BASE,
+    tip: '',
+  },
+
+  onInit() {
+    loadPrefs((prefs) => {
+      this.sourceMode = prefs.sourceMode || 'auto'
+      this.pagesBase = prefs.pagesBase || DEFAULT_PAGES_BASE
+      this.githubBase = prefs.githubBase || DEFAULT_GITHUB_RELEASE_BASE
+    })
+  },
+
+  selectMode(mode) {
+    this.sourceMode = mode
+    savePrefs(
+      {
+        sourceMode: mode,
+        pagesBase: this.pagesBase,
+        githubBase: this.githubBase,
+      },
+      (ok) => {
+        this.tip = ok ? '已保存，返回主页刷新生效' : '保存失败'
+      }
+    )
+  },
+
+  onClearCache() {
+    clearStoreCache(() => {
+      this.tip = '已清除本地清单缓存'
+    })
+  },
+
+  goBack() {
+    router.back()
+  },
+}
+</script>
+
+<style>
+.page {
+  width: 432px;
+  height: 100%;
+  background-color: #000000;
+  flex-direction: column;
+}
+
+.scroller {
+  width: 432px;
+  height: 100%;
+  flex-direction: column;
+  padding-left: 24px;
+  padding-right: 24px;
+  padding-top: 28px;
+  padding-bottom: 48px;
+}
+
+.header {
+  width: 384px;
+  margin-bottom: 14px;
+}
+
+.title {
+  font-size: 32px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.sec-label {
+  font-size: 20px;
+  color: #9ca3af;
+  margin-bottom: 10px;
+}
+
+.opt-btn {
+  width: 384px;
+  background-color: #16181d;
+  border-radius: 20px;
+  padding: 16px 18px;
+  margin-bottom: 12px;
+  flex-direction: column;
+  border-width: 2px;
+  border-color: #16181d;
+}
+
+.opt-active {
+  background-color: #0f2940;
+  border-color: #38bdf8;
+}
+
+.opt-title {
+  font-size: 24px;
+  font-weight: bold;
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+
+.opt-sub {
+  font-size: 18px;
+  color: #9ca3af;
+  lines: 2;
+}
+
+.action-row {
+  width: 384px;
+  flex-direction: row;
+  justify-content: space-between;
+  margin-top: 8px;
+  margin-bottom: 12px;
+}
+
+.btn-sec {
+  width: 184px;
+  height: 54px;
+  background-color: #374151;
+  border-radius: 27px;
+  justify-content: center;
+  align-items: center;
+}
+
+.btn-back {
+  width: 184px;
+  height: 54px;
+  background-color: #2563eb;
+  border-radius: 27px;
+  justify-content: center;
+  align-items: center;
+}
+
+.btn-txt {
+  font-size: 24px;
+  color: #ffffff;
+}
+
+.tip-txt {
+  font-size: 20px;
+  color: #34d399;
+  text-align: center;
+}
+</style>

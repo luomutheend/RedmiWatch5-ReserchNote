@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""
+Build Canopus Store static manifest & Cloudflare Pages bundle.
+
+Reads module metadata from `canopus/modules/*/Canopus.toml`, matches built
+`.canopus` binaries from `--modules-dir`, computes exact sizes and SHA-256
+checksums, and writes:
+  1. GitHub Releases fallback manifest (`--github-manifest`, e.g. release_assets/canopus_manifest.json)
+  2. Cloudflare Pages static directory (`--pages-dir`, e.g. pages_dist/) with:
+     - manifest.json
+     - modules/<filename>.canopus
+     - _headers (immutable 1-year CDN cache on /modules/*, 5-min cache on /manifest.json)
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import shutil
+import sys
+from pathlib import Path
+
+try:
+    import tomllib  # Python 3.11+
+except ModuleNotFoundError:  # pragma: no cover
+    tomllib = None
+
+
+MODULE_DISPLAY_META: dict[str, dict[str, object]] = {
+    "scrollbar": {
+        "title": "原生滚动条增强",
+        "description": "解锁系统隐藏原生滚动条，支持自动淡出 / 常驻与 TileView 开关。",
+        "requires_uiboost": False,
+        "order": 10,
+    },
+    "cpu_freq": {
+        "title": "CPU 频率控制",
+        "description": "手表端直调 cpufreq_qos，切换 200/250/333/500 MHz 与动态/常驻策略。",
+        "requires_uiboost": False,
+        "order": 20,
+    },
+    "video_player": {
+        "title": "硬件视频播放器",
+        "description": "调用 Hantro 硬解播放 H.264/AAC 视频，支持 Wi-Fi / 蓝牙网络拉流。",
+        "requires_uiboost": False,
+        "order": 30,
+    },
+}
+
+
+def parse_toml_fallback(path: Path) -> dict:
+    """Minimal fallback parser if running on Python < 3.11 without tomllib."""
+    section = ""
+    out: dict[str, dict[str, object]] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+            out.setdefault(section, {})
+            continue
+        if "=" in line and section:
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip()
+            if (v.startswith('"') and v.endswith('"')) or (v.startswith("'") and v.endswith("'")):
+                out[section][k] = v[1:-1]
+            elif v.isdigit():
+                out[section][k] = int(v)
+    return out
+
+
+def load_canopus_toml(path: Path) -> dict:
+    if tomllib is not None:
+        with path.open("rb") as f:
+            return tomllib.load(f)
+    return parse_toml_fallback(path)
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def find_module_binary(modules_dir: Path, mod_id: str, version: str) -> Path | None:
+    exact = modules_dir / f"{mod_id}-{version}.canopus"
+    if exact.is_file():
+        return exact
+    matches = sorted(modules_dir.glob(f"{mod_id}-*.canopus"))
+    return matches[-1] if matches else None
+
+
+def build_manifest(
+    repo_root: Path,
+    modules_dir: Path,
+    release_tag: str,
+    github_repo: str,
+    pages_base_url: str,
+) -> tuple[dict, list[tuple[dict, Path]]]:
+    toml_files = sorted((repo_root / "canopus" / "modules").glob("*/Canopus.toml"))
+    entries: list[tuple[int, dict, Path]] = []
+
+    gh_base = (
+        f"https://github.com/{github_repo}/releases/download/{release_tag}"
+        if release_tag
+        else f"https://github.com/{github_repo}/releases/latest/download"
+    )
+    pages_base = pages_base_url.rstrip("/") if pages_base_url else ""
+
+    for toml_path in toml_files:
+        data = load_canopus_toml(toml_path)
+        mod = data.get("module", {})
+        mod_id = str(mod.get("id", "")).strip()
+        version = str(mod.get("version", "")).strip()
+        version_code = int(mod.get("version_code", 0) or 0)
+        raw_desc = str(mod.get("description", "")).strip()
+        if not mod_id or not version:
+            continue
+
+        binary = find_module_binary(modules_dir, mod_id, version)
+        if binary is None:
+            print(f"warning: skipping {mod_id} (no .canopus binary found in {modules_dir})", file=sys.stderr)
+            continue
+
+        # Derive actual version from filename if fallback matched an older local binary
+        filename = binary.name
+        stem_prefix = f"{mod_id}-"
+        if filename.startswith(stem_prefix) and filename.endswith(".canopus"):
+            file_ver = filename[len(stem_prefix):-len(".canopus")]
+        else:
+            file_ver = version
+
+        meta = MODULE_DISPLAY_META.get(mod_id, {})
+        size = binary.stat().st_size
+        digest = sha256_file(binary)
+        pages_path = f"modules/{filename}"
+
+        item = {
+            "id": mod_id,
+            "title": str(meta.get("title", mod_id)),
+            "version": file_ver,
+            "version_code": version_code,
+            "description": str(meta.get("description", raw_desc)),
+            "filename": filename,
+            "size": size,
+            "sha256": digest,
+            "pages_path": pages_path,
+            "pages_url": f"{pages_base}/{pages_path}" if pages_base else "",
+            "github_url": f"{gh_base}/{filename}",
+            "requires_uiboost": bool(meta.get("requires_uiboost", False)),
+        }
+        order = int(meta.get("order", 100))
+        entries.append((order, item, binary))
+
+    entries.sort(key=lambda x: (x[0], x[1]["id"]))
+    now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    manifest = {
+        "schema": 1,
+        "target": "redmi-watch-5-esim-3.110.078",
+        "release_tag": release_tag,
+        "updated_at": now_iso,
+        "modules": [item for _, item, _ in entries],
+    }
+    return manifest, [(item, binary) for _, item, binary in entries]
+
+
+def write_pages_bundle(pages_dir: Path, manifest: dict, items: list[tuple[dict, Path]]) -> None:
+    modules_out = pages_dir / "modules"
+    modules_out.mkdir(parents=True, exist_ok=True)
+
+    for item, src_path in items:
+        dst_path = modules_out / item["filename"]
+        shutil.copy2(src_path, dst_path)
+
+    manifest_path = pages_dir / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    headers_content = (
+        "/manifest.json\n"
+        "  Cache-Control: public, max-age=300\n"
+        "  Access-Control-Allow-Origin: *\n"
+        "  X-Content-Type-Options: nosniff\n"
+        "\n"
+        "/modules/*\n"
+        "  Cache-Control: public, max-age=31536000, immutable\n"
+        "  Access-Control-Allow-Origin: *\n"
+        "  X-Content-Type-Options: nosniff\n"
+    )
+    (pages_dir / "_headers").write_text(headers_content, encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build Canopus Store manifest and Cloudflare Pages output")
+    parser.add_argument("--repo-root", default=".", help="Repository root containing canopus/modules/")
+    parser.add_argument("--modules-dir", required=True, help="Directory containing built *.canopus files")
+    parser.add_argument("--release-tag", default="", help="GitHub release tag (e.g. v1.0.17)")
+    parser.add_argument("--github-repo", default="xxvinciaxx/RedmiWatch5-ReserchNote", help="GitHub owner/repo")
+    parser.add_argument("--pages-base-url", default="https://canopus-store.pages.dev", help="Cloudflare Pages base URL")
+    parser.add_argument("--github-manifest", default="", help="Output path for GitHub Releases canopus_manifest.json")
+    parser.add_argument("--pages-dir", default="", help="Output directory for Cloudflare Pages static bundle")
+    args = parser.parse_args()
+
+    repo_root = Path(args.repo_root).resolve()
+    modules_dir = Path(args.modules_dir).resolve()
+    if not modules_dir.is_dir():
+        print(f"error: modules dir not found: {modules_dir}", file=sys.stderr)
+        return 1
+
+    manifest, items = build_manifest(
+        repo_root=repo_root,
+        modules_dir=modules_dir,
+        release_tag=args.release_tag,
+        github_repo=args.github_repo,
+        pages_base_url=args.pages_base_url,
+    )
+    if not items:
+        print(f"error: no matching .canopus modules found in {modules_dir}", file=sys.stderr)
+        return 1
+
+    if args.github_manifest:
+        gh_out = Path(args.github_manifest)
+        gh_out.parent.mkdir(parents=True, exist_ok=True)
+        gh_out.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        print(f"wrote GitHub manifest: {gh_out} ({len(items)} modules)")
+
+    if args.pages_dir:
+        pages_dir = Path(args.pages_dir)
+        write_pages_bundle(pages_dir, manifest, items)
+        print(f"wrote Cloudflare Pages bundle: {pages_dir} ({len(items)} modules)")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

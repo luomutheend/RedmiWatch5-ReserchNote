@@ -1,0 +1,10 @@
+<script>
+export default {
+  onCreate() {
+    console.info('Canopus Store v1.0.0 onCreate')
+  },
+  onDestroy() {
+    console.info('Canopus Store onDestroy')
+  },
+}
+</script>

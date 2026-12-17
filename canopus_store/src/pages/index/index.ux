@@ -1,0 +1,383 @@
+<template>
+  <div class="page">
+    <scroll class="scroller" scroll-y="true" bounces="true">
+      <div class="header">
+        <text class="title">模块商店</text>
+        <text class="badge">{{ sourceLabel }}</text>
+      </div>
+
+      <div class="toolbar">
+        <div class="btn-mini" onclick="refreshList">
+          <text class="btn-mini-txt">{{ loading ? '刷新中' : '刷新' }}</text>
+        </div>
+        <div class="btn-mini" onclick="openSettings">
+          <text class="btn-mini-txt">源设置</text>
+        </div>
+      </div>
+
+      <div class="status-box" if="{{ statusMsg }}">
+        <text class="status-txt">{{ statusMsg }}</text>
+      </div>
+
+      <div class="empty-box" if="{{ !loading && modules.length === 0 }}">
+        <text class="empty-txt">暂无可用模块</text>
+        <text class="empty-sub">请确保手表已联网（Wi-Fi 或蓝牙网络）后点击刷新</text>
+      </div>
+
+      <div class="card" for="{{ (idx, item) in modules }}" tid="id">
+        <div class="card-top">
+          <text class="mod-title">{{ item.title }}</text>
+          <text class="mod-ver">v{{ item.version }}</text>
+        </div>
+
+        <text class="mod-desc">{{ item.description }}</text>
+
+        <div class="meta-row">
+          <text class="meta-txt">{{ item.sizeLabel }}</text>
+          <text class="meta-tag" if="{{ item.installedVer }}">已装 v{{ item.installedVer }}</text>
+          <text class="meta-tag-warn" if="{{ item.requires_uiboost }}">需升频固件</text>
+        </div>
+
+        <div
+          class="{{ busyId === item.id ? 'act-btn act-btn-busy' : 'act-btn' }}"
+          onclick="installModule(item)"
+        >
+          <text class="act-txt">{{ getBtnText(item) }}</text>
+        </div>
+      </div>
+
+      <div class="footer">
+        <text class="footer-txt">校验通过后暂存于 stage/&lt;id&gt;.canopus</text>
+        <text class="footer-txt" if="{{ releaseTag }}">版本 {{ releaseTag }}</text>
+      </div>
+    </scroll>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import vibrator from '@system.vibrator'
+import { formatBytes } from '../../common/store_core.js'
+import {
+  loadPrefs,
+  readStoreStatus,
+  readCachedManifest,
+  fetchManifestWithFallback,
+  downloadAndStageModule,
+} from '../../common/store_io.js'
+
+export default {
+  private: {
+    prefs: null,
+    activeSource: null,
+    sourceLabel: '准备中',
+    releaseTag: '',
+    loading: false,
+    busyId: '',
+    statusMsg: '',
+    installedMap: {},
+    stagedIds: {},
+    modules: [],
+  },
+
+  onShow() {
+    loadPrefs((prefs) => {
+      this.prefs = prefs
+      readStoreStatus((st) => {
+        this.installedMap = (st && st.installed) || {}
+        if (this.modules.length === 0) {
+          readCachedManifest((cached) => {
+            if (cached && cached.modules && cached.modules.length > 0) {
+              this.applyManifest(cached, '本地缓存')
+            }
+            this.refreshList()
+          })
+        } else {
+          this.refreshInstalledFlags()
+        }
+      })
+    })
+  },
+
+  applyManifest(manifest, label) {
+    this.sourceLabel = label || '在线'
+    this.releaseTag = manifest.release_tag || ''
+    const installed = this.installedMap || {}
+    this.modules = (manifest.modules || []).map((m) =>
+      Object.assign({}, m, {
+        sizeLabel: formatBytes(m.size),
+        installedVer: installed[m.id] || '',
+      })
+    )
+  },
+
+  refreshInstalledFlags() {
+    const installed = this.installedMap || {}
+    this.modules = this.modules.map((m) =>
+      Object.assign({}, m, {
+        installedVer: installed[m.id] || '',
+      })
+    )
+  },
+
+  refreshList() {
+    if (this.loading) return
+    this.loading = true
+    this.statusMsg = '正在拉取模块清单...'
+    fetchManifestWithFallback(this.prefs, (res) => {
+      this.loading = false
+      if (res && res.ok) {
+        this.activeSource = res.activeSource
+        this.applyManifest(res.manifest, res.activeSource ? res.activeSource.label : '在线')
+        this.statusMsg = `已同步 ${this.modules.length} 个模块 (${this.sourceLabel})`
+      } else {
+        this.statusMsg = `刷新失败: ${(res && res.error) || '网络异常'}`
+      }
+    })
+  },
+
+  getBtnText(item) {
+    if (this.busyId === item.id) return '处理中...'
+    if (this.stagedIds[item.id]) return '已校验暂存 (重下)'
+    if (item.installedVer && item.installedVer === item.version) return '重新下载'
+    if (item.installedVer) return '下载更新'
+    return '下载并校验'
+  },
+
+  installModule(item) {
+    if (!item || this.busyId) return
+    this.busyId = item.id
+    this.statusMsg = `${item.title}: 准备下载...`
+
+    downloadAndStageModule(
+      item,
+      this.activeSource,
+      this.prefs,
+      (msg) => {
+        this.statusMsg = `${item.title}: ${msg}`
+      },
+      (res) => {
+        this.busyId = ''
+        if (res && res.ok) {
+          this.stagedIds = Object.assign({}, this.stagedIds, { [item.id]: true })
+          this.statusMsg = `${item.title} 校验通过 (${res.source}, ${formatBytes(res.size)})`
+          try {
+            vibrator.vibrate({ mode: 'short' })
+          } catch (e) {}
+        } else {
+          this.statusMsg = `${item.title} 失败: ${(res && res.error) || '未知错误'}`
+        }
+      }
+    )
+  },
+
+  openSettings() {
+    router.push({ uri: 'pages/settings' })
+  },
+}
+</script>
+
+<style>
+.page {
+  width: 432px;
+  height: 100%;
+  background-color: #000000;
+  flex-direction: column;
+}
+
+.scroller {
+  width: 432px;
+  height: 100%;
+  flex-direction: column;
+  padding-left: 24px;
+  padding-right: 24px;
+  padding-top: 28px;
+  padding-bottom: 48px;
+}
+
+.header {
+  width: 384px;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.title {
+  font-size: 32px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.badge {
+  font-size: 20px;
+  color: #38bdf8;
+  background-color: #0f2940;
+  padding-left: 12px;
+  padding-right: 12px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  border-radius: 14px;
+}
+
+.toolbar {
+  width: 384px;
+  flex-direction: row;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.btn-mini {
+  width: 184px;
+  height: 52px;
+  background-color: #1c1f26;
+  border-radius: 26px;
+  justify-content: center;
+  align-items: center;
+}
+
+.btn-mini-txt {
+  font-size: 24px;
+  color: #e5e7eb;
+}
+
+.status-box {
+  width: 384px;
+  background-color: #111827;
+  border-radius: 16px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+}
+
+.status-txt {
+  font-size: 20px;
+  color: #93c5fd;
+  lines: 3;
+}
+
+.empty-box {
+  width: 384px;
+  padding: 28px 16px;
+  background-color: #14161a;
+  border-radius: 20px;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.empty-txt {
+  font-size: 26px;
+  color: #e5e7eb;
+  margin-bottom: 8px;
+}
+
+.empty-sub {
+  font-size: 20px;
+  color: #9ca3af;
+  text-align: center;
+}
+
+.card {
+  width: 384px;
+  background-color: #16181d;
+  border-radius: 22px;
+  padding: 18px;
+  margin-bottom: 14px;
+  flex-direction: column;
+}
+
+.card-top {
+  width: 348px;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.mod-title {
+  font-size: 26px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.mod-ver {
+  font-size: 20px;
+  color: #34d399;
+}
+
+.mod-desc {
+  font-size: 20px;
+  color: #9ca3af;
+  lines: 3;
+  margin-bottom: 10px;
+}
+
+.meta-row {
+  width: 348px;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.meta-txt {
+  font-size: 18px;
+  color: #6b7280;
+  margin-right: 12px;
+}
+
+.meta-tag {
+  font-size: 18px;
+  color: #34d399;
+  background-color: #064e3b;
+  padding-left: 8px;
+  padding-right: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 8px;
+  margin-right: 8px;
+}
+
+.meta-tag-warn {
+  font-size: 18px;
+  color: #fbbf24;
+  background-color: #451a03;
+  padding-left: 8px;
+  padding-right: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-radius: 8px;
+}
+
+.act-btn {
+  width: 348px;
+  height: 56px;
+  background-color: #2563eb;
+  border-radius: 28px;
+  justify-content: center;
+  align-items: center;
+}
+
+.act-btn-busy {
+  background-color: #374151;
+}
+
+.act-txt {
+  font-size: 24px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.footer {
+  width: 384px;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 8px;
+  padding-bottom: 24px;
+}
+
+.footer-txt {
+  font-size: 18px;
+  color: #6b7280;
+  margin-bottom: 4px;
+}
+</style>
