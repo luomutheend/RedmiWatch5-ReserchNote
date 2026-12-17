@@ -568,6 +568,9 @@ pub fn build_u_sh(
             "if [ ! -d /data/canopus ]; then",
             "  mkdir /data/canopus",
             "fi",
+            "if [ ! -d /data/canopus/inbox ]; then",
+            "  mkdir /data/canopus/inbox",
+            "fi",
         ]);
 
         if has_canopus_icon {
@@ -1142,6 +1145,7 @@ mod tests {
         assert!(canopus_clean.contains("/tmp/.u_safe_mode"));
         assert!(canopus_clean.contains("/data/.boot_s2"));
         assert!(canopus_clean.contains("/quickapp/canopus_store_bridge.wasm"));
+        assert!(canopus_clean.contains("mkdir /data/canopus/inbox"));
         assert!(canopus_clean.contains("sleep 15\n"));
         assert!(!canopus_clean.contains("ui_boost.wasm"));
         assert!(canopus_clean.contains("manager_icon.bin"));

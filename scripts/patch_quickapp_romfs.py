@@ -420,6 +420,9 @@ def _build_u_sh(
                 "if [ ! -d /data/canopus ]; then",
                 "  mkdir /data/canopus",
                 "fi",
+                "if [ ! -d /data/canopus/inbox ]; then",
+                "  mkdir /data/canopus/inbox",
+                "fi",
             ]
         )
         if has_canopus_icon:
