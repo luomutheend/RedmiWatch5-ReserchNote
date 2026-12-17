@@ -8,7 +8,7 @@
 
 import { sha256Hex } from './sha256.js'
 
-export const DEFAULT_PAGES_BASE = 'https://canopus-store.pages.dev'
+export const DEFAULT_PAGES_BASE = 'https://canopus-store-o65m.pages.dev'
 export const DEFAULT_GITHUB_RELEASE_BASE =
   'https://github.com/xxvinciaxx/RedmiWatch5-ReserchNote/releases/latest/download'
 

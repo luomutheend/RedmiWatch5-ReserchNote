@@ -204,7 +204,7 @@ def main() -> int:
     parser.add_argument("--modules-dir", required=True, help="Directory containing built *.canopus files")
     parser.add_argument("--release-tag", default="", help="GitHub release tag (e.g. v1.0.17)")
     parser.add_argument("--github-repo", default="xxvinciaxx/RedmiWatch5-ReserchNote", help="GitHub owner/repo")
-    parser.add_argument("--pages-base-url", default="https://canopus-store.pages.dev", help="Cloudflare Pages base URL")
+    parser.add_argument("--pages-base-url", default="https://canopus-store-o65m.pages.dev", help="Cloudflare Pages base URL")
     parser.add_argument("--github-manifest", default="", help="Output path for GitHub Releases canopus_manifest.json")
     parser.add_argument("--pages-dir", default="", help="Output directory for Cloudflare Pages static bundle")
     args = parser.parse_args()

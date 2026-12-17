@@ -398,7 +398,7 @@ jobs:
 
       - name: Build Canopus Store manifest & Cloudflare Pages bundle
         env:
-          PAGES_BASE_URL: ${{ vars.CANOPUS_PAGES_URL || 'https://canopus-store.pages.dev' }}
+          PAGES_BASE_URL: ${{ vars.CANOPUS_PAGES_URL || 'https://canopus-store-o65m.pages.dev' }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
@@ -434,7 +434,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy pages_dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT || 'canopus-store' }} --branch=main
+          command: pages deploy pages_dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT || 'canopus-store-o65m' }} --branch=main
 
       - name: Compute SHA-256 checksums
         working-directory: release_assets
