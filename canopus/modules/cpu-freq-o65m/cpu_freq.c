@@ -1,5 +1,5 @@
 /*
- * cpu_freq.c (v1.3.0) — Selectable 200 / 250 / 333 / 500 MHz Wake CPU Frequency Module
+ * cpu_freq.c (v1.3.1) — Selectable 200 / 250 / 333 / 500 MHz Wake CPU Frequency Module
  * Target: REDMI Watch 5 eSIM (miwear.watch.o65m, FW 3.110.078)
  *
  * Works together with the zero-wakelock WAMR daemon `ui_boost.wasm` (v2.2):
@@ -20,7 +20,7 @@
 #include "canopus_veneer.h"
 
 #define CPU_FREQ_MODULE_ID      "cpu_freq"
-#define CPU_FREQ_MODULE_VERSION "1.3.0"
+#define CPU_FREQ_MODULE_VERSION "1.3.1"
 
 /* Verified NuttX VFS open() flags on o65m (NOT Linux values). */
 #define NUTTX_O_RDONLY 0x0001
@@ -77,6 +77,7 @@ static struct {
     uint32_t daemon_online;
     uint32_t daemon_active_mhz;
     int32_t  fg_timer_id;
+    int32_t  screen_sub_id;
     uint32_t last_fg_ms;
     void    *qos_req;
     uint32_t qos_mhz;
@@ -88,6 +89,7 @@ static struct {
     0u,
     0u,
     0u,
+    -1,
     -1,
     0u,
     0,
@@ -326,9 +328,30 @@ static void on_fg_tick(const struct canopus_context_v1 *ctx, int32_t timer_id, v
     s_state.last_fg_ms = now;
 }
 
+static void on_screen_state(const struct canopus_context_v1 *ctx, const char *topic,
+                            const void *payload, uint32_t len, void *user_data)
+{
+    uint8_t st;
+    (void)ctx;
+    (void)topic;
+    (void)user_data;
+    if (payload == 0 || len < 1u) return;
+    st = ((const uint8_t *)payload)[0];
+    if (st != CANOPUS_SCREEN_ON) {
+        /* Release native cpufreq_qos immediately on screen-off / AOD so short
+         * (<1.8 s) wakes can never leak a 250/500 MHz vote across sleep. */
+        native_qos_release();
+    }
+}
+
 static void start_fg_wake_timer(const struct canopus_context_v1 *ctx)
 {
-    if (ctx == 0 || ctx->time == 0 || ctx->time->timer_create == 0 ||
+    if (ctx == 0) return;
+    if (s_state.screen_sub_id < 0 && ctx->bus != 0 && ctx->bus->subscribe != 0) {
+        s_state.screen_sub_id = ctx->bus->subscribe(
+            ctx, CANOPUS_BUS_TOPIC_SCREEN, on_screen_state, 0);
+    }
+    if (ctx->time == 0 || ctx->time->timer_create == 0 ||
         ctx->time->timer_start == 0) {
         return;
     }
@@ -342,16 +365,23 @@ static void start_fg_wake_timer(const struct canopus_context_v1 *ctx)
 
 static void stop_fg_wake_timer(const struct canopus_context_v1 *ctx)
 {
-    if (s_state.fg_timer_id < 0) return;
-    if (ctx != 0 && ctx->time != 0) {
-        if (ctx->time->timer_stop != 0) {
-            (void)ctx->time->timer_stop(ctx, s_state.fg_timer_id);
+    if (s_state.screen_sub_id >= 0) {
+        if (ctx != 0 && ctx->bus != 0 && ctx->bus->unsubscribe != 0) {
+            (void)ctx->bus->unsubscribe(ctx, s_state.screen_sub_id);
         }
-        if (ctx->time->timer_destroy != 0) {
-            (void)ctx->time->timer_destroy(ctx, s_state.fg_timer_id);
-        }
+        s_state.screen_sub_id = -1;
     }
-    s_state.fg_timer_id = -1;
+    if (s_state.fg_timer_id >= 0) {
+        if (ctx != 0 && ctx->time != 0) {
+            if (ctx->time->timer_stop != 0) {
+                (void)ctx->time->timer_stop(ctx, s_state.fg_timer_id);
+            }
+            if (ctx->time->timer_destroy != 0) {
+                (void)ctx->time->timer_destroy(ctx, s_state.fg_timer_id);
+            }
+        }
+        s_state.fg_timer_id = -1;
+    }
     s_state.last_fg_ms = 0u;
     native_qos_release();
 }
