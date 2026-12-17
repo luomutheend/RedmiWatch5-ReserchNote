@@ -548,6 +548,7 @@ enum RomfsKind {
     DebloatUiBoostWithHrv,
     DebloatUiBoostCanopusWithHrv,
     StockUiBoostCanopusWithHrv,
+    DebloatUiBoostCanopusNoHrv,
     DebloatCanopusCleanNoHrv,
 }
 
@@ -638,6 +639,7 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
         RomfsKind::DebloatUiBoostWithHrv,
         RomfsKind::DebloatUiBoostCanopusWithHrv,
         RomfsKind::StockUiBoostCanopusWithHrv,
+        RomfsKind::DebloatUiBoostCanopusNoHrv,
         RomfsKind::DebloatCanopusCleanNoHrv,
     ];
 
@@ -705,6 +707,16 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
                             canopus_store_bridge_wasm_path: args.store_bridge.clone(),
                             ..Default::default()
                         },
+                        RomfsKind::DebloatUiBoostCanopusNoHrv => RomfsTransformOptions {
+                            debloat: true,
+                            ui_boost_wasm_path: Some(args.ui_boost.clone()),
+                            hrv_daemon_wasm_path: None,
+                            canopus_supervisor_path: Some(args.canopus_supervisor.clone()),
+                            canopus_icon_path: Some(args.canopus_icon.clone()),
+                            canopus_init_wasm_path: Some(args.canopus_init.clone()),
+                            canopus_store_bridge_wasm_path: args.store_bridge.clone(),
+                            ..Default::default()
+                        },
                         RomfsKind::DebloatCanopusCleanNoHrv => RomfsTransformOptions {
                             debloat: true,
                             hrv_daemon_wasm_path: None,
@@ -729,11 +741,11 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
     let romfs_entries = romfs_entries_res?;
 
     println!(
-        "Patched & pre-compressed 7 unique AP + 1 Sensor + 5 ROMFS blobs in {:.2}s",
+        "Patched & pre-compressed 7 unique AP + 1 Sensor + 6 ROMFS blobs in {:.2}s",
         t_patch.elapsed().as_secs_f64()
     );
 
-    // 3. Assemble & verify all 9 OTA .zip variants in parallel using zero-copy raw_copy_file
+    // 3. Assemble & verify all 10 OTA .zip variants in parallel using zero-copy raw_copy_file
     let t_pack = Instant::now();
     let variants = [
         VariantSpec {
@@ -771,6 +783,12 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
             ap_kind: ApKind::CanopusGnssNoHr,
             patch_sensor: true,
             romfs_kind: RomfsKind::StockUiBoostCanopusWithHrv,
+        },
+        VariantSpec {
+            filename: "3.110.078_o65m_debloat_canopus_gnss_mod.zip",
+            ap_kind: ApKind::CanopusGnssNoHr,
+            patch_sensor: true,
+            romfs_kind: RomfsKind::DebloatUiBoostCanopusNoHrv,
         },
         VariantSpec {
             filename: "3.110.078_o65m_debloat_canopus_clean_mod.zip",

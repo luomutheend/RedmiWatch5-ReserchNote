@@ -47,6 +47,12 @@ MODULE_DISPLAY_META: dict[str, dict[str, object]] = {
         "requires_uiboost": False,
         "order": 30,
     },
+    "hrv_engine": {
+        "title": "HRV 监测引擎",
+        "description": "原生双通道 PPG 心率变异性与恢复力引擎，兼容无内置 HRV 的固件，自动联动 HRV 快应用且不与内置引擎冲突。",
+        "requires_uiboost": False,
+        "order": 40,
+    },
 }
 
 
