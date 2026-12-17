@@ -504,7 +504,7 @@ pub fn build_u_sh(
     has_hrv_daemon: bool,
     has_store_bridge: bool,
 ) -> Vec<u8> {
-    if has_ui_boost && !has_canopus && !has_hrv_daemon {
+    if has_ui_boost && !has_canopus && !has_hrv_daemon && !has_store_bridge {
         return b"sleep 12\niwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &\n".to_vec();
     }
 
@@ -524,14 +524,112 @@ pub fn build_u_sh(
         lines.push("echo 1 > /tmp/.store_bridge_started");
     }
 
+    // Phase 1 (t=12s/15s): Wait for /data & system services to settle before touching strike files
     if has_ui_boost {
-        lines.extend_from_slice(&[
-            "sleep 12",
-            "iwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &",
-            "sleep 3",
-        ]);
+        lines.push("sleep 12");
     } else {
         lines.push("sleep 15");
+    }
+
+    // Global 3-strike bootloop circuit breaker (NuttX NSH <= 2 nested ifs):
+    // 2 consecutive crashes/watchdogs before t=90s trip Safe Mode on boot #3,
+    // disabling ALL third-party components so the watch boots stock-clean and never bricks.
+    lines.extend_from_slice(&[
+        "if [ -f /tmp/.u_safe_mode ]; then",
+        "  rm /tmp/.u_safe_mode",
+        "fi",
+        "if [ -f /tmp/.u_hrv_ran ]; then",
+        "  rm /tmp/.u_hrv_ran",
+        "fi",
+        "if [ -f /data/.boot_s2 ]; then",
+        "  echo 1 > /tmp/.u_safe_mode",
+        "  echo \"bootloop detected: all third-party mods disabled for this boot\" > /data/safe_mode.log",
+        "fi",
+        "if [ -f /data/.boot_s1 ]; then",
+        "  echo 1 > /data/.boot_s2",
+        "fi",
+        "echo 1 > /data/.boot_s1",
+    ]);
+
+    if has_ui_boost {
+        lines.extend_from_slice(&[
+            "if [ ! -f /tmp/.u_safe_mode ]; then",
+            "  if [ ! -f /data/no_uiboost ]; then",
+            "    iwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &",
+            "  fi",
+            "fi",
+            "sleep 3",
+        ]);
+    }
+
+    // Phase 2 (t=15s): Load Canopus core so launcher/modules are ready right away
+    if has_canopus {
+        lines.extend_from_slice(&[
+            "if [ ! -d /data/canopus ]; then",
+            "  mkdir /data/canopus",
+            "fi",
+        ]);
+
+        if has_canopus_icon {
+            lines.extend_from_slice(&[
+                "if [ ! -f /data/canopus/manager_icon.bin ]; then",
+                "  cp /quickapp/manager_icon.bin /data/canopus/manager_icon.bin",
+                "fi",
+            ]);
+        }
+
+        lines.extend_from_slice(&[
+            "if [ -f /tmp/.u_canopus_go ]; then",
+            "  rm /tmp/.u_canopus_go",
+            "fi",
+            "if [ ! -f /tmp/.u_safe_mode ]; then",
+            "  if [ ! -f /data/no_canopus ]; then",
+            "    echo 1 > /tmp/.u_canopus_go",
+            "  fi",
+            "fi",
+            "if [ -f /tmp/.u_canopus_go ]; then",
+            "  if [ -f /data/canopus/.loading ]; then",
+            "    echo \"canopus: previous boot crashed during load, skipping\" > /data/canopus/boot.log",
+            "    rm /tmp/.u_canopus_go",
+            "  fi",
+            "fi",
+            "if [ -f /tmp/.u_canopus_go ]; then",
+            "  echo 1 > /data/canopus/.loading",
+            "  echo \"canopus: boot start\" > /data/canopus/boot.log",
+            "  if [ -f /data/canopus/supervisor.elf ]; then",
+            "    insmod /data/canopus/supervisor.elf canopus_supervisor >> /data/canopus/boot.log",
+            "  else",
+            "    insmod /quickapp/canopus_supervisor.elf canopus_supervisor >> /data/canopus/boot.log",
+            "  fi",
+        ]);
+
+        if has_canopus_init {
+            lines.extend_from_slice(&[
+                "  if [ -f /data/canopus/cpc_boot_init.wasm ]; then",
+                "    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                "  else",
+                "    iwasm --interp --heap-size=16384 /quickapp/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                "  fi",
+            ]);
+        } else {
+            lines.extend_from_slice(&[
+                "  if [ -f /data/canopus/cpc_boot_init.wasm ]; then",
+                "    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                "  fi",
+            ]);
+        }
+
+        lines.extend_from_slice(&[
+            "  rm /data/canopus/.loading",
+            "  rm /tmp/.u_canopus_go",
+            "fi",
+        ]);
+    }
+
+    // Phase 3 (t=45s): Stagger non-critical background WASM daemons by +30s
+    // so users always have a 45-second rescue window (OronBox/RPK/debug bridge) after boot.
+    if has_hrv_daemon || has_store_bridge {
+        lines.push("sleep 30");
     }
 
     if has_hrv_daemon {
@@ -545,92 +643,73 @@ pub fn build_u_sh(
             "if [ ! -d /data/quickapp/files/com.hrv.o65m ]; then",
             "  mkdir /data/quickapp/files/com.hrv.o65m",
             "fi",
-            "if [ ! -f /data/no_hrv ]; then",
+            "if [ -f /tmp/.u_hrv_go ]; then",
+            "  rm /tmp/.u_hrv_go",
+            "fi",
+            "if [ ! -f /tmp/.u_safe_mode ]; then",
+            "  if [ ! -f /data/no_hrv ]; then",
+            "    echo 1 > /tmp/.u_hrv_go",
+            "  fi",
+            "fi",
+            "if [ -f /tmp/.u_hrv_go ]; then",
+            "  if [ -f /data/quickapp/files/com.hrv.o65m/.hrv_loading ]; then",
+            "    rm /tmp/.u_hrv_go",
+            "  fi",
+            "fi",
+            "if [ -f /tmp/.u_hrv_go ]; then",
+            "  echo 1 > /data/quickapp/files/com.hrv.o65m/.hrv_loading",
+            "  echo 1 > /tmp/.u_hrv_ran",
             "  if [ -f /data/quickapp/files/com.hrv.o65m/hrv_daemon.override.wasm ]; then",
             "    iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.override.wasm > /dev/null &",
             "  else",
             "    iwasm --interp --heap-size=65536 /quickapp/hrv_daemon.wasm > /dev/null &",
             "  fi",
+            "  rm /tmp/.u_hrv_go",
             "fi",
         ]);
     }
-
-    if !has_canopus {
-        let mut s = lines.join("\n");
-        s.push('\n');
-        return s.into_bytes();
-    }
-
-    lines.extend_from_slice(&[
-        "if [ ! -d /data/canopus ]; then",
-        "  mkdir /data/canopus",
-        "fi",
-    ]);
-
-    if has_canopus_icon {
-        lines.extend_from_slice(&[
-            "if [ ! -f /data/canopus/manager_icon.bin ]; then",
-            "  cp /quickapp/manager_icon.bin /data/canopus/manager_icon.bin",
-            "fi",
-        ]);
-    }
-
-    lines.extend_from_slice(&[
-        "if [ -f /tmp/.u_canopus_go ]; then",
-        "  rm /tmp/.u_canopus_go",
-        "fi",
-        "if [ ! -f /data/no_canopus ]; then",
-        "  echo 1 > /tmp/.u_canopus_go",
-        "fi",
-        "if [ -f /tmp/.u_canopus_go ]; then",
-        "  if [ -f /data/canopus/.loading ]; then",
-        "    echo \"canopus: previous boot crashed during load, skipping\" > /data/canopus/boot.log",
-        "    rm /tmp/.u_canopus_go",
-        "  fi",
-        "fi",
-        "if [ -f /tmp/.u_canopus_go ]; then",
-        "  echo 1 > /data/canopus/.loading",
-        "  echo \"canopus: boot start\" > /data/canopus/boot.log",
-        "  if [ -f /data/canopus/supervisor.elf ]; then",
-        "    insmod /data/canopus/supervisor.elf canopus_supervisor >> /data/canopus/boot.log",
-        "  else",
-        "    insmod /quickapp/canopus_supervisor.elf canopus_supervisor >> /data/canopus/boot.log",
-        "  fi",
-    ]);
-
-    if has_canopus_init {
-        lines.extend_from_slice(&[
-            "  if [ -f /data/canopus/cpc_boot_init.wasm ]; then",
-            "    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/canopus/boot.log",
-            "  else",
-            "    iwasm --interp --heap-size=16384 /quickapp/cpc_boot_init.wasm >> /data/canopus/boot.log",
-            "  fi",
-        ]);
-    } else {
-        lines.extend_from_slice(&[
-            "  if [ -f /data/canopus/cpc_boot_init.wasm ]; then",
-            "    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/canopus/boot.log",
-            "  fi",
-        ]);
-    }
-
-    lines.extend_from_slice(&[
-        "  rm /data/canopus/.loading",
-        "  rm /tmp/.u_canopus_go",
-        "fi",
-    ]);
 
     if has_store_bridge {
         lines.extend_from_slice(&[
-            "if [ ! -f /data/no_canopus_store ]; then",
+            "if [ -f /tmp/.u_store_go ]; then",
+            "  rm /tmp/.u_store_go",
+            "fi",
+            "if [ ! -f /tmp/.u_safe_mode ]; then",
+            "  if [ ! -f /data/no_canopus_store ]; then",
+            "    echo 1 > /tmp/.u_store_go",
+            "  fi",
+            "fi",
+            "if [ -f /tmp/.u_store_go ]; then",
             "  if [ -f /data/canopus/canopus_store_bridge.wasm ]; then",
             "    iwasm --interp --heap-size=16384 /data/canopus/canopus_store_bridge.wasm >> /data/canopus/boot.log &",
             "  else",
             "    iwasm --interp --heap-size=16384 /quickapp/canopus_store_bridge.wasm >> /data/canopus/boot.log &",
             "  fi",
+            "  rm /tmp/.u_store_go",
             "fi",
         ]);
     }
+
+    // Phase 4 (t=90s normal / t=55s safe mode): Clear strike markers after surviving healthy uptime
+    lines.extend_from_slice(&[
+        "if [ -f /tmp/.u_safe_mode ]; then",
+        "  sleep 10",
+        "else",
+        "  sleep 45",
+        "fi",
+        "if [ -f /tmp/.u_hrv_ran ]; then",
+        "  if [ -f /data/quickapp/files/com.hrv.o65m/.hrv_loading ]; then",
+        "    rm /data/quickapp/files/com.hrv.o65m/.hrv_loading",
+        "  fi",
+        "  rm /tmp/.u_hrv_ran",
+        "fi",
+        "if [ -f /data/.boot_s1 ]; then",
+        "  rm /data/.boot_s1",
+        "fi",
+        "if [ -f /data/.boot_s2 ]; then",
+        "  rm /data/.boot_s2",
+        "fi",
+    ]);
 
     let mut s = lines.join("\n");
     s.push('\n');
@@ -1057,6 +1136,9 @@ mod tests {
         assert!(canopus_clean.contains("echo 1 > /tmp/.hrv_started\n"));
         assert!(canopus_clean.contains("/quickapp/hrv_daemon.wasm"));
         assert!(canopus_clean.contains("mkdir /data/quickapp/files/com.hrv.o65m"));
+        assert!(canopus_clean.contains(".hrv_loading"));
+        assert!(canopus_clean.contains("/tmp/.u_safe_mode"));
+        assert!(canopus_clean.contains("/data/.boot_s2"));
         assert!(canopus_clean.contains("/quickapp/canopus_store_bridge.wasm"));
         assert!(canopus_clean.contains("sleep 15\n"));
         assert!(!canopus_clean.contains("ui_boost.wasm"));

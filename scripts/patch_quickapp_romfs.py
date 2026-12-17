@@ -357,12 +357,13 @@ def _build_u_sh(
     has_canopus_icon: bool,
     has_canopus_init: bool,
     has_hrv_daemon: bool = False,
+    has_store_bridge: bool = False,
 ) -> bytes:
     """Build `/quickapp/u.sh` with <= 2 nested `if` levels for NuttX NSH."""
-    if has_ui_boost and not has_canopus and not has_hrv_daemon:
+    if has_ui_boost and not has_canopus and not has_hrv_daemon and not has_store_bridge:
         return b"sleep 12\niwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &\n"
 
-    lines: List[str] = []
+    lines = []
     if has_hrv_daemon:
         lines.extend(
             [
@@ -374,17 +375,115 @@ def _build_u_sh(
         )
     if has_canopus:
         lines.append("echo 1 > /tmp/.canopus_started")
+    if has_store_bridge:
+        lines.append("echo 1 > /tmp/.store_bridge_started")
+
+    if has_ui_boost:
+        lines.append("sleep 12")
+    else:
+        lines.append("sleep 15")
+
+    lines.extend(
+        [
+            "if [ -f /tmp/.u_safe_mode ]; then",
+            "  rm /tmp/.u_safe_mode",
+            "fi",
+            "if [ -f /tmp/.u_hrv_ran ]; then",
+            "  rm /tmp/.u_hrv_ran",
+            "fi",
+            "if [ -f /data/.boot_s2 ]; then",
+            "  echo 1 > /tmp/.u_safe_mode",
+            '  echo "bootloop detected: all third-party mods disabled for this boot" > /data/safe_mode.log',
+            "fi",
+            "if [ -f /data/.boot_s1 ]; then",
+            "  echo 1 > /data/.boot_s2",
+            "fi",
+            "echo 1 > /data/.boot_s1",
+        ]
+    )
 
     if has_ui_boost:
         lines.extend(
             [
-                "sleep 12",
-                "iwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &",
+                "if [ ! -f /tmp/.u_safe_mode ]; then",
+                "  if [ ! -f /data/no_uiboost ]; then",
+                "    iwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &",
+                "  fi",
+                "fi",
                 "sleep 3",
             ]
         )
-    else:
-        lines.append("sleep 15")
+
+    if has_canopus:
+        lines.extend(
+            [
+                "if [ ! -d /data/canopus ]; then",
+                "  mkdir /data/canopus",
+                "fi",
+            ]
+        )
+        if has_canopus_icon:
+            lines.extend(
+                [
+                    "if [ ! -f /data/canopus/manager_icon.bin ]; then",
+                    "  cp /quickapp/manager_icon.bin /data/canopus/manager_icon.bin",
+                    "fi",
+                ]
+            )
+        lines.extend(
+            [
+                "if [ -f /tmp/.u_canopus_go ]; then",
+                "  rm /tmp/.u_canopus_go",
+                "fi",
+                "if [ ! -f /tmp/.u_safe_mode ]; then",
+                "  if [ ! -f /data/no_canopus ]; then",
+                "    echo 1 > /tmp/.u_canopus_go",
+                "  fi",
+                "fi",
+                "if [ -f /tmp/.u_canopus_go ]; then",
+                "  if [ -f /data/canopus/.loading ]; then",
+                '    echo "canopus: previous boot crashed during load, skipping" > /data/canopus/boot.log',
+                "    rm /tmp/.u_canopus_go",
+                "  fi",
+                "fi",
+                "if [ -f /tmp/.u_canopus_go ]; then",
+                "  echo 1 > /data/canopus/.loading",
+                '  echo "canopus: boot start" > /data/canopus/boot.log',
+                "  if [ -f /data/canopus/supervisor.elf ]; then",
+                "    insmod /data/canopus/supervisor.elf canopus_supervisor >> /data/canopus/boot.log",
+                "  else",
+                "    insmod /quickapp/canopus_supervisor.elf canopus_supervisor >> /data/canopus/boot.log",
+                "  fi",
+            ]
+        )
+        if has_canopus_init:
+            lines.extend(
+                [
+                    "  if [ -f /data/canopus/cpc_boot_init.wasm ]; then",
+                    "    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                    "  else",
+                    "    iwasm --interp --heap-size=16384 /quickapp/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                    "  fi",
+                ]
+            )
+        else:
+            lines.extend(
+                [
+                    "  if [ -f /data/canopus/cpc_boot_init.wasm ]; then",
+                    "    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                    "  fi",
+                ]
+            )
+        lines.extend(
+            [
+                "  rm /data/canopus/.loading",
+                "  rm /tmp/.u_canopus_go",
+                "fi",
+            ]
+        )
+
+    if has_hrv_daemon or has_store_bridge:
+        lines.append("sleep 30")
 
     if has_hrv_daemon:
         lines.extend(
@@ -398,81 +497,72 @@ def _build_u_sh(
                 "if [ ! -d /data/quickapp/files/com.hrv.o65m ]; then",
                 "  mkdir /data/quickapp/files/com.hrv.o65m",
                 "fi",
-                "if [ ! -f /data/no_hrv ]; then",
+                "if [ -f /tmp/.u_hrv_go ]; then",
+                "  rm /tmp/.u_hrv_go",
+                "fi",
+                "if [ ! -f /tmp/.u_safe_mode ]; then",
+                "  if [ ! -f /data/no_hrv ]; then",
+                "    echo 1 > /tmp/.u_hrv_go",
+                "  fi",
+                "fi",
+                "if [ -f /tmp/.u_hrv_go ]; then",
+                "  if [ -f /data/quickapp/files/com.hrv.o65m/.hrv_loading ]; then",
+                "    rm /tmp/.u_hrv_go",
+                "  fi",
+                "fi",
+                "if [ -f /tmp/.u_hrv_go ]; then",
+                "  echo 1 > /data/quickapp/files/com.hrv.o65m/.hrv_loading",
+                "  echo 1 > /tmp/.u_hrv_ran",
                 "  if [ -f /data/quickapp/files/com.hrv.o65m/hrv_daemon.override.wasm ]; then",
                 "    iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.override.wasm > /dev/null &",
                 "  else",
                 "    iwasm --interp --heap-size=65536 /quickapp/hrv_daemon.wasm > /dev/null &",
                 "  fi",
+                "  rm /tmp/.u_hrv_go",
                 "fi",
             ]
         )
 
-    if not has_canopus:
-        return ("\n".join(lines) + "\n").encode("utf-8")
-
-    lines.extend(
-        [
-            "if [ ! -d /data/canopus ]; then",
-            "  mkdir /data/canopus",
-            "fi",
-        ]
-    )
-    if has_canopus_icon:
+    if has_store_bridge:
         lines.extend(
             [
-                "if [ ! -f /data/canopus/manager_icon.bin ]; then",
-                "  cp /quickapp/manager_icon.bin /data/canopus/manager_icon.bin",
+                "if [ -f /tmp/.u_store_go ]; then",
+                "  rm /tmp/.u_store_go",
                 "fi",
-            ]
-        )
-
-    lines.extend(
-        [
-            "if [ -f /tmp/.u_canopus_go ]; then",
-            "  rm /tmp/.u_canopus_go",
-            "fi",
-            "if [ ! -f /data/no_canopus ]; then",
-            "  echo 1 > /tmp/.u_canopus_go",
-            "fi",
-            "if [ -f /tmp/.u_canopus_go ]; then",
-            "  if [ -f /data/canopus/.loading ]; then",
-            '    echo "canopus: previous boot crashed during load, skipping" > /data/canopus/boot.log',
-            "    rm /tmp/.u_canopus_go",
-            "  fi",
-            "fi",
-            "if [ -f /tmp/.u_canopus_go ]; then",
-            "  echo 1 > /data/canopus/.loading",
-            '  echo "canopus: boot start" > /data/canopus/boot.log',
-            "  if [ -f /data/canopus/supervisor.elf ]; then",
-            "    insmod /data/canopus/supervisor.elf canopus_supervisor >> /data/canopus/boot.log",
-            "  else",
-            "    insmod /quickapp/canopus_supervisor.elf canopus_supervisor >> /data/canopus/boot.log",
-            "  fi",
-        ]
-    )
-    if has_canopus_init:
-        lines.extend(
-            [
-                "  if [ -f /data/canopus/cpc_boot_init.wasm ]; then",
-                "    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                "if [ ! -f /tmp/.u_safe_mode ]; then",
+                "  if [ ! -f /data/no_canopus_store ]; then",
+                "    echo 1 > /tmp/.u_store_go",
+                "  fi",
+                "fi",
+                "if [ -f /tmp/.u_store_go ]; then",
+                "  if [ -f /data/canopus/canopus_store_bridge.wasm ]; then",
+                "    iwasm --interp --heap-size=16384 /data/canopus/canopus_store_bridge.wasm >> /data/canopus/boot.log &",
                 "  else",
-                "    iwasm --interp --heap-size=16384 /quickapp/cpc_boot_init.wasm >> /data/canopus/boot.log",
+                "    iwasm --interp --heap-size=16384 /quickapp/canopus_store_bridge.wasm >> /data/canopus/boot.log &",
                 "  fi",
+                "  rm /tmp/.u_store_go",
+                "fi",
             ]
         )
-    else:
-        lines.extend(
-            [
-                "  if [ -f /data/canopus/cpc_boot_init.wasm ]; then",
-                "    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/canopus/boot.log",
-                "  fi",
-            ]
-        )
+
     lines.extend(
         [
-            "  rm /data/canopus/.loading",
-            "  rm /tmp/.u_canopus_go",
+            "if [ -f /tmp/.u_safe_mode ]; then",
+            "  sleep 10",
+            "else",
+            "  sleep 45",
+            "fi",
+            "if [ -f /tmp/.u_hrv_ran ]; then",
+            "  if [ -f /data/quickapp/files/com.hrv.o65m/.hrv_loading ]; then",
+            "    rm /data/quickapp/files/com.hrv.o65m/.hrv_loading",
+            "  fi",
+            "  rm /tmp/.u_hrv_ran",
+            "fi",
+            "if [ -f /data/.boot_s1 ]; then",
+            "  rm /data/.boot_s1",
+            "fi",
+            "if [ -f /data/.boot_s2 ]; then",
+            "  rm /data/.boot_s2",
             "fi",
         ]
     )

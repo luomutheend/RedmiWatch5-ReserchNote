@@ -408,7 +408,7 @@ static int drain_screen_ev(int fd_screen, int *last_on) {
     if (fd_screen < 0) return 0;
     struct screen_ev_s ev;
     int got = 0;
-    while (read(fd_screen, &ev, (uint32_t)sizeof(ev)) == (int)sizeof(ev)) {
+    for (int i = 0; i < 16 && read(fd_screen, &ev, (uint32_t)sizeof(ev)) == (int)sizeof(ev); i++) {
         if (last_on) *last_on = (ev.val != 0u) ? 1 : 0;
         got = 1;
     }
