@@ -7,6 +7,8 @@ import {
   buildManifestCandidates,
   resolveModuleUrl,
   parseManifest,
+  coerceToUint8Array,
+  formatFetchError,
   verifyModulePayload,
   formatBytes,
   buildInstallCommand,
@@ -133,4 +135,20 @@ test('verifyModulePayload validates SHA-256, size, and rejects tampering', () =>
     buildInstallCommand(mod),
     `install scrollbar 1.1.0 ${mod.sha256} scrollbar-1.1.0.canopus\n`
   )
+})
+
+test('coerceToUint8Array handles views, ArrayBuffers, duck-typed buffers, and arrays', () => {
+  const src = new Uint8Array([10, 20, 30, 40])
+  const dv = new DataView(src.buffer, 1, 2)
+  assert.deepEqual(Array.from(coerceToUint8Array(dv)), [20, 30])
+  assert.deepEqual(Array.from(coerceToUint8Array({ buffer: src.buffer, byteOffset: 2, byteLength: 2 })), [30, 40])
+  assert.deepEqual(Array.from(coerceToUint8Array([1, 2, 3])), [1, 2, 3])
+  assert.equal(coerceToUint8Array(null), null)
+})
+
+test('formatFetchError translates Vela error codes clearly', () => {
+  assert.equal(formatFetchError(204, ''), '请求超时(204)')
+  assert.equal(formatFetchError('204', 'timeout'), '请求超时(204)')
+  assert.equal(formatFetchError(200, ''), '网络错误(200)')
+  assert.equal(formatFetchError(undefined, 'offline'), 'offline')
 })

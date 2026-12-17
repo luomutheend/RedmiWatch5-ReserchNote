@@ -150,13 +150,52 @@ export function parseManifest(rawTextOrObj) {
   }
 }
 
+export function coerceToUint8Array(input) {
+  if (!input) return null
+  if (input instanceof Uint8Array) return input
+  if (ArrayBuffer.isView(input)) {
+    return new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+  }
+  if (
+    input instanceof ArrayBuffer ||
+    Object.prototype.toString.call(input) === '[object ArrayBuffer]'
+  ) {
+    return new Uint8Array(input)
+  }
+  if (
+    typeof input === 'object' &&
+    input.buffer &&
+    typeof input.byteLength === 'number'
+  ) {
+    try {
+      return new Uint8Array(input.buffer, input.byteOffset || 0, input.byteLength)
+    } catch (e) {
+      return null
+    }
+  }
+  if (Array.isArray(input)) {
+    return new Uint8Array(input)
+  }
+  return null
+}
+
+export function formatFetchError(code, data) {
+  const c = Number(code)
+  if (c === 204) return '请求超时(204)'
+  if (c === 200) return '网络错误(200)'
+  if (c === 201) return '无网络权限(201)'
+  if (c === 202) return '参数错误(202)'
+  if (code !== undefined && code !== null && String(code) !== '') {
+    return `错误(${code})`
+  }
+  return String(data || '网络错误')
+}
+
 export function verifyModulePayload(buffer, mod) {
   if (!mod || !SHA256_RE.test(String(mod.sha256 || ''))) {
     return { ok: false, error: '清单缺少有效 SHA-256' }
   }
-  const bytes = buffer instanceof Uint8Array
-    ? buffer
-    : (buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : null)
+  const bytes = coerceToUint8Array(buffer)
 
   if (!bytes || bytes.byteLength === 0) {
     return { ok: false, error: '下载数据为空' }
@@ -173,7 +212,7 @@ export function verifyModulePayload(buffer, mod) {
   if (actual !== expected) {
     return { ok: false, error: 'SHA-256 校验失败', actual, expected }
   }
-  return { ok: true, sha256: actual, size: bytes.byteLength }
+  return { ok: true, sha256: actual, size: bytes.byteLength, bytes }
 }
 
 export function formatBytes(bytes) {
