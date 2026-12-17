@@ -1,60 +1,56 @@
-# `video_player` (`v1.0.7`) — o65m Hardware H.264/AAC Video Player
+# video_player v2.0.0 — 快应用硬解视频播放能力（o65m 3.110.078）
 
-Canopus ABI v2 native module (`target: redmi-watch-5-esim-3.110.078`) that plays MP4 (`H.264 + AAC`) videos directly on **REDMI Watch 5 eSIM (`o65m`, FW `3.110.078`)** using the watch's built-in **Hantro x170 VPU** (`/dev/hx170dec`), **VG-Lite 2D GPU**, and **Audio PCM** (`/dev/audio/pcm0p`) pipeline, with a built-in non-blocking `bt-net` / Wi-Fi HTTP/1.0 puller.
+`video_player.ko` 已改造为面向小米 Vela 快应用的**原生硬件视频播放服务**（Hantro x170 VPU + VG-Lite 2D GPU + `/dev/audio/pcm0p` 音画同步 + 动态 MPU Non-Cacheable VPU 堆）。快应用无需修改固件、无需 `.wasm` 桥接，通过 `@system.file` 即可零拷贝调起全屏或指定区域 `(x, y, w, h)` 的硬解播放。
 
-- Prebuilt package: [`../../video_player-1.0.7.canopus`](../../video_player-1.0.7.canopus)
-- Research & reverse-engineering writeup: [`../../../analysis/VIDEO-PLAYER-O65M.md`](../../../analysis/VIDEO-PLAYER-O65M.md)
-- Recovered Thumb symbol descriptors (`15` JSONs): [`symbols/`](symbols/)
+## 工作机制
+- `video_player.ko` 激活后以 150 ms 间隔监听当前调用方目录的 `vp_cmd.json`（每 450 ms 自动发现 `/data/quickapp/files/<包名>/vp_cmd.json` 及全局 `/data/canopus/vp_cmd.json`）。
+- 收到指令后立即消费（`unlink`）执行，并以原子方式（`vp_status.tmp` → `rename`）把状态写回调用方同目录的 `vp_status.json`。
+- 自动解析快应用沙箱路径：
+  - `internal://files/xxx.mp4` → `/data/quickapp/files/<包名>/xxx.mp4`
+  - `internal://cache/xxx.mp4` → `/data/quickapp/cache/<包名>/xxx.mp4`
+  - 也支持 `/data/...` 绝对路径（禁止 `..`）。
 
-## Key Features (`v1.0.7`)
+## IPC 指令协议（`vp_cmd.json`）
 
-1. **Native Hardware Media Pipeline (`lvx_video_*`)**:
-   - Drives LVGL v9 `lvx_video_create` / `lvx_video_set_src` / `lvx_video_start` / `lvx_video_pause` / `lvx_video_resume` / `lvx_video_stop` with a 33 ms `lvx_video_frame_cb` pump loop and A/V sync against `/dev/audio/pcm0p`.
-2. **Zero-Flash Dynamic VPU Uncacheable Heap (Route A)**:
-   - Allocates a 3–5 MB aligned buffer from main heap (`kmm_malloc`) on playback, cleans/invalidates D-Cache (`DCCIMVAC`), merges MPU R7+R8, splits R1 around `[b0, b1)`, maps `[b0, b1)` Non-Cacheable in free MPU R15 (`mm_initialize("vpu5m", ...)`), and swaps `*0x61be288c`.
-   - Restores `*0x61be288c` and MPU R1/R7/R8/R15 cleanly via a 1500 ms timer before releasing the wakelock, keeping deep-sleep `xr_mpu_init` safe.
-3. **Clean Exit Without Audio Pop, `Vtun_Video` Lockout, or Mute Hang**:
-   - Two-stage `request_graceful_exit()`: issues `FW_LVX_VIDEO_PAUSE` + 250 ms drain before teardown to avoid audio click/pop on exit.
-   - Calls `media_graph_send_command("devsink@display", "flush", "eos", NULL, 0)` (`0x60d8f39du`) prior to `FW_LVX_VIDEO_STOP` so `ff_vtun_muxer` releases `priv->frame`, preventing `mediad` (`PID 104`) from self-deadlocking in `pp_wait_consumed` (`0x60ffde7c`) — fixing both `Vtun_Video` occupied (`errno 111`) on replay and Control Center **Mute** hangs.
-4. **Built-in Non-Blocking HTTP/1.0 Pull (`bt-net` / Wi-Fi)**:
-   - Pulls `/video_demo_15s.mp4` into `/data/video_demo.mp4` over a 30 ms LVGL timer without stalling UI rendering.
-   - Server IP order of precedence:
-     1. `/data/canopus/m.video_player/server.txt` (e.g. `192.168.1.23:8766`)
-     2. `/data/quickapp/files/com.hrv.o65m/hrv_sync_target.txt` (reuses host IP with port `8766`)
-     3. Built-in fallback `VP_DEFAULT_SERVER_IP` (`:8766`)
+| `cmd` | 参数 | 说明 |
+| --- | --- | --- |
+| `ping` | `seq` | 服务探活与刷新 `ttl_sec` 心跳租约，立即返回 `vp_status.json` |
+| `play` | `seq`, `path`, 可选 `x`, `y`, `w`, `h`, `hud`, `loop`, `volume`, `touch_pass`, `ttl_sec` | 启动硬解播放（默认全屏 `0,0,432,514`，全屏默认开 HUD，嵌入式默认关 HUD） |
+| `pause` / `resume` | `seq` | 暂停 / 恢复播放 |
+| `seek` | `seq`, `sec`（绝对秒）或 `delta`（相对秒） | 跳转进度 |
+| `volume` | `seq`, `value`（0..100） | 调节 `VolMedia2` 音量 |
+| `rect` | `seq`, `x`, `y`, `w`, `h` | 播放中动态移动/缩放浮层，无需重启 VPU |
+| `hud` | `seq`, `visible`（0/1） | 显示或隐藏内置 HUD |
+| `stop` | `seq` | 优雅退出（`PAUSE` → flush → `STOP` → 延迟 1500 ms 恢复 MPU） |
 
-## Video Transcode Recommendations (`ffmpeg`)
-
-```bash
-ffmpeg -y -i input.mp4 \
-  -vf "scale=432:512:force_original_aspect_ratio=decrease,pad=432:512:(ow-iw)/2:(oh-ih)/2:black" \
-  -c:v libx264 -profile:v main -level 3.1 -pix_fmt yuv420p -r 30 -bf 0 \
-  -c:a aac -ar 44100 -ac 1 -b:a 64k \
-  -movflags +faststart \
-  video_demo_15s.mp4
+## 状态回传（`vp_status.json`）
+```json
+{"service":"video_player","version":"2.0.0","seq":1,"state":"playing","pos":12,"dur":60,"vol":80,"loop":0,"x":0,"y":0,"w":432,"h":514,"err":0,"msg":"ok"}
 ```
+`state` 取值：`idle` | `loading` | `playing` | `paused` | `eof` | `exiting` | `error`。
 
-Or generate a 15-second synthetic test clip (`432x512` H.264 + AAC) directly:
+## 快应用接入
+直接复制 `quickapp_sdk/vp_client.js` 到你的快应用工程 `src/common/vp_client.js`：
 
-```bash
-ffmpeg -y -f lavfi -i testsrc2=size=432x512:rate=30:duration=15 \
-  -f lavfi -i sine=frequency=440:sample_rate=44100:duration=15 \
-  -c:v libx264 -profile:v main -level 3.1 -pix_fmt yuv420p -bf 0 \
-  -c:a aac -ac 1 -b:a 64k -movflags +faststart \
-  video_demo_15s.mp4
-```
+```js
+import VideoCapability from '../common/vp_client.js'
 
-## Build, Serve & Install
+// 1. 初始化并探活
+this.vp = new VideoCapability()
+this.vp.probe().then(st => { console.log('service online:', !!st) })
 
-```bash
-# 1. Build & package with Canopus CLI (from Canopus repo root)
-canopus build --manifest path/to/video-player-o65m/Canopus.toml
-canopus package --manifest path/to/video-player-o65m/Canopus.toml \
-  --output video_player-1.0.7.canopus
+// 2. 全屏托管播放（自带 HUD + 退出按钮）
+this.vp.play({ path: 'internal://files/demo.mp4', hud: 1, ttlSec: 15 })
 
-# 2. Install onto REDMI Watch 5 eSIM over BLE L2 0x43 (canopus-push or AstroBox)
-canopus-push install video_player-1.0.7.canopus
+// 3. 页面内嵌区域播放（自定义控制条，开启 10s 心跳防僵尸浮层）
+this.vp.play({
+  path: 'internal://files/demo.mp4',
+  x: 16, y: 80, w: 400, h: 225,
+  hud: 0, loop: 0, volume: 80, ttlSec: 10
+})
+this.vp.startPolling(st => { /* 更新快应用进度条与按钮 */ })
 
-# 3. Serve your .mp4 on port 8766 for on-watch pull (tap「从 Mac 网络拉取视频」)
-python3 serve_video.py video_demo_15s.mp4
+// 4. 生命周期必须释放
+onHide() { this.vp.destroy() }
+onDestroy() { this.vp.destroy() }
 ```

@@ -2,13 +2,13 @@ schema = 1
 
 [module]
 id = "video_player"
-version = "1.0.8"
-version_code = 28
+version = "2.0.0"
+version_code = 29
 kind = "target"
 language = "c"
 lifecycle = "removable"
 canopus_abi = "2"
-description = "H.264/AAC hardware video player with bt-net/Wi-Fi HTTP pull for REDMI Watch 5 eSIM (o65m 3.110.078)"
+description = "Hardware H.264/AAC video playback capability service v2.0.0 for QuickApps (File IPC, fullscreen or embedded (x,y,w,h) overlay, seek/volume/HUD, watchdog) for REDMI Watch 5 eSIM (o65m 3.110.078)"
 
 [build]
 sources = ["video_player.c"]
