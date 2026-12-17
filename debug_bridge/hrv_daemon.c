@@ -689,7 +689,7 @@ struct daemon_ctx_s {
     /* Channel mode: 1=ppgd1, 2=ppgd2, 12=coherent dual fusion */
     int ch_mode;
 
-    /* Scheduler: 0=off, 1=smart (5m sleep / 15m awake), >1=fixed minutes */
+    /* Scheduler: 0=off, 1=smart (8m sleep / 25m awake), >1=fixed minutes */
     int sched_mode;
     int64_t next_auto_sec;
 
@@ -779,7 +779,7 @@ static int poll_event_topics(struct daemon_ctx_s *c) {
 
 static int get_effective_interval_min(const struct daemon_ctx_s *c) {
     if (c->sched_mode == 0) return 0;
-    if (c->sched_mode == 1) return c->is_sleeping ? 5 : 15;
+    if (c->sched_mode == 1) return c->is_sleeping ? 8 : 25;
     return c->sched_mode;
 }
 
@@ -1095,6 +1095,7 @@ static void stop_capture(struct daemon_ctx_s *c, int64_t now, int save_res, cons
     if (c->fd_ppg2 >= 0) { close(c->fd_ppg2); c->fd_ppg2 = -1; }
     if (c->fd_acc  >= 0) { close(c->fd_acc);  c->fd_acc  = -1; }
     if (c->fd_temp >= 0) { close(c->fd_temp); c->fd_temp = -1; }
+    if (c->fd_hr   >= 0) { close(c->fd_hr);   c->fd_hr   = -1; }
     c->running = 0;
     if (save_res) {
         dsp_compute_metrics(&c->dsp);
@@ -1128,6 +1129,7 @@ static void start_capture(struct daemon_ctx_s *c, int64_t now, int is_manual) {
     }
     c->fd_acc = open(ACC_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     c->fd_temp = open(TEMP_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    c->fd_hr = open(HR_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     c->has_temp = 0;
     c->temp_c = 0.0f;
     dsp_reset(&c->dsp);
@@ -1225,20 +1227,28 @@ static void idle_wait_events(const struct daemon_ctx_s *c, int64_t now) {
     }
 
     /* Screen ON: 500 ms max timeout for instant QuickApp command pickup.
-     * Screen OFF: 10 s max timeout (clamped to next_auto_sec), waking immediately
-     * on wrist-raise (screen_status0), sleep transition (algo_sleep0), or wear change. */
-    int timeout_ms = c->screen_on ? 500 : 10000;
-    if (c->next_auto_sec > 0) {
+     * Screen OFF: sleep cleanly until next_auto_sec (or -1 infinite in manual mode),
+     * waking in <1 ms on wrist-raise (screen_status0), sleep transition (algo_sleep0),
+     * or wear change — eliminating 10 s periodic AP wakeups. */
+    int timeout_ms;
+    if (c->screen_on) {
+        timeout_ms = 500;
+        if (c->next_auto_sec > 0) {
+            int64_t rem_s = c->next_auto_sec - now;
+            if (rem_s <= 0) return;
+        }
+    } else if (c->next_auto_sec > 0) {
         int64_t rem_s = c->next_auto_sec - now;
         if (rem_s <= 0) return;
-        if (rem_s < 10LL) {
-            int rem_ms = (int)(rem_s * 1000LL);
-            if (rem_ms < timeout_ms) timeout_ms = rem_ms;
-        }
+        if (rem_s > 3600LL) rem_s = 3600LL;
+        timeout_ms = (int)(rem_s * 1000LL);
+    } else {
+        timeout_ms = -1;
     }
 
     if (nfds == 0u) {
-        usleep((uint32_t)timeout_ms * 1000u);
+        int fall_ms = (timeout_ms < 0 || timeout_ms > 10000) ? 10000 : timeout_ms;
+        usleep((uint32_t)fall_ms * 1000u);
         return;
     }
 
@@ -1257,7 +1267,7 @@ int main(void) {
     ctx.fd_wear_state = open(WEAR_STATE_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     ctx.fd_sleep      = open(SLEEP_DEV,      O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     ctx.fd_sleep_flag = open(SLEEP_FLAG_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
-    ctx.fd_hr         = open(HR_DEV,         O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    ctx.fd_hr         = -1; /* opened on-demand during 60s capture only to keep Sensor Hub asleep */
     ctx.fd_screen     = open(SCREEN_DEV,     O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     ctx.fd_ppg1       = -1;
     ctx.fd_ppg2       = -1;
@@ -1266,7 +1276,7 @@ int main(void) {
 
     ctx.is_wrist = 1;
     ctx.ch_mode = 12;    /* default: coherent dual ppgd1 + ppgd2 fusion */
-    ctx.sched_mode = 1;  /* default: smart (5m sleep / 15m awake) */
+    ctx.sched_mode = 1;  /* default: smart (8m sleep / 25m awake) */
     load_sync_config(&ctx);
     ctx.sync_pending = 1; /* check unsynced backlog once after boot */
     poll_event_topics(&ctx); /* hydrate cached native wrist/sleep state on startup */
@@ -1292,7 +1302,7 @@ int main(void) {
                 stop_capture(&ctx, now, 0, "skip_off_wrist");
             } else {
                 if (!ctx.running && ctx.sched_mode == 1 && ctx.is_sleeping) {
-                    int64_t sleep_due = now + 300LL;
+                    int64_t sleep_due = now + 480LL;
                     if (ctx.next_auto_sec == 0 || ctx.next_auto_sec > sleep_due) {
                         ctx.next_auto_sec = sleep_due;
                     }

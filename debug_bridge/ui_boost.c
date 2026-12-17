@@ -1,5 +1,5 @@
 /*
- * ui_boost.c (v2.3) — Selectable 200 / 250 / 333.3 / 500 MHz Zero-Idle-Drain Daemon
+ * ui_boost.c (v2.4) — Selectable 200 / 250 / 333.3 / 500 MHz Zero-Idle-Drain Daemon
  * targeting REDMI Watch 5 eSIM (o65m, FW 3.110.078) built-in `iwasm` (WAMR).
  *
  * Verified hardware DVFS staging on o65m (3.110.078):
@@ -417,7 +417,11 @@ static int drain_screen_ev(int fd_screen, int *last_on) {
 
 static int wait_screen_event(int fd_screen, int timeout_ms, int *last_on) {
     if (fd_screen < 0) {
-        usleep((uint32_t)timeout_ms * 1000u);
+        if (timeout_ms < 0) {
+            sleep(1);
+        } else {
+            usleep((uint32_t)timeout_ms * 1000u);
+        }
         return 0;
     }
     struct nuttx_pollfd pfd;
@@ -512,8 +516,8 @@ int main(void) {
         }
 
         if (sleep_in != sleep_out) {
-            /* Screen is OFF: drop to 200 MHz and block on native screen_status0 via poll()
-             * (10 s timeout for kill-switch/config checks; <1 ms wake on screen-on). */
+            /* Screen is OFF: drop to 200 MHz and block indefinitely on native screen_status0
+             * via poll(-1) — zero AP wakeups while sleeping, <1 ms wake on screen-on. */
             apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
             was_screen_off = 1;
             prev_pan = pan;
@@ -522,7 +526,7 @@ int main(void) {
             idle_ticks = 0;
             drain_screen_ev(fd_screen, &screen_ev_on);
             if (fd_screen >= 0) {
-                wait_screen_event(fd_screen, 10000, &screen_ev_on);
+                wait_screen_event(fd_screen, -1, &screen_ev_on);
                 check_ticks += 200;
             } else {
                 check_ticks += 4;
@@ -543,7 +547,13 @@ int main(void) {
              * window if the user taps eSIM right after waking the watch.
              */
             if (cfg_mhz == TIER_250 || cfg_mhz == TIER_500) {
-                apply_tier(cfg_mhz, &active_mhz, cfg_mhz, policy);
+                /* Skip redundant /bin/sh xr_dvfs_qos spawn if native cpu_freq v1.3.0
+                 * (or Modem) already raised AP frequency to >= target tier on wake. */
+                uint32_t cur_hz = read_ap_main_hz();
+                uint32_t min_hz = (cfg_mhz == TIER_500) ? 450000000u : 240000000u;
+                if (cur_hz < min_hz) {
+                    apply_tier(cfg_mhz, &active_mhz, cfg_mhz, policy);
+                }
                 consec = 0;
                 idle_ticks = 0;
             }
