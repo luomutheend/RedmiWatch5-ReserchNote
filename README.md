@@ -176,4 +176,5 @@ python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 999
   - [NATIVE-DEBUG-AND-WAMR.md](analysis/NATIVE-DEBUG-AND-WAMR.md)：117 个 builtin 清单、`bt-net` 调试通道与 WAMR 691 原生符号 ABI
   - [CURRENT-FIRMWARE-SENSOR-ACCESS.md](analysis/CURRENT-FIRMWARE-SENSOR-ACCESS.md) / [HEALTH-SENSOR-INTERFACES.md](analysis/HEALTH-SENSOR-INTERFACES.md)
   - [QUICKAPP-BRIDGE.md](analysis/QUICKAPP-BRIDGE.md) / [QUICKAPP-CAPTURE-STARTUP.md](analysis/QUICKAPP-CAPTURE-STARTUP.md) / [CAPTURE-NORMAL-MODE.md](analysis/CAPTURE-NORMAL-MODE.md)
+  - [RECOVERY-AND-BOOT-ARCHITECTURE.md](analysis/RECOVERY-AND-BOOT-ARCHITECTURE.md)：`o65m` 启动链、`user/factory` 双槽、`ota_recovery.sh` 验签退出及零售机 Recovery 不可用原因分析
   - [AP-PATCH-ACCEPTANCE-RECOVERY.md](analysis/AP-PATCH-ACCEPTANCE-RECOVERY.md) / [LOADING-OPTIONS.md](analysis/LOADING-OPTIONS.md)
