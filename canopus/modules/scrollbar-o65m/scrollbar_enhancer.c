@@ -24,7 +24,7 @@
 #include "canopus_ui.h"
 
 #define SB_MODULE_ID      "scrollbar"
-#define SB_MODULE_VERSION "1.0.2"
+#define SB_MODULE_VERSION "1.1.0"
 
 #ifndef CANOPUS_TARGET_ID
 #define CANOPUS_TARGET_ID "redmi-watch-5-esim-3.110.078"
@@ -83,7 +83,7 @@
 #define SB_XWIN_MODE_AUTO               2u
 
 /* Scanner tuning */
-#define SB_SCAN_PERIOD_MS               350u
+#define SB_SCAN_PERIOD_MS               250u
 #define SB_MIN_CONTAINER_W              160
 #define SB_MIN_CONTAINER_H              160
 #define SB_MAX_STACK_DEPTH              32u
@@ -141,6 +141,13 @@ struct sb_state {
     uint32_t patched_total;
     uint32_t last_seen_xwin;
     uint32_t scan_ticks;
+    uint32_t skipped_ticks;
+    void    *last_scr;
+    void    *last_top;
+    uint32_t last_scr_cnt;
+    uint32_t last_top_cnt;
+    uint8_t  settle_rem;
+    uint8_t  force_scan;
 };
 
 static struct sb_state g_sb;
@@ -343,9 +350,43 @@ static void sb_run_scan(uint32_t restore_off)
 
 static void sb_timer_cb(void *timer)
 {
+    void *scr;
+    void *top;
+    uint32_t scr_cnt;
+    uint32_t top_cnt;
+    int dirty;
+
     (void)timer;
     if (!g_sb.enabled) return;
-    sb_run_scan(0u);
+
+    /* Fast-path dirty check: skip 128-node LVGL tree walk on static screens */
+    scr = CALL_FW(fn_lv_disp_get_obj_t, FW_LV_DISPLAY_GET_SCREEN_ACTIVE)(0);
+    top = CALL_FW(fn_lv_disp_get_obj_t, FW_LV_DISPLAY_GET_LAYER_TOP)(0);
+    scr_cnt = scr ? CALL_FW(fn_lv_obj_get_child_cnt_t, FW_LV_OBJ_GET_CHILD_COUNT)(scr) : 0u;
+    top_cnt = (top && top != scr)
+        ? CALL_FW(fn_lv_obj_get_child_cnt_t, FW_LV_OBJ_GET_CHILD_COUNT)(top) : 0u;
+
+    dirty = g_sb.force_scan ||
+            scr != g_sb.last_scr ||
+            top != g_sb.last_top ||
+            scr_cnt != g_sb.last_scr_cnt ||
+            top_cnt != g_sb.last_top_cnt;
+
+    if (dirty) {
+        g_sb.last_scr = scr;
+        g_sb.last_top = top;
+        g_sb.last_scr_cnt = scr_cnt;
+        g_sb.last_top_cnt = top_cnt;
+        g_sb.force_scan = 0u;
+        /* Run 2 follow-up settle passes to catch async child widgets after page load */
+        g_sb.settle_rem = 2u;
+        sb_run_scan(0u);
+    } else if (g_sb.settle_rem > 0u) {
+        g_sb.settle_rem--;
+        sb_run_scan(0u);
+    } else {
+        g_sb.skipped_ticks++;
+    }
 }
 
 static void sb_start_timer(void)
@@ -395,7 +436,7 @@ static int32_t render_ui(const struct canopus_context_v1 *ctx,
 
     if (rc == CANOPUS_UI_OK) {
         struct canopus_ui_section_props_v1 sec = {
-            sizeof(sec), "原生滚动条 v1.0", sb_strlen("原生滚动条 v1.0")
+            sizeof(sec), "原生滚动条 v1.1", sb_strlen("原生滚动条 v1.1")
         };
         rc = ctx->ui->section(tree, 10u, &sec);
     }
@@ -500,13 +541,13 @@ static int32_t ui_on_event(const struct canopus_context_v1 *ctx,
     } else if (event->event_id == EV_TOGGLE_MODE) {
         g_sb.always_on = g_sb.always_on ? 0u : 1u;
         sb_save_cfg();
-        if (g_sb.enabled) sb_run_scan(0u);
+        if (g_sb.enabled) { g_sb.force_scan = 1u; sb_run_scan(0u); }
     } else if (event->event_id == EV_TOGGLE_TILEVIEW) {
         g_sb.include_tileview = g_sb.include_tileview ? 0u : 1u;
         sb_save_cfg();
-        if (g_sb.enabled) sb_run_scan(0u);
+        if (g_sb.enabled) { g_sb.force_scan = 1u; sb_run_scan(0u); }
     } else if (event->event_id == EV_SCAN_NOW) {
-        if (g_sb.enabled) sb_run_scan(0u);
+        if (g_sb.enabled) { g_sb.force_scan = 1u; sb_run_scan(0u); }
     }
 
     return render_ui(ctx, ui);

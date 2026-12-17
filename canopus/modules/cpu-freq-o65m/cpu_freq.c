@@ -1,5 +1,5 @@
 /*
- * cpu_freq.c (v1.2.0) — Selectable 200 / 250 / 333 / 500 MHz Wake CPU Frequency Module
+ * cpu_freq.c (v1.3.0) — Selectable 200 / 250 / 333 / 500 MHz Wake CPU Frequency Module
  * Target: REDMI Watch 5 eSIM (miwear.watch.o65m, FW 3.110.078)
  *
  * Works together with the zero-wakelock WAMR daemon `ui_boost.wasm` (v2.2):
@@ -20,7 +20,7 @@
 #include "canopus_veneer.h"
 
 #define CPU_FREQ_MODULE_ID      "cpu_freq"
-#define CPU_FREQ_MODULE_VERSION "1.2.0"
+#define CPU_FREQ_MODULE_VERSION "1.3.0"
 
 /* Verified NuttX VFS open() flags on o65m (NOT Linux values). */
 #define NUTTX_O_RDONLY 0x0001
@@ -34,8 +34,20 @@
 #define STATE_PATH     "/tmp/uib_state"
 #define CLK_AP_PATH    "/proc/dvfs/clk_ap_main"
 
-#define FG_TIMER_PERIOD_MS 500u
+#define FG_TIMER_PERIOD_MS 250u
 #define FG_WAKE_GAP_MS     1200u
+#define NATIVE_HOLD_MS     1800u
+
+/* Verified o65m FW 3.110.078 Thumb cpufreq_qos kernel APIs (vela_ap.bin) */
+#define FW_CPUFREQ_POLICY_GET      0x605cf779u
+#define FW_CPUFREQ_QOS_ADD_REQ     0x605cf89du
+#define FW_CPUFREQ_QOS_UPDATE_REQ  0x605cf8f5u
+#define FW_CPUFREQ_QOS_REMOVE_REQ  0x605cf925u
+
+typedef void *(*fn_cpufreq_policy_get_t)(void);
+typedef void *(*fn_cpufreq_qos_add_t)(void *, uint32_t, uint32_t);
+typedef int (*fn_cpufreq_qos_upd_t)(void *, uint32_t, uint32_t);
+typedef int (*fn_cpufreq_qos_rmv_t)(void *);
 
 enum {
     TIER_200 = 200u,
@@ -66,6 +78,10 @@ static struct {
     uint32_t daemon_active_mhz;
     int32_t  fg_timer_id;
     uint32_t last_fg_ms;
+    void    *qos_req;
+    uint32_t qos_mhz;
+    uint32_t qos_deadline_ms;
+    uint32_t native_boosts;
 } s_state = {
     TIER_500,
     POLICY_DYNAMIC,
@@ -73,6 +89,10 @@ static struct {
     0u,
     0u,
     -1,
+    0u,
+    0,
+    TIER_200,
+    0u,
     0u,
 };
 
@@ -238,6 +258,51 @@ static void save_config(void)
  * after screen-on, signals `ui_boost.wasm` via RAM `/tmp/cpu_freq_wake` for
  * eSIM-safe tiers (250 / 500 MHz).
  */
+static void native_qos_release(void)
+{
+    if (s_state.qos_req != 0) {
+        fn_cpufreq_qos_rmv_t rmv = (fn_cpufreq_qos_rmv_t)(uintptr_t)FW_CPUFREQ_QOS_REMOVE_REQ;
+        (void)rmv(s_state.qos_req);
+        s_state.qos_req = 0;
+    }
+    s_state.qos_mhz = TIER_200;
+    s_state.qos_deadline_ms = 0u;
+}
+
+static void native_qos_set(uint32_t mhz, uint32_t now_ms)
+{
+    uint32_t min_khz;
+    if (mhz != TIER_250 && mhz != TIER_500) {
+        native_qos_release();
+        return;
+    }
+    min_khz = mhz * 1000u;
+    if (s_state.qos_req != 0) {
+        if (s_state.qos_mhz != mhz) {
+            fn_cpufreq_qos_upd_t upd = (fn_cpufreq_qos_upd_t)(uintptr_t)FW_CPUFREQ_QOS_UPDATE_REQ;
+            if (upd(s_state.qos_req, min_khz, 500000u) == 0) {
+                s_state.qos_mhz = mhz;
+                s_state.native_boosts++;
+            }
+        }
+    } else {
+        fn_cpufreq_policy_get_t get_pol = (fn_cpufreq_policy_get_t)(uintptr_t)FW_CPUFREQ_POLICY_GET;
+        fn_cpufreq_qos_add_t add = (fn_cpufreq_qos_add_t)(uintptr_t)FW_CPUFREQ_QOS_ADD_REQ;
+        void *pol = get_pol();
+        if (pol != 0) {
+            void *req = add(pol, min_khz, 500000u);
+            if (req != 0) {
+                s_state.qos_req = req;
+                s_state.qos_mhz = mhz;
+                s_state.native_boosts++;
+            }
+        }
+    }
+    if (s_state.qos_req != 0) {
+        s_state.qos_deadline_ms = now_ms + NATIVE_HOLD_MS;
+    }
+}
+
 static void on_fg_tick(const struct canopus_context_v1 *ctx, int32_t timer_id, void *user_data)
 {
     uint32_t now;
@@ -246,9 +311,17 @@ static void on_fg_tick(const struct canopus_context_v1 *ctx, int32_t timer_id, v
     if (ctx == 0 || ctx->time == 0 || ctx->time->monotonic_ms == 0) return;
     now = ctx->time->monotonic_ms(ctx);
     if (s_state.last_fg_ms != 0u && (now - s_state.last_fg_ms) >= FG_WAKE_GAP_MS) {
+        /* First LVGL tick after screen wake: apply native cpufreq_qos directly in C (<50 us, zero /bin/sh) */
         if (s_state.tier_mhz == TIER_250 || s_state.tier_mhz == TIER_500) {
+            native_qos_set(s_state.tier_mhz, now);
             (void)write_small_file(WAKE_PATH, "1\n", 2u);
+        } else {
+            native_qos_release();
         }
+    } else if (s_state.qos_req != 0 && s_state.qos_deadline_ms != 0u &&
+               (int32_t)(now - s_state.qos_deadline_ms) >= 0) {
+        /* Bounded 1.8 s native pre-boost window expired: release cleanly so screen-off never leaks a vote */
+        native_qos_release();
     }
     s_state.last_fg_ms = now;
 }
@@ -280,6 +353,7 @@ static void stop_fg_wake_timer(const struct canopus_context_v1 *ctx)
     }
     s_state.fg_timer_id = -1;
     s_state.last_fg_ms = 0u;
+    native_qos_release();
 }
 
 static void refresh_telemetry(void)
@@ -366,12 +440,17 @@ static int32_t render(const struct canopus_context_v1 *ctx, struct canopus_ui_co
 
     if (s_state.daemon_online) {
         pos = 0u;
-        pos = append_str(daemon_str, pos, sizeof(daemon_str), "运行中 (");
+        pos = append_str(daemon_str, pos, sizeof(daemon_str), "原生QoS+uib (");
         pos = append_u32(daemon_str, pos, sizeof(daemon_str),
-                         s_state.daemon_active_mhz ? s_state.daemon_active_mhz : s_state.tier_mhz);
+                         s_state.qos_req != 0 ? s_state.qos_mhz :
+                         (s_state.daemon_active_mhz ? s_state.daemon_active_mhz : s_state.tier_mhz));
         (void)append_str(daemon_str, pos, sizeof(daemon_str), "M)");
     } else {
-        (void)append_str(daemon_str, 0u, sizeof(daemon_str), "未启动 ui_boost");
+        pos = 0u;
+        pos = append_str(daemon_str, pos, sizeof(daemon_str), "原生QoS直调 (");
+        pos = append_u32(daemon_str, pos, sizeof(daemon_str),
+                         s_state.qos_req != 0 ? s_state.qos_mhz : TIER_200);
+        (void)append_str(daemon_str, pos, sizeof(daemon_str), "M)");
     }
 
     rc = ctx->ui->tree_begin(ui, &tree);
@@ -497,9 +576,16 @@ static int32_t on_event(const struct canopus_context_v1 *ctx, struct canopus_ui_
     }
 
     if (changed) {
+        uint32_t now_ms = (ctx->time != 0 && ctx->time->monotonic_ms != 0)
+            ? ctx->time->monotonic_ms(ctx) : 0u;
         save_config();
+        if (s_state.tier_mhz == TIER_250 || s_state.tier_mhz == TIER_500) {
+            native_qos_set(s_state.tier_mhz, now_ms);
+        } else {
+            native_qos_release();
+        }
         trigger_haptic(ctx);
-        if (ctx->time != 0 && ctx->time->sleep_ms != 0) {
+        if (s_state.tier_mhz == TIER_333 && ctx->time != 0 && ctx->time->sleep_ms != 0) {
             ctx->time->sleep_ms(ctx, 120u);
         }
     }
