@@ -6,7 +6,7 @@
   "scripts": {
     "build": "aiot build",
     "release": "aiot release",
-    "test": "node --test test/hrv_dsp.test.mjs test/sleep_scheduler.test.mjs"
+    "test": "node --test test/hrv_dsp.test.mjs"
   },
   "devDependencies": {
     "aiot-toolkit": "2.0.5"

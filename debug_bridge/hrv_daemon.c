@@ -52,6 +52,7 @@ extern int read(int fd, void *buf, uint32_t count);           /* (i*i)i */
 extern int write(int fd, const void *buf, uint32_t count);    /* (i*i)i */
 extern int close(int fd);                                     /* (i)i   */
 extern int unlink(const char *pathname);                      /* ($)i   */
+extern int poll(void *fds, uint32_t nfds, int timeout_ms);    /* (*ii)i @ 0x607CF1C9 */
 extern int usleep(uint32_t usec);                             /* (i)i   */
 extern int64_t time(int64_t *tloc);                           /* (*)I   */
 extern int socket(int domain, int type, int protocol);                 /* (iii)i */
@@ -70,6 +71,19 @@ extern uint32_t inet_addr(const char *cp);                             /* ($)i *
 #define O_TRUNC     0x0020
 #define O_NONBLOCK  0x0040
 #define O_CLOEXEC   0x0400
+
+/* Verified against o65m FW 3.110.078 NuttX poll() @ 0x60b7624c (stride = 0x18) */
+struct nuttx_pollfd {
+    int32_t  fd;       /* +0x00 */
+    uint32_t events;   /* +0x04: NUTTX_POLLIN = 0x01 */
+    uint32_t revents;  /* +0x08: POLLERR = 0x08 */
+    uint32_t arg;      /* +0x0c: kernel sem ptr */
+    uint32_t cb;       /* +0x10: kernel poll_default_cb */
+    uint32_t priv;     /* +0x14: driver priv */
+};
+_Static_assert(sizeof(struct nuttx_pollfd) == 24, "NuttX pollfd must be 24 bytes");
+
+#define NUTTX_POLLIN 0x01u
 
 #define KILL_PATH     "/data/no_hrv"
 #define CMD_PATH      "/data/quickapp/files/com.hrv.o65m/hrv_cmd.txt"
@@ -1188,6 +1202,52 @@ static void check_commands(struct daemon_ctx_s *c, int64_t now) {
     }
 }
 
+static void idle_wait_events(const struct daemon_ctx_s *c, int64_t now) {
+    struct nuttx_pollfd pfds[5];
+    uint32_t nfds = 0u;
+    int fds[5];
+    fds[0] = c->fd_screen;
+    fds[1] = c->fd_sleep;
+    fds[2] = c->fd_wear_state;
+    fds[3] = c->fd_offbody;
+    fds[4] = c->fd_sleep_flag;
+
+    for (int i = 0; i < 5; i++) {
+        if (fds[i] >= 0) {
+            pfds[nfds].fd = fds[i];
+            pfds[nfds].events = NUTTX_POLLIN;
+            pfds[nfds].revents = 0u;
+            pfds[nfds].arg = 0u;
+            pfds[nfds].cb = 0u;
+            pfds[nfds].priv = 0u;
+            nfds++;
+        }
+    }
+
+    /* Screen ON: 500 ms max timeout for instant QuickApp command pickup.
+     * Screen OFF: 10 s max timeout (clamped to next_auto_sec), waking immediately
+     * on wrist-raise (screen_status0), sleep transition (algo_sleep0), or wear change. */
+    int timeout_ms = c->screen_on ? 500 : 10000;
+    if (c->next_auto_sec > 0) {
+        int64_t rem_s = c->next_auto_sec - now;
+        if (rem_s <= 0) return;
+        if (rem_s < 10LL) {
+            int rem_ms = (int)(rem_s * 1000LL);
+            if (rem_ms < timeout_ms) timeout_ms = rem_ms;
+        }
+    }
+
+    if (nfds == 0u) {
+        usleep((uint32_t)timeout_ms * 1000u);
+        return;
+    }
+
+    int rc = poll(pfds, nfds, timeout_ms);
+    if (rc < 0) {
+        usleep(c->screen_on ? 500000u : 2000000u);
+    }
+}
+
 int main(void) {
     struct daemon_ctx_s ctx;
     uint8_t *z = (uint8_t *)&ctx;
@@ -1357,7 +1417,9 @@ int main(void) {
             if (ctx.next_auto_sec > 0 && now >= ctx.next_auto_sec) {
                 start_capture(&ctx, now, 0);
             }
-            usleep(500000);
+            if (!ctx.running) {
+                idle_wait_events(&ctx, now);
+            }
         }
     }
 

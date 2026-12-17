@@ -1,5 +1,5 @@
 /*
- * ui_boost.c (v2.2) — Selectable 200 / 250 / 333.3 / 500 MHz Zero-Idle-Drain Daemon
+ * ui_boost.c (v2.3) — Selectable 200 / 250 / 333.3 / 500 MHz Zero-Idle-Drain Daemon
  * targeting REDMI Watch 5 eSIM (o65m, FW 3.110.078) built-in `iwasm` (WAMR).
  *
  * Verified hardware DVFS staging on o65m (3.110.078):
@@ -48,19 +48,42 @@ extern int dup2(int oldfd, int newfd);                                 /* (ii)i 
 extern int posix_spawn(int *pid, const char *path, void *file_actions,
                        void *attrp, char *const argv[], char *const envp[]); /* (*$**$$)i */
 extern int waitpid(int pid, int *status, int options);                 /* (i*i)i */
+extern int poll(void *fds, uint32_t nfds, int timeout_ms);             /* (*ii)i @ 0x607CF1C9 */
 extern int usleep(uint32_t usec);                                      /* (i)i */
 extern unsigned int sleep(unsigned int seconds);                       /* (i)i */
 
-#define O_RDONLY  0x0001
-#define O_WRONLY  0x0002
-#define O_CREAT   0x0004
-#define O_TRUNC   0x0020
+#define O_RDONLY    0x0001
+#define O_WRONLY    0x0002
+#define O_CREAT     0x0004
+#define O_TRUNC     0x0020
+#define O_NONBLOCK  0x0040
+#define O_CLOEXEC   0x0400
+
+/* Verified against o65m FW 3.110.078 NuttX poll() @ 0x60b7624c (stride = 0x18) */
+struct nuttx_pollfd {
+    int32_t  fd;       /* +0x00 */
+    uint32_t events;   /* +0x04: NUTTX_POLLIN = 0x01 */
+    uint32_t revents;  /* +0x08: POLLERR = 0x08 */
+    uint32_t arg;      /* +0x0c: kernel sem ptr */
+    uint32_t cb;       /* +0x10: kernel poll_default_cb */
+    uint32_t priv;     /* +0x14: driver priv */
+};
+_Static_assert(sizeof(struct nuttx_pollfd) == 24, "NuttX pollfd must be 24 bytes");
+
+#define NUTTX_POLLIN 0x01u
+
+struct screen_ev_s {
+    uint64_t timestamp;
+    uint32_t val;      /* != 0: screen ON, 0: screen OFF */
+    uint32_t pad;
+};
 
 #define KILL_PATH    "/data/no_uiboost"
 #define CFG_PATH     "/data/cpu_freq_mode"
 #define RELOAD_PATH  "/tmp/cpu_freq_reload"
 #define WAKE_PATH    "/tmp/cpu_freq_wake"
 #define STATE_PATH   "/tmp/uib_state"
+#define SCREEN_DEV   "/dev/uorb/screen_status0"
 
 enum {
     TIER_200 = 200u,
@@ -381,6 +404,40 @@ static int read_fb_stats(uint32_t *pan, uint32_t *sleep_in, uint32_t *sleep_out)
     return 1;
 }
 
+static int drain_screen_ev(int fd_screen, int *last_on) {
+    if (fd_screen < 0) return 0;
+    struct screen_ev_s ev;
+    int got = 0;
+    while (read(fd_screen, &ev, (uint32_t)sizeof(ev)) == (int)sizeof(ev)) {
+        if (last_on) *last_on = (ev.val != 0u) ? 1 : 0;
+        got = 1;
+    }
+    return got;
+}
+
+static int wait_screen_event(int fd_screen, int timeout_ms, int *last_on) {
+    if (fd_screen < 0) {
+        usleep((uint32_t)timeout_ms * 1000u);
+        return 0;
+    }
+    struct nuttx_pollfd pfd;
+    pfd.fd = fd_screen;
+    pfd.events = NUTTX_POLLIN;
+    pfd.revents = 0u;
+    pfd.arg = 0u;
+    pfd.cb = 0u;
+    pfd.priv = 0u;
+    int rc = poll(&pfd, 1u, timeout_ms);
+    if (rc > 0) {
+        drain_screen_ev(fd_screen, last_on);
+        return 1;
+    }
+    if (rc < 0) {
+        usleep(250000u);
+    }
+    return 0;
+}
+
 int main(void) {
     if (file_exists(KILL_PATH)) {
         return 0;
@@ -389,6 +446,10 @@ int main(void) {
     uint32_t cfg_mhz = TIER_500;
     uint32_t policy = POLICY_DYNAMIC;
     uint32_t active_mhz = 0u; /* force initial clean restore to 200 MHz */
+
+    int fd_screen = open(SCREEN_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    int screen_ev_on = -1;
+    drain_screen_ev(fd_screen, &screen_ev_on);
 
     load_config(&cfg_mhz, &policy);
     apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
@@ -421,6 +482,7 @@ int main(void) {
             if (file_exists(KILL_PATH)) {
                 apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
                 unlink(STATE_PATH);
+                if (fd_screen >= 0) close(fd_screen);
                 return 0;
             }
             reload_now = 1;
@@ -450,15 +512,22 @@ int main(void) {
         }
 
         if (sleep_in != sleep_out) {
-            /* Screen is OFF: always drop to 200 MHz and sleep 250 ms (zero wakelocks). */
+            /* Screen is OFF: drop to 200 MHz and block on native screen_status0 via poll()
+             * (10 s timeout for kill-switch/config checks; <1 ms wake on screen-on). */
             apply_tier(TIER_200, &active_mhz, cfg_mhz, policy);
             was_screen_off = 1;
             prev_pan = pan;
             have_prev = 1;
             consec = 0;
             idle_ticks = 0;
-            check_ticks += 4;
-            usleep(250000);
+            drain_screen_ev(fd_screen, &screen_ev_on);
+            if (fd_screen >= 0) {
+                wait_screen_event(fd_screen, 10000, &screen_ev_on);
+                check_ticks += 200;
+            } else {
+                check_ticks += 4;
+                usleep(250000);
+            }
             continue;
         }
 
@@ -486,7 +555,7 @@ int main(void) {
             have_prev = 1;
             consec = 0;
             idle_ticks = 0;
-            usleep(100000);
+            wait_screen_event(fd_screen, 100, &screen_ev_on);
             continue;
         }
 
@@ -496,7 +565,7 @@ int main(void) {
             have_prev = 1;
             consec = 0;
             idle_ticks = 0;
-            usleep(100000);
+            wait_screen_event(fd_screen, 100, &screen_ev_on);
             continue;
         }
 
