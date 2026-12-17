@@ -8,12 +8,13 @@
  *        `/data/quickapp/files/com.canopus.store/install_cmd.txt`
  *      Line format:
  *        `install <id> <version> <sha256> <filename>`
- *   3. Copies `/data/quickapp/files/com.canopus.store/stage/<id>.canopus`
- *      to `/data/canopus/inbox/<filename>` in 4 KB chunks.
+ *   3. Extracts `artifacts/<target>/module.elf` and `receipts/<target>.cmi`
+ *      from `/data/quickapp/files/com.canopus.store/stage/<id>.canopus` (tar)
+ *      to `/data/canopus/inbox/<id>.ko.next` and `<id>.cmi.next`.
  *   4. Sends verified CPC2 v2 frames to `/dev/canopus`:
- *        - CMD_INSTALL      (2):  payload = "<filename>\0"
+ *        - CMD_INSTALL      (2):  payload = "<id>\0"
  *        - CMD_ENABLE       (3):  payload = "<id>"
- *        - CMD_ACTIVATE     (6):  payload = "<id>"
+ *        - CMD_ACTIVATE     (11): payload = "<id>"
  *        - CMD_NATIVE_STAGE (13): payload = u32le(1) (register module pages)
  *        - CMD_NATIVE_STAGE (13): payload = u32le(2) (refresh launcher list)
  *   5. Removes staged payload & writes live status JSON to:
@@ -72,22 +73,26 @@ struct screen_ev_s {
 /* Verified CPC2 protocol constants from canopus_supervisor.elf */
 #define CPC2_MAGIC        0x43504332u
 #define CPC2_HEADER_SIZE  36u
-#define CPC2_VERSION      1u
-#define CPC2_ABI_MAJOR    2u
+#define CPC2_KIND_REQUEST  1u
+#define CPC2_KIND_RESPONSE 2u
+#define CPC2_ABI_MAJOR     2u
 
 #define CMD_INSTALL       2u
 #define CMD_ENABLE        3u
-#define CMD_ACTIVATE      6u
+#define CMD_ACTIVATE      11u
 #define CMD_NATIVE_STAGE  13u
 
-#define RESULT_COMPLETED  5u
-#define RESULT_DEFERRED   8u
+#define RESULT_COMPLETED       5u
+#define RESULT_REBOOT_REQUIRED 8u
 
 #define STORE_ROOT        "/data/quickapp/files/com.canopus.store"
 #define CMD_PATH          STORE_ROOT "/install_cmd.txt"
 #define STATUS_PATH       STORE_ROOT "/store_status.json"
 #define STAGE_DIR         STORE_ROOT "/stage/"
 #define INBOX_DIR         "/data/canopus/inbox/"
+#define TARGET_ID         "redmi-watch-5-esim-3.110.078"
+#define TAR_ELF_PATH      "artifacts/" TARGET_ID "/module.elf"
+#define TAR_CMI_PATH      "receipts/" TARGET_ID ".cmi"
 #define SCREEN_TOPIC      "/dev/uorb/screen_status0"
 #define KILL_STORE        "/data/no_canopus_store"
 #define KILL_CANOPUS      "/data/no_canopus"
@@ -103,6 +108,7 @@ struct installed_rec {
 
 static struct installed_rec g_installed[MAX_TRACKED];
 static uint8_t g_copy_buf[COPY_BUF_SIZE];
+static uint8_t g_tar_hdr[512];
 static uint8_t g_req_buf[CPC2_HEADER_SIZE + 128];
 static uint8_t g_resp_buf[64];
 static char    g_json_buf[2048];
@@ -169,6 +175,10 @@ static void put_u32le(uint8_t *p, uint32_t v) {
     p[1] = (uint8_t)((v >> 8) & 0xffu);
     p[2] = (uint8_t)((v >> 16) & 0xffu);
     p[3] = (uint8_t)((v >> 24) & 0xffu);
+}
+
+static uint16_t get_u16le(const uint8_t *p) {
+    return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
 }
 
 static uint32_t get_u32le(const uint8_t *p) {
@@ -317,42 +327,156 @@ static void write_status_json(const char *last_id, const char *last_ver,
     }
 }
 
-static int copy_file(const char *src, const char *dst) {
-    int sfd = open(src, O_RDONLY, NULL);
-    if (sfd < 0) return -10;
+static int read_exact(int fd, uint8_t *buf, uint32_t len) {
+    uint32_t off = 0;
+    while (off < len) {
+        int r = read(fd, buf + off, len - off);
+        if (r <= 0) return (off == 0 && r == 0) ? 0 : -1;
+        off += (uint32_t)r;
+    }
+    return (int)off;
+}
 
+static int skip_bytes(int fd, uint32_t len) {
+    while (len > 0u) {
+        uint32_t chunk = len > COPY_BUF_SIZE ? COPY_BUF_SIZE : len;
+        if (read_exact(fd, g_copy_buf, chunk) != (int)chunk) return -1;
+        len -= chunk;
+    }
+    return 0;
+}
+
+static int copy_exact_to_file(int sfd, const char *dst, uint32_t len) {
     uint32_t mode = 0666u;
     int dfd = open(dst, O_WRONLY | O_CREAT | O_TRUNC, &mode);
-    if (dfd < 0) {
-        close(sfd);
-        return -11;
-    }
-
-    int total = 0;
-    for (;;) {
-        int r = read(sfd, g_copy_buf, sizeof(g_copy_buf));
-        if (r < 0) {
-            close(sfd);
+    if (dfd < 0) return -11;
+    uint32_t rem = len;
+    while (rem > 0u) {
+        uint32_t chunk = rem > COPY_BUF_SIZE ? COPY_BUF_SIZE : rem;
+        if (read_exact(sfd, g_copy_buf, chunk) != (int)chunk) {
             close(dfd);
             return -12;
         }
-        if (r == 0) break;
-        int off = 0;
-        while (off < r) {
-            int w = write(dfd, g_copy_buf + off, (uint32_t)(r - off));
+        uint32_t off = 0;
+        while (off < chunk) {
+            int w = write(dfd, g_copy_buf + off, chunk - off);
             if (w <= 0) {
-                close(sfd);
                 close(dfd);
                 return -13;
             }
-            off += w;
+            off += (uint32_t)w;
         }
-        total += r;
+        rem -= chunk;
+    }
+    close(dfd);
+    return 0;
+}
+
+static int parse_tar_octal(const uint8_t *p, uint32_t len, uint32_t *out) {
+    uint32_t v = 0;
+    uint32_t i = 0;
+    while (i < len && (p[i] == ' ' || p[i] == 0u)) i++;
+    while (i < len && p[i] >= '0' && p[i] <= '7') {
+        v = (v << 3) | (uint32_t)(p[i] - '0');
+        i++;
+    }
+    *out = v;
+    return 0;
+}
+
+static int tar_is_zero_block(const uint8_t *b) {
+    for (uint32_t i = 0; i < 512u; i++) {
+        if (b[i] != 0u) return 0;
+    }
+    return 1;
+}
+
+/* Extract target module.elf -> <ko_dst> and target .cmi -> <cmi_dst> from .canopus tar. */
+static int extract_canopus_pkg(const char *pkg_path,
+                               const char *ko_dst,
+                               const char *cmi_dst) {
+    int sfd = open(pkg_path, O_RDONLY, NULL);
+    if (sfd < 0) return -10;
+
+    int got_ko = 0;
+    int got_cmi = 0;
+    int err = 0;
+
+    for (;;) {
+        int r = read_exact(sfd, g_tar_hdr, 512u);
+        if (r == 0) break;
+        if (r < 0) {
+            err = -12;
+            break;
+        }
+        if (tar_is_zero_block(g_tar_hdr)) break;
+
+        uint32_t fsize = 0;
+        parse_tar_octal(g_tar_hdr + 124, 12u, &fsize);
+        uint32_t pad = (512u - (fsize & 511u)) & 511u;
+        uint8_t tf = g_tar_hdr[156];
+
+        char full_name[260];
+        uint32_t np = 0;
+        if (g_tar_hdr[345] != 0u) {
+            for (uint32_t i = 0; i < 155u && g_tar_hdr[345 + i] != 0u; i++) {
+                if (np + 1u < sizeof(full_name)) full_name[np++] = (char)g_tar_hdr[345 + i];
+            }
+            if (np > 0u && full_name[np - 1u] != '/' && np + 1u < sizeof(full_name)) {
+                full_name[np++] = '/';
+            }
+        }
+        for (uint32_t i = 0; i < 100u && g_tar_hdr[i] != 0u; i++) {
+            if (np + 1u < sizeof(full_name)) full_name[np++] = (char)g_tar_hdr[i];
+        }
+        full_name[np] = '\0';
+
+        const char *name = full_name;
+        if (name[0] == '.' && name[1] == '/') name += 2;
+
+        const char *out_path = NULL;
+        if ((tf == '0' || tf == 0u) && fsize > 0u) {
+            if (c_streq(name, TAR_ELF_PATH)) {
+                out_path = ko_dst;
+            } else if (c_streq(name, TAR_CMI_PATH)) {
+                out_path = cmi_dst;
+            }
+        }
+
+        if (out_path) {
+            int cr = copy_exact_to_file(sfd, out_path, fsize);
+            if (cr < 0) {
+                err = cr;
+                break;
+            }
+            if (out_path == ko_dst) got_ko = 1;
+            if (out_path == cmi_dst) got_cmi = 1;
+            if (pad > 0u && skip_bytes(sfd, pad) < 0) {
+                err = -12;
+                break;
+            }
+        } else {
+            if (skip_bytes(sfd, fsize + pad) < 0) {
+                err = -12;
+                break;
+            }
+        }
+
+        if (got_ko && got_cmi) break;
     }
 
     close(sfd);
-    close(dfd);
-    return total > 0 ? total : -14;
+    if (err < 0) {
+        unlink(ko_dst);
+        unlink(cmi_dst);
+        return err;
+    }
+    if (!got_ko || !got_cmi) {
+        unlink(ko_dst);
+        unlink(cmi_dst);
+        return -15;
+    }
+    return 0;
 }
 
 /* Send one CPC2 v2 request to /dev/canopus and return result code (5/8 = OK, <0 = error) */
@@ -363,7 +487,7 @@ static int send_cpc2_raw(uint32_t cmd, const void *payload, uint32_t plen) {
 
     put_u32le(g_req_buf + 0, CPC2_MAGIC);
     put_u16le(g_req_buf + 4, CPC2_HEADER_SIZE);
-    put_u16le(g_req_buf + 6, CPC2_VERSION);
+    put_u16le(g_req_buf + 6, CPC2_KIND_REQUEST);
     put_u16le(g_req_buf + 8, CPC2_ABI_MAJOR);
     put_u16le(g_req_buf + 10, 0u);
     put_u32le(g_req_buf + 12, total);
@@ -384,12 +508,18 @@ static int send_cpc2_raw(uint32_t cmd, const void *payload, uint32_t plen) {
 
     int w = write(dfd, g_req_buf, total);
     /* Single read immediately after write; never loop-read /dev/canopus. */
-    int r = (w == (int)total) ? read(dfd, g_resp_buf, CPC2_HEADER_SIZE) : -1;
+    int r = (w == (int)total) ? read(dfd, g_resp_buf, sizeof(g_resp_buf)) : -1;
     close(dfd);
 
     if (w != (int)total) return -22;
-    if (r < (int)CPC2_HEADER_SIZE || get_u32le(g_resp_buf) != CPC2_MAGIC) return -23;
-    return (int)get_u32le(g_resp_buf + 24);
+    if (r < (int)CPC2_HEADER_SIZE ||
+        get_u32le(g_resp_buf + 0) != CPC2_MAGIC ||
+        get_u16le(g_resp_buf + 6) != CPC2_KIND_RESPONSE ||
+        get_u32le(g_resp_buf + 20) != req_id) {
+        return -23;
+    }
+    /* CPC2 v2 response header: +24 = flags, +28 = result_state, +32 = payload_size */
+    return (int)get_u32le(g_resp_buf + 28);
 }
 
 static int send_cpc2_u32(uint32_t cmd, uint32_t val) {
@@ -399,7 +529,7 @@ static int send_cpc2_u32(uint32_t cmd, uint32_t val) {
 }
 
 static int is_cpc2_ok(int rc) {
-    return rc == (int)RESULT_COMPLETED || rc == (int)RESULT_DEFERRED;
+    return rc == (int)RESULT_COMPLETED || rc == (int)RESULT_REBOOT_REQUIRED;
 }
 
 static void next_token(const char **cursor, char *out, uint32_t cap) {
@@ -447,32 +577,40 @@ static void process_install_cmd(void) {
     }
 
     char src_path[192];
-    char dst_path[192];
+    char ko_path[192];
+    char cmi_path[192];
     uint32_t p = 0;
     p = append_str(src_path, p, sizeof(src_path), STAGE_DIR);
     p = append_str(src_path, p, sizeof(src_path), id);
     append_str(src_path, p, sizeof(src_path), ".canopus");
 
     p = 0;
-    p = append_str(dst_path, p, sizeof(dst_path), INBOX_DIR);
-    append_str(dst_path, p, sizeof(dst_path), filename);
+    p = append_str(ko_path, p, sizeof(ko_path), INBOX_DIR);
+    p = append_str(ko_path, p, sizeof(ko_path), id);
+    append_str(ko_path, p, sizeof(ko_path), ".ko.next");
 
-    log_str("store_bridge: installing ");
+    p = 0;
+    p = append_str(cmi_path, p, sizeof(cmi_path), INBOX_DIR);
+    p = append_str(cmi_path, p, sizeof(cmi_path), id);
+    append_str(cmi_path, p, sizeof(cmi_path), ".cmi.next");
+
+    log_str("store_bridge: unpacking ");
     log_str(filename);
     log_str("\n");
 
-    int copied = copy_file(src_path, dst_path);
-    if (copied < 0) {
-        log_str("store_bridge: copy failed rc=");
-        log_int(copied);
+    int ext_rc = extract_canopus_pkg(src_path, ko_path, cmi_path);
+    if (ext_rc < 0) {
+        log_str("store_bridge: unpack failed rc=");
+        log_int(ext_rc);
         log_str("\n");
-        write_status_json(id, ver, 0, copied, "copy_failed");
+        write_status_json(id, ver, 0, ext_rc, "unpack_failed");
         return;
     }
 
-    /* 1. CMD_INSTALL: NUL-terminated basename inside /data/canopus/inbox/ */
-    uint32_t fn_len = c_strlen(filename) + 1u;
-    int rc = send_cpc2_raw(CMD_INSTALL, filename, fn_len);
+    /* 1. CMD_INSTALL: NUL-terminated module id token (matches <id>.cmi.next + <id>.ko.next) */
+    uint32_t id_len = c_strlen(id);
+    int install_rc = send_cpc2_raw(CMD_INSTALL, id, id_len + 1u);
+    int rc = install_rc;
     log_str("store_bridge: INSTALL rc=");
     log_int(rc);
     log_str("\n");
@@ -482,7 +620,6 @@ static void process_install_cmd(void) {
     }
 
     /* 2. CMD_ENABLE: module id bytes */
-    uint32_t id_len = c_strlen(id);
     rc = send_cpc2_raw(CMD_ENABLE, id, id_len);
     log_str("store_bridge: ENABLE rc=");
     log_int(rc);
@@ -510,7 +647,8 @@ static void process_install_cmd(void) {
     unlink(src_path);
 
     record_installed(id, ver);
-    write_status_json(id, ver, 1, (int)RESULT_COMPLETED, "installed");
+    write_status_json(id, ver, 1, install_rc,
+                      install_rc == (int)RESULT_REBOOT_REQUIRED ? "installed_reboot" : "installed");
     log_str("store_bridge: installed & activated ");
     log_str(id);
     log_str("\n");
@@ -534,7 +672,7 @@ int main(void) {
         return 0;
     }
 
-    log_str("store_bridge: v1.0.0 ready (uORB poll event-driven)\n");
+    log_str("store_bridge: v1.0.2 ready (uORB poll event-driven)\n");
     write_status_json("", "", 1, 0, "ready");
 
     int fd_screen = open(SCREEN_TOPIC, O_RDONLY | O_NONBLOCK, NULL);

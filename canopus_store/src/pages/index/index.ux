@@ -102,6 +102,7 @@ export default {
           })
         } else {
           this.refreshInstalledFlags()
+          this.recoverBusyState(st)
         }
       })
     })
@@ -171,13 +172,45 @@ export default {
   getBtnText(item) {
     if (this.busyId === item.id) return '处理中...'
     if (item.installedVer && item.installedVer === item.version) {
-      return this.bridgeOnline ? '重装 v' + item.version : '重新下载'
+      return this.bridgeOnline ? '已装最新 v' + item.version : '重新下载'
     }
     if (item.installedVer) {
       return this.bridgeOnline ? '一键更新' : '下载更新'
     }
     if (this.stagedIds[item.id] && !this.bridgeOnline) return '已校验暂存 (重下)'
     return this.bridgeOnline ? '一键安装' : '下载并校验'
+  },
+
+  recoverBusyState(st) {
+    if (!this.busyId) return
+    const item = this.modules.find((m) => m.id === this.busyId)
+    if (!item) {
+      this.busyId = ''
+      return
+    }
+    if (st && st.last_id === item.id && st.last_ver === item.version) {
+      this.finishBridgeResult(item, st)
+      return
+    }
+    if (!this.pollTimer) {
+      this.waitForBridgeResult(item)
+    }
+  },
+
+  finishBridgeResult(item, st) {
+    this.stopBridgePoll()
+    this.busyId = ''
+    this.refreshInstalledFlags()
+    if (st.last_ok) {
+      this.statusMsg = st.last_rc === 8
+        ? `${item.title} v${item.version} 已更新，重启手表后生效`
+        : `${item.title} v${item.version} 已安装并激活！`
+      try {
+        vibrator.vibrate({ mode: 'short' })
+      } catch (e) {}
+    } else {
+      this.statusMsg = `${item.title} 安装失败: ${st.last_msg || 'err'} (${st.last_rc})`
+    }
   },
 
   waitForBridgeResult(item) {
@@ -188,17 +221,7 @@ export default {
       readStoreStatus((st) => {
         this.applyStatus(st)
         if (st && st.last_id === item.id && st.last_ver === item.version) {
-          this.stopBridgePoll()
-          this.busyId = ''
-          this.refreshInstalledFlags()
-          if (st.last_ok) {
-            this.statusMsg = `${item.title} v${item.version} 已安装并激活！`
-            try {
-              vibrator.vibrate({ mode: 'short' })
-            } catch (e) {}
-          } else {
-            this.statusMsg = `${item.title} 安装失败: ${st.last_msg || 'err'} (${st.last_rc})`
-          }
+          this.finishBridgeResult(item, st)
           return
         }
         if (tries >= 10) {
@@ -212,6 +235,10 @@ export default {
 
   installModule(item) {
     if (!item || this.busyId) return
+    if (this.bridgeOnline && item.installedVer && item.installedVer === item.version) {
+      this.statusMsg = `${item.title} 已是最新版本 v${item.version}`
+      return
+    }
     this.busyId = item.id
     this.statusMsg = `${item.title}: 准备下载...`
 
