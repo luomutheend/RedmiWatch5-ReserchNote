@@ -75,6 +75,27 @@ if [ -f /tmp/.b_canopus_go ]; then
   rm /tmp/.b_canopus_go
 fi
 
+# 4b. Optional Canopus Store Bridge Daemon (event-driven uORB screen poll, zero screen-off wakeups)
+# Skips automatically if pre-baked /quickapp/u.sh already started it (/tmp/.store_bridge_started).
+# Kill-switch: /data/no_canopus_store
+if [ -f /tmp/.b_store_go ]; then
+  rm /tmp/.b_store_go
+fi
+if [ -f /data/canopus/canopus_store_bridge.wasm ]; then
+  if [ ! -f /data/no_canopus_store ]; then
+    echo 1 > /tmp/.b_store_go
+  fi
+fi
+if [ -f /tmp/.b_store_go ]; then
+  if [ -f /tmp/.store_bridge_started ]; then
+    rm /tmp/.b_store_go
+  fi
+fi
+if [ -f /tmp/.b_store_go ]; then
+  iwasm --interp --heap-size=16384 /data/canopus/canopus_store_bridge.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+  rm /tmp/.b_store_go
+fi
+
 # 5. Optional custom hook in /data/boot.sh
 if [ -f /data/boot.sh ]; then
   sh /data/boot.sh &

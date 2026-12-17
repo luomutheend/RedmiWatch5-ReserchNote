@@ -144,6 +144,9 @@ struct PatchRomfsArgs {
     /// Embed cpc_boot_init.wasm into /quickapp
     #[arg(long, value_name = "WASM")]
     inject_canopus_init: Option<PathBuf>,
+    /// Embed canopus_store_bridge.wasm into /quickapp and auto-launch via /quickapp/u.sh
+    #[arg(long, value_name = "WASM")]
+    inject_canopus_store_bridge: Option<PathBuf>,
     /// Keep orphaned .rpk files not in rpk_info.json
     #[arg(long)]
     no_prune_orphans: bool,
@@ -177,6 +180,9 @@ struct BuildAllArgs {
     /// Path to cpc_boot_init.wasm
     #[arg(long)]
     canopus_init: PathBuf,
+    /// Path to canopus_store_bridge.wasm (pre-baked into /quickapp/ on all Canopus variants)
+    #[arg(long)]
+    store_bridge: Option<PathBuf>,
 }
 
 fn resolve_ap_options(a: &PatchApArgs) -> Result<ApPatchOptions> {
@@ -461,6 +467,7 @@ fn cmd_patch_romfs(args: PatchRomfsArgs) -> Result<()> {
         canopus_supervisor_path: args.inject_canopus_supervisor,
         canopus_icon_path: args.inject_canopus_icon,
         canopus_init_wasm_path: args.inject_canopus_init,
+        canopus_store_bridge_wasm_path: args.inject_canopus_store_bridge,
         prune_orphans: !args.no_prune_orphans,
     };
 
@@ -679,6 +686,7 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
                             canopus_supervisor_path: Some(args.canopus_supervisor.clone()),
                             canopus_icon_path: Some(args.canopus_icon.clone()),
                             canopus_init_wasm_path: Some(args.canopus_init.clone()),
+                            canopus_store_bridge_wasm_path: args.store_bridge.clone(),
                             ..Default::default()
                         },
                         RomfsKind::DebloatCanopusClean => RomfsTransformOptions {
@@ -688,6 +696,7 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
                             canopus_supervisor_path: Some(args.canopus_supervisor.clone()),
                             canopus_icon_path: Some(args.canopus_icon.clone()),
                             canopus_init_wasm_path: Some(args.canopus_init.clone()),
+                            canopus_store_bridge_wasm_path: args.store_bridge.clone(),
                             ..Default::default()
                         },
                     };

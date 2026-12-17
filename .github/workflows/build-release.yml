@@ -92,6 +92,9 @@ jobs:
           clang --target=wasm32 -O2 -nostdlib \
             -Wl,--no-entry -Wl,--export=main -Wl,--allow-undefined \
             -o out/cpc_boot_init.wasm debug_bridge/cpc_boot_init.c
+          clang --target=wasm32 -Os -nostdlib -fno-builtin \
+            -Wl,--no-entry -Wl,--export=main -Wl,--allow-undefined \
+            -o out/canopus_store_bridge.wasm debug_bridge/canopus_store_bridge.c
           python3 - << 'PY'
           data = open("out/hrv_daemon.wasm", "rb").read()
           for marker in (b"sensor_temp1", b"app_data_sleep_stage_flag0", b"daemon-sync"):
@@ -111,7 +114,8 @@ jobs:
             --hrv-daemon out/hrv_daemon.wasm \
             --canopus-supervisor canopus/canopus_supervisor.elf \
             --canopus-icon canopus/manager_icon.bin \
-            --canopus-init out/cpc_boot_init.wasm
+            --canopus-init out/cpc_boot_init.wasm \
+            --store-bridge out/canopus_store_bridge.wasm
           python3 scripts/patch_watchface_cycling_hr.py \
             --from-firmware 3.110.078.zip \
             --new-id 120917345996 \
@@ -381,6 +385,7 @@ jobs:
           test -f release_assets/hrv_daemon.wasm
           test -f release_assets/ui_boost.wasm
           test -f release_assets/cpc_boot_init.wasm
+          test -f release_assets/canopus_store_bridge.wasm
           cp debug_bridge/boot.sh.example release_assets/boot.sh.example
           cp canopus/canopus_supervisor.elf release_assets/canopus_supervisor.elf
           cp canopus/manager_icon.bin release_assets/manager_icon.bin
@@ -466,7 +471,7 @@ jobs:
           #### 3. 其他配套文件与 Docker 面板
 
           - `com.hrv.o65m.release.*.rpk`：HRV 监测快应用前端（所有 `debloat` 精简版固件已预装，无需单独安装）。
-          - `com.canopus.store.release.*.rpk` & `canopus_manifest.json`：Canopus 轻量模块商店快应用（Cloudflare Pages 主源 + GitHub Releases 备用源，内置 SHA-256 校验）。
+          - `com.canopus.store.release.*.rpk`、`canopus_store_bridge.wasm` & `canopus_manifest.json`：Canopus 轻量模块商店快应用（Cloudflare Pages 主源 + GitHub Releases 备用源，内置 SHA-256 校验）及原生零待机唤醒桥接守护进程（全部 `canopus` 固件已预内置 `/quickapp/canopus_store_bridge.wasm` 开机自启，装好商店快应用即可一键下载安装激活模块）。
           - `hrv_daemon.wasm` & `boot.sh.example`：HRV 后台采集引擎（全部 8 个 `*_hrv_*` 固件已内置 `/quickapp/hrv_daemon.wasm` 开机自启，独立文件仅用于手动热替换 `hrv_daemon.override.wasm`）与开机脚本示例。
           - `vital_flow_cycling_hr_120917345996.bin`：活力骑行快捷表盘（指南针位一键开启心率广播并进入户外骑行）。
           - `ui_boost.wasm` / `cpc_boot_init.wasm` / `canopus_supervisor.elf` / `manager_icon.bin`：独立组件产物（精简/Canopus 固件已内置，普通用户无需单独下载）。

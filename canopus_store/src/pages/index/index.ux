@@ -15,6 +15,12 @@
         </div>
       </div>
 
+      <div class="bridge-bar">
+        <text class="{{ bridgeOnline ? 'bridge-on' : 'bridge-off' }}">
+          {{ bridgeOnline ? '● 桥接在线：支持一键安装激活' : '○ 桥接未运行：仅下载并暂存' }}
+        </text>
+      </div>
+
       <div class="status-box" if="{{ statusMsg }}">
         <text class="status-txt">{{ statusMsg }}</text>
       </div>
@@ -47,7 +53,7 @@
       </div>
 
       <div class="footer">
-        <text class="footer-txt">校验通过后暂存于 stage/&lt;id&gt;.canopus</text>
+        <text class="footer-txt">{{ bridgeOnline ? '下载校验后由桥接器自动安装到 /dev/canopus' : '校验通过后暂存于 stage/<id>.canopus' }}</text>
         <text class="footer-txt" if="{{ releaseTag }}">版本 {{ releaseTag }}</text>
       </div>
     </scroll>
@@ -74,17 +80,19 @@ export default {
     releaseTag: '',
     loading: false,
     busyId: '',
+    bridgeOnline: false,
     statusMsg: '',
     installedMap: {},
     stagedIds: {},
     modules: [],
+    pollTimer: null,
   },
 
   onShow() {
     loadPrefs((prefs) => {
       this.prefs = prefs
       readStoreStatus((st) => {
-        this.installedMap = (st && st.installed) || {}
+        this.applyStatus(st)
         if (this.modules.length === 0) {
           readCachedManifest((cached) => {
             if (cached && cached.modules && cached.modules.length > 0) {
@@ -97,6 +105,29 @@ export default {
         }
       })
     })
+  },
+
+  onHide() {
+    this.stopBridgePoll()
+  },
+
+  onDestroy() {
+    this.stopBridgePoll()
+  },
+
+  stopBridgePoll() {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer)
+      this.pollTimer = null
+    }
+  },
+
+  applyStatus(st) {
+    if (!st || typeof st !== 'object') return
+    this.bridgeOnline = st.bridge === 'online'
+    if (st.installed && typeof st.installed === 'object') {
+      this.installedMap = st.installed
+    }
   },
 
   applyManifest(manifest, label) {
@@ -124,6 +155,7 @@ export default {
     if (this.loading) return
     this.loading = true
     this.statusMsg = '正在拉取模块清单...'
+    readStoreStatus((st) => this.applyStatus(st))
     fetchManifestWithFallback(this.prefs, (res) => {
       this.loading = false
       if (res && res.ok) {
@@ -138,10 +170,44 @@ export default {
 
   getBtnText(item) {
     if (this.busyId === item.id) return '处理中...'
-    if (this.stagedIds[item.id]) return '已校验暂存 (重下)'
-    if (item.installedVer && item.installedVer === item.version) return '重新下载'
-    if (item.installedVer) return '下载更新'
-    return '下载并校验'
+    if (item.installedVer && item.installedVer === item.version) {
+      return this.bridgeOnline ? '重装 v' + item.version : '重新下载'
+    }
+    if (item.installedVer) {
+      return this.bridgeOnline ? '一键更新' : '下载更新'
+    }
+    if (this.stagedIds[item.id] && !this.bridgeOnline) return '已校验暂存 (重下)'
+    return this.bridgeOnline ? '一键安装' : '下载并校验'
+  },
+
+  waitForBridgeResult(item) {
+    this.stopBridgePoll()
+    let tries = 0
+    this.pollTimer = setInterval(() => {
+      tries += 1
+      readStoreStatus((st) => {
+        this.applyStatus(st)
+        if (st && st.last_id === item.id && st.last_ver === item.version) {
+          this.stopBridgePoll()
+          this.busyId = ''
+          this.refreshInstalledFlags()
+          if (st.last_ok) {
+            this.statusMsg = `${item.title} v${item.version} 已安装并激活！`
+            try {
+              vibrator.vibrate({ mode: 'short' })
+            } catch (e) {}
+          } else {
+            this.statusMsg = `${item.title} 安装失败: ${st.last_msg || 'err'} (${st.last_rc})`
+          }
+          return
+        }
+        if (tries >= 10) {
+          this.stopBridgePoll()
+          this.busyId = ''
+          this.statusMsg = `${item.title} 已校验暂存（等待桥接器处理）`
+        }
+      })
+    }, 1000)
   },
 
   installModule(item) {
@@ -157,14 +223,20 @@ export default {
         this.statusMsg = `${item.title}: ${msg}`
       },
       (res) => {
-        this.busyId = ''
         if (res && res.ok) {
           this.stagedIds = Object.assign({}, this.stagedIds, { [item.id]: true })
-          this.statusMsg = `${item.title} 校验通过 (${res.source}, ${formatBytes(res.size)})`
-          try {
-            vibrator.vibrate({ mode: 'short' })
-          } catch (e) {}
+          if (this.bridgeOnline) {
+            this.statusMsg = `${item.title} 校验通过，正在安装激活...`
+            this.waitForBridgeResult(item)
+          } else {
+            this.busyId = ''
+            this.statusMsg = `${item.title} 校验通过 (${res.source}, ${formatBytes(res.size)})`
+            try {
+              vibrator.vibrate({ mode: 'short' })
+            } catch (e) {}
+          }
         } else {
+          this.busyId = ''
           this.statusMsg = `${item.title} 失败: ${(res && res.error) || '未知错误'}`
         }
       }
@@ -224,7 +296,7 @@ export default {
   width: 384px;
   flex-direction: row;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .btn-mini {
@@ -239,6 +311,22 @@ export default {
 .btn-mini-txt {
   font-size: 24px;
   color: #e5e7eb;
+}
+
+.bridge-bar {
+  width: 384px;
+  margin-bottom: 10px;
+  padding-left: 6px;
+}
+
+.bridge-on {
+  font-size: 18px;
+  color: #34d399;
+}
+
+.bridge-off {
+  font-size: 18px;
+  color: #9ca3af;
 }
 
 .status-box {

@@ -1,0 +1,579 @@
+/*
+ * Native WAMR Canopus Store Bridge Daemon for REDMI Watch 5 eSIM (o65m 3.110.078).
+ *
+ * Bridges the sandboxed QuickApp `com.canopus.store` with `/dev/canopus`:
+ *   1. Sleeps with ZERO wakeups while screen is OFF via native NuttX poll()
+ *      on `/dev/uorb/screen_status0` (timeout = -1).
+ *   2. While screen is ON, polls every 1000 ms for:
+ *        `/data/quickapp/files/com.canopus.store/install_cmd.txt`
+ *      Line format:
+ *        `install <id> <version> <sha256> <filename>`
+ *   3. Copies `/data/quickapp/files/com.canopus.store/stage/<id>.canopus`
+ *      to `/data/canopus/inbox/<filename>` in 4 KB chunks.
+ *   4. Sends verified CPC2 v2 frames to `/dev/canopus`:
+ *        - CMD_INSTALL      (2):  payload = "<filename>\0"
+ *        - CMD_ENABLE       (3):  payload = "<id>"
+ *        - CMD_ACTIVATE     (6):  payload = "<id>"
+ *        - CMD_NATIVE_STAGE (13): payload = u32le(1) (register module pages)
+ *        - CMD_NATIVE_STAGE (13): payload = u32le(2) (refresh launcher list)
+ *   5. Removes staged payload & writes live status JSON to:
+ *        `/data/quickapp/files/com.canopus.store/store_status.json`
+ *
+ * Kill-switch: `/data/no_canopus_store` or `/data/no_canopus`
+ *
+ * Build on host (clang + lld):
+ *   clang --target=wasm32 -Os -nostdlib -fno-builtin \
+ *     -Wl,--no-entry -Wl,--export=main -Wl,--allow-undefined \
+ *     -o debug_bridge/canopus_store_bridge.wasm debug_bridge/canopus_store_bridge.c
+ *
+ * Run on watch:
+ *   iwasm --interp --heap-size=16384 /data/canopus/canopus_store_bridge.wasm &
+ */
+
+#include <stdint.h>
+#include <stddef.h>
+
+/* Verified o65m WAMR libc syscall imports */
+extern int open(const char *path, int oflag, void *mode_ptr); /* ($i*)i */
+extern int read(int fd, void *buf, uint32_t count);           /* (i*i)i */
+extern int write(int fd, const void *buf, uint32_t count);    /* (i*i)i */
+extern int close(int fd);                                     /* (i)i   */
+extern int unlink(const char *pathname);                      /* ($)i   */
+extern int poll(void *fds, uint32_t nfds, int timeout_ms);    /* (*ii)i */
+extern int usleep(uint32_t usec);                             /* (i)i   */
+
+/* Verified NuttX o65m open() flags */
+#define O_RDONLY    0x0001
+#define O_WRONLY    0x0002
+#define O_RDWR      0x0003
+#define O_CREAT     0x0004
+#define O_TRUNC     0x0020
+#define O_NONBLOCK  0x0040
+
+/* Verified against o65m FW 3.110.078 NuttX poll() @ 0x60b7624c (stride = 0x18) */
+struct nuttx_pollfd {
+    int32_t  fd;
+    uint32_t events;
+    uint32_t revents;
+    uint32_t arg;
+    uint32_t cb;
+    uint32_t priv;
+};
+_Static_assert(sizeof(struct nuttx_pollfd) == 24, "NuttX pollfd must be 24 bytes");
+
+#define NUTTX_POLLIN 0x01u
+
+struct screen_ev_s {
+    uint64_t timestamp;
+    uint32_t val; /* != 0: screen ON, 0: screen OFF */
+    uint32_t pad;
+};
+
+/* Verified CPC2 protocol constants from canopus_supervisor.elf */
+#define CPC2_MAGIC        0x43504332u
+#define CPC2_HEADER_SIZE  36u
+#define CPC2_VERSION      1u
+#define CPC2_ABI_MAJOR    2u
+
+#define CMD_INSTALL       2u
+#define CMD_ENABLE        3u
+#define CMD_ACTIVATE      6u
+#define CMD_NATIVE_STAGE  13u
+
+#define RESULT_COMPLETED  5u
+#define RESULT_DEFERRED   8u
+
+#define STORE_ROOT        "/data/quickapp/files/com.canopus.store"
+#define CMD_PATH          STORE_ROOT "/install_cmd.txt"
+#define STATUS_PATH       STORE_ROOT "/store_status.json"
+#define STAGE_DIR         STORE_ROOT "/stage/"
+#define INBOX_DIR         "/data/canopus/inbox/"
+#define SCREEN_TOPIC      "/dev/uorb/screen_status0"
+#define KILL_STORE        "/data/no_canopus_store"
+#define KILL_CANOPUS      "/data/no_canopus"
+
+#define MAX_TRACKED       16
+#define COPY_BUF_SIZE     4096
+
+struct installed_rec {
+    char id[32];
+    char ver[24];
+    int  used;
+};
+
+static struct installed_rec g_installed[MAX_TRACKED];
+static uint8_t g_copy_buf[COPY_BUF_SIZE];
+static uint8_t g_req_buf[CPC2_HEADER_SIZE + 128];
+static uint8_t g_resp_buf[64];
+static char    g_json_buf[2048];
+static uint32_t g_req_seq = 500u;
+
+static uint32_t c_strlen(const char *s) {
+    uint32_t n = 0;
+    while (s[n]) n++;
+    return n;
+}
+
+static int c_streq(const char *a, const char *b) {
+    while (*a && *b) {
+        if (*a != *b) return 0;
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+static void c_strcpy_n(char *dst, uint32_t cap, const char *src) {
+    uint32_t i = 0;
+    if (cap == 0) return;
+    while (src[i] && i + 1 < cap) {
+        dst[i] = src[i];
+        i++;
+    }
+    dst[i] = '\0';
+}
+
+static void log_str(const char *s) {
+    uint32_t n = c_strlen(s);
+    if (n) write(1, s, n);
+}
+
+static void log_int(int v) {
+    char b[16];
+    int i = 0;
+    uint32_t u;
+    if (v < 0) {
+        write(1, "-", 1);
+        u = (uint32_t)(-(v + 1)) + 1u;
+    } else {
+        u = (uint32_t)v;
+    }
+    if (u == 0) {
+        write(1, "0", 1);
+        return;
+    }
+    while (u > 0 && i < 15) {
+        b[i++] = (char)('0' + (u % 10u));
+        u /= 10u;
+    }
+    while (i > 0) write(1, &b[--i], 1);
+}
+
+static void put_u16le(uint8_t *p, uint16_t v) {
+    p[0] = (uint8_t)(v & 0xffu);
+    p[1] = (uint8_t)((v >> 8) & 0xffu);
+}
+
+static void put_u32le(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v & 0xffu);
+    p[1] = (uint8_t)((v >> 8) & 0xffu);
+    p[2] = (uint8_t)((v >> 16) & 0xffu);
+    p[3] = (uint8_t)((v >> 24) & 0xffu);
+}
+
+static uint32_t get_u32le(const uint8_t *p) {
+    return (uint32_t)p[0] |
+           ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
+
+static int file_exists(const char *path) {
+    int fd = open(path, O_RDONLY, NULL);
+    if (fd >= 0) {
+        close(fd);
+        return 1;
+    }
+    return 0;
+}
+
+static int is_safe_id(const char *s) {
+    uint32_t n = c_strlen(s);
+    if (n == 0 || n >= 32) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        char c = s[i];
+        int ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
+static int is_safe_ver(const char *s) {
+    uint32_t n = c_strlen(s);
+    if (n == 0 || n >= 24) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        char c = s[i];
+        int ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+                 (c >= 'A' && c <= 'Z') || c == '.' || c == '-' || c == '_';
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
+static int is_safe_filename(const char *s) {
+    uint32_t n = c_strlen(s);
+    if (n < 9 || n >= 96) return 0; /* at least "a.canopus" */
+    if (s[0] == '.' || s[0] == '-') return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        char c = s[i];
+        if (c == '/' || c == '\\') return 0;
+        if (c == '.' && i + 1 < n && s[i + 1] == '.') return 0;
+        int ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+                 (c >= 'A' && c <= 'Z') || c == '.' || c == '-' || c == '_';
+        if (!ok) return 0;
+    }
+    const char *suf = ".canopus";
+    for (uint32_t i = 0; i < 8; i++) {
+        if (s[n - 8 + i] != suf[i]) return 0;
+    }
+    return 1;
+}
+
+static void record_installed(const char *id, const char *ver) {
+    for (int i = 0; i < MAX_TRACKED; i++) {
+        if (g_installed[i].used && c_streq(g_installed[i].id, id)) {
+            c_strcpy_n(g_installed[i].ver, sizeof(g_installed[i].ver), ver);
+            return;
+        }
+    }
+    for (int i = 0; i < MAX_TRACKED; i++) {
+        if (!g_installed[i].used) {
+            g_installed[i].used = 1;
+            c_strcpy_n(g_installed[i].id, sizeof(g_installed[i].id), id);
+            c_strcpy_n(g_installed[i].ver, sizeof(g_installed[i].ver), ver);
+            return;
+        }
+    }
+}
+
+static uint32_t append_str(char *dst, uint32_t pos, uint32_t cap, const char *s) {
+    while (*s && pos + 1 < cap) {
+        dst[pos++] = *s++;
+    }
+    dst[pos] = '\0';
+    return pos;
+}
+
+static uint32_t append_int(char *dst, uint32_t pos, uint32_t cap, int v) {
+    char tmp[16];
+    int i = 0;
+    uint32_t u;
+    if (v < 0) {
+        if (pos + 1 < cap) dst[pos++] = '-';
+        u = (uint32_t)(-(v + 1)) + 1u;
+    } else {
+        u = (uint32_t)v;
+    }
+    if (u == 0) {
+        if (pos + 1 < cap) dst[pos++] = '0';
+        dst[pos] = '\0';
+        return pos;
+    }
+    while (u > 0 && i < 15) {
+        tmp[i++] = (char)('0' + (u % 10u));
+        u /= 10u;
+    }
+    while (i > 0 && pos + 1 < cap) {
+        dst[pos++] = tmp[--i];
+    }
+    dst[pos] = '\0';
+    return pos;
+}
+
+static void write_status_json(const char *last_id, const char *last_ver,
+                              int last_ok, int last_rc, const char *last_msg) {
+    uint32_t p = 0;
+    const uint32_t cap = sizeof(g_json_buf);
+    p = append_str(g_json_buf, p, cap, "{\"bridge\":\"online\",\"last_id\":\"");
+    p = append_str(g_json_buf, p, cap, last_id ? last_id : "");
+    p = append_str(g_json_buf, p, cap, "\",\"last_ver\":\"");
+    p = append_str(g_json_buf, p, cap, last_ver ? last_ver : "");
+    p = append_str(g_json_buf, p, cap, "\",\"last_ok\":");
+    p = append_str(g_json_buf, p, cap, last_ok ? "true" : "false");
+    p = append_str(g_json_buf, p, cap, ",\"last_rc\":");
+    p = append_int(g_json_buf, p, cap, last_rc);
+    p = append_str(g_json_buf, p, cap, ",\"last_msg\":\"");
+    p = append_str(g_json_buf, p, cap, last_msg ? last_msg : "");
+    p = append_str(g_json_buf, p, cap, "\",\"installed\":{");
+
+    int first = 1;
+    for (int i = 0; i < MAX_TRACKED; i++) {
+        if (!g_installed[i].used) continue;
+        if (!first) p = append_str(g_json_buf, p, cap, ",");
+        first = 0;
+        p = append_str(g_json_buf, p, cap, "\"");
+        p = append_str(g_json_buf, p, cap, g_installed[i].id);
+        p = append_str(g_json_buf, p, cap, "\":\"");
+        p = append_str(g_json_buf, p, cap, g_installed[i].ver);
+        p = append_str(g_json_buf, p, cap, "\"");
+    }
+    p = append_str(g_json_buf, p, cap, "}}\n");
+
+    uint32_t mode = 0666u;
+    int fd = open(STATUS_PATH, O_WRONLY | O_CREAT | O_TRUNC, &mode);
+    if (fd >= 0) {
+        write(fd, g_json_buf, p);
+        close(fd);
+    }
+}
+
+static int copy_file(const char *src, const char *dst) {
+    int sfd = open(src, O_RDONLY, NULL);
+    if (sfd < 0) return -10;
+
+    uint32_t mode = 0666u;
+    int dfd = open(dst, O_WRONLY | O_CREAT | O_TRUNC, &mode);
+    if (dfd < 0) {
+        close(sfd);
+        return -11;
+    }
+
+    int total = 0;
+    for (;;) {
+        int r = read(sfd, g_copy_buf, sizeof(g_copy_buf));
+        if (r < 0) {
+            close(sfd);
+            close(dfd);
+            return -12;
+        }
+        if (r == 0) break;
+        int off = 0;
+        while (off < r) {
+            int w = write(dfd, g_copy_buf + off, (uint32_t)(r - off));
+            if (w <= 0) {
+                close(sfd);
+                close(dfd);
+                return -13;
+            }
+            off += w;
+        }
+        total += r;
+    }
+
+    close(sfd);
+    close(dfd);
+    return total > 0 ? total : -14;
+}
+
+/* Send one CPC2 v2 request to /dev/canopus and return result code (5/8 = OK, <0 = error) */
+static int send_cpc2_raw(uint32_t cmd, const void *payload, uint32_t plen) {
+    if (plen > 128u) return -20;
+    uint32_t total = CPC2_HEADER_SIZE + plen;
+    uint32_t req_id = ++g_req_seq;
+
+    put_u32le(g_req_buf + 0, CPC2_MAGIC);
+    put_u16le(g_req_buf + 4, CPC2_HEADER_SIZE);
+    put_u16le(g_req_buf + 6, CPC2_VERSION);
+    put_u16le(g_req_buf + 8, CPC2_ABI_MAJOR);
+    put_u16le(g_req_buf + 10, 0u);
+    put_u32le(g_req_buf + 12, total);
+    put_u32le(g_req_buf + 16, cmd);
+    put_u32le(g_req_buf + 20, req_id);
+    put_u32le(g_req_buf + 24, 0u);
+    put_u32le(g_req_buf + 28, 0u);
+    put_u32le(g_req_buf + 32, plen);
+    if (plen > 0 && payload) {
+        const uint8_t *src = (const uint8_t *)payload;
+        for (uint32_t i = 0; i < plen; i++) {
+            g_req_buf[CPC2_HEADER_SIZE + i] = src[i];
+        }
+    }
+
+    int dfd = open("/dev/canopus", O_RDWR, NULL);
+    if (dfd < 0) return -21;
+
+    int w = write(dfd, g_req_buf, total);
+    /* Single read immediately after write; never loop-read /dev/canopus. */
+    int r = (w == (int)total) ? read(dfd, g_resp_buf, CPC2_HEADER_SIZE) : -1;
+    close(dfd);
+
+    if (w != (int)total) return -22;
+    if (r < (int)CPC2_HEADER_SIZE || get_u32le(g_resp_buf) != CPC2_MAGIC) return -23;
+    return (int)get_u32le(g_resp_buf + 24);
+}
+
+static int send_cpc2_u32(uint32_t cmd, uint32_t val) {
+    uint8_t b[4];
+    put_u32le(b, val);
+    return send_cpc2_raw(cmd, b, 4u);
+}
+
+static int is_cpc2_ok(int rc) {
+    return rc == (int)RESULT_COMPLETED || rc == (int)RESULT_DEFERRED;
+}
+
+static void next_token(const char **cursor, char *out, uint32_t cap) {
+    const char *p = *cursor;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    uint32_t i = 0;
+    while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
+        if (i + 1 < cap) out[i++] = *p;
+        p++;
+    }
+    out[i] = '\0';
+    *cursor = p;
+}
+
+static void process_install_cmd(void) {
+    int fd = open(CMD_PATH, O_RDONLY, NULL);
+    if (fd < 0) return;
+
+    char line[256];
+    int n = read(fd, line, sizeof(line) - 1);
+    close(fd);
+    unlink(CMD_PATH);
+
+    if (n <= 0) return;
+    line[n] = '\0';
+
+    char action[16];
+    char id[32];
+    char ver[24];
+    char sha[72];
+    char filename[96];
+
+    const char *cur = line;
+    next_token(&cur, action, sizeof(action));
+    next_token(&cur, id, sizeof(id));
+    next_token(&cur, ver, sizeof(ver));
+    next_token(&cur, sha, sizeof(sha));
+    next_token(&cur, filename, sizeof(filename));
+
+    if (!c_streq(action, "install") || !is_safe_id(id) ||
+        !is_safe_ver(ver) || !is_safe_filename(filename)) {
+        log_str("store_bridge: invalid install_cmd\n");
+        write_status_json(id, ver, 0, -1, "invalid_cmd");
+        return;
+    }
+
+    char src_path[192];
+    char dst_path[192];
+    uint32_t p = 0;
+    p = append_str(src_path, p, sizeof(src_path), STAGE_DIR);
+    p = append_str(src_path, p, sizeof(src_path), id);
+    append_str(src_path, p, sizeof(src_path), ".canopus");
+
+    p = 0;
+    p = append_str(dst_path, p, sizeof(dst_path), INBOX_DIR);
+    append_str(dst_path, p, sizeof(dst_path), filename);
+
+    log_str("store_bridge: installing ");
+    log_str(filename);
+    log_str("\n");
+
+    int copied = copy_file(src_path, dst_path);
+    if (copied < 0) {
+        log_str("store_bridge: copy failed rc=");
+        log_int(copied);
+        log_str("\n");
+        write_status_json(id, ver, 0, copied, "copy_failed");
+        return;
+    }
+
+    /* 1. CMD_INSTALL: NUL-terminated basename inside /data/canopus/inbox/ */
+    uint32_t fn_len = c_strlen(filename) + 1u;
+    int rc = send_cpc2_raw(CMD_INSTALL, filename, fn_len);
+    log_str("store_bridge: INSTALL rc=");
+    log_int(rc);
+    log_str("\n");
+    if (!is_cpc2_ok(rc)) {
+        write_status_json(id, ver, 0, rc, "cpc_install_err");
+        return;
+    }
+
+    /* 2. CMD_ENABLE: module id bytes */
+    uint32_t id_len = c_strlen(id);
+    rc = send_cpc2_raw(CMD_ENABLE, id, id_len);
+    log_str("store_bridge: ENABLE rc=");
+    log_int(rc);
+    log_str("\n");
+    if (!is_cpc2_ok(rc)) {
+        write_status_json(id, ver, 0, rc, "cpc_enable_err");
+        return;
+    }
+
+    /* 3. CMD_ACTIVATE: module id bytes */
+    rc = send_cpc2_raw(CMD_ACTIVATE, id, id_len);
+    log_str("store_bridge: ACTIVATE rc=");
+    log_int(rc);
+    log_str("\n");
+    if (!is_cpc2_ok(rc)) {
+        write_status_json(id, ver, 0, rc, "cpc_activate_err");
+        return;
+    }
+
+    /* 4. Refresh native module pages & launcher app list */
+    (void)send_cpc2_u32(CMD_NATIVE_STAGE, 1u);
+    (void)send_cpc2_u32(CMD_NATIVE_STAGE, 2u);
+
+    /* Free staged copy in QuickApp sandbox */
+    unlink(src_path);
+
+    record_installed(id, ver);
+    write_status_json(id, ver, 1, (int)RESULT_COMPLETED, "installed");
+    log_str("store_bridge: installed & activated ");
+    log_str(id);
+    log_str("\n");
+}
+
+static void drain_screen_ev(int fd, int *screen_on) {
+    struct screen_ev_s ev;
+    for (int i = 0; i < 8; i++) {
+        int r = read(fd, &ev, sizeof(ev));
+        if (r == (int)sizeof(ev)) {
+            *screen_on = (ev.val != 0u) ? 1 : 0;
+        } else {
+            break;
+        }
+    }
+}
+
+int main(void) {
+    if (file_exists(KILL_STORE) || file_exists(KILL_CANOPUS)) {
+        log_str("store_bridge: disabled by kill-switch\n");
+        return 0;
+    }
+
+    log_str("store_bridge: v1.0.0 ready (uORB poll event-driven)\n");
+    write_status_json("", "", 1, 0, "ready");
+
+    int fd_screen = open(SCREEN_TOPIC, O_RDONLY | O_NONBLOCK, NULL);
+    int screen_on = 1;
+    if (fd_screen >= 0) {
+        drain_screen_ev(fd_screen, &screen_on);
+    }
+
+    for (;;) {
+        if (file_exists(KILL_STORE) || file_exists(KILL_CANOPUS)) {
+            log_str("store_bridge: kill-switch detected, exiting\n");
+            break;
+        }
+
+        if (screen_on) {
+            process_install_cmd();
+        }
+
+        if (fd_screen >= 0) {
+            struct nuttx_pollfd pfd;
+            pfd.fd = fd_screen;
+            pfd.events = NUTTX_POLLIN;
+            pfd.revents = 0u;
+            pfd.arg = 0u;
+            pfd.cb = 0u;
+            pfd.priv = 0u;
+            /* Screen OFF: infinite sleep (0 wakeups). Screen ON: check cmd every 1 s. */
+            int timeout_ms = screen_on ? 1000 : -1;
+            int rc = poll(&pfd, 1u, timeout_ms);
+            if (rc > 0) {
+                drain_screen_ev(fd_screen, &screen_on);
+            } else if (rc < 0) {
+                usleep(1000000u);
+            }
+        } else {
+            usleep(2000000u);
+        }
+    }
+
+    if (fd_screen >= 0) close(fd_screen);
+    return 0;
+}

@@ -502,6 +502,7 @@ pub fn build_u_sh(
     has_canopus_icon: bool,
     has_canopus_init: bool,
     has_hrv_daemon: bool,
+    has_store_bridge: bool,
 ) -> Vec<u8> {
     if has_ui_boost && !has_canopus && !has_hrv_daemon {
         return b"sleep 12\niwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &\n".to_vec();
@@ -518,6 +519,9 @@ pub fn build_u_sh(
     }
     if has_canopus {
         lines.push("echo 1 > /tmp/.canopus_started");
+    }
+    if has_store_bridge {
+        lines.push("echo 1 > /tmp/.store_bridge_started");
     }
 
     if has_ui_boost {
@@ -607,6 +611,18 @@ pub fn build_u_sh(
         "fi",
     ]);
 
+    if has_store_bridge {
+        lines.extend_from_slice(&[
+            "if [ ! -f /data/no_canopus_store ]; then",
+            "  if [ -f /data/canopus/canopus_store_bridge.wasm ]; then",
+            "    iwasm --interp --heap-size=16384 /data/canopus/canopus_store_bridge.wasm >> /data/canopus/boot.log &",
+            "  else",
+            "    iwasm --interp --heap-size=16384 /quickapp/canopus_store_bridge.wasm >> /data/canopus/boot.log &",
+            "  fi",
+            "fi",
+        ]);
+    }
+
     let mut s = lines.join("\n");
     s.push('\n');
     s.into_bytes()
@@ -624,6 +640,7 @@ pub struct RomfsTransformOptions {
     pub canopus_supervisor_path: Option<PathBuf>,
     pub canopus_icon_path: Option<PathBuf>,
     pub canopus_init_wasm_path: Option<PathBuf>,
+    pub canopus_store_bridge_wasm_path: Option<PathBuf>,
     pub prune_orphans: bool,
 }
 
@@ -640,6 +657,7 @@ impl Default for RomfsTransformOptions {
             canopus_supervisor_path: None,
             canopus_icon_path: None,
             canopus_init_wasm_path: None,
+            canopus_store_bridge_wasm_path: None,
             prune_orphans: true,
         }
     }
@@ -828,7 +846,9 @@ pub fn transform_quickapp_romfs(
     }
 
     // 5. Embed offline dynamic UI boost and/or Canopus Supervisor into /quickapp/
-    if (opts.canopus_icon_path.is_some() || opts.canopus_init_wasm_path.is_some())
+    if (opts.canopus_icon_path.is_some()
+        || opts.canopus_init_wasm_path.is_some()
+        || opts.canopus_store_bridge_wasm_path.is_some())
         && opts.canopus_supervisor_path.is_none()
     {
         bail!("Canopus icon/init requires canopus_supervisor_path");
@@ -907,6 +927,21 @@ pub fn transform_quickapp_romfs(
                 "  + Embedded Canopus boot init: /quickapp/cpc_boot_init.wasm ({len} B)"
             ));
         }
+
+        if let Some(ref bridge_path) = opts.canopus_store_bridge_wasm_path {
+            let bridge_wasm = fs::read(bridge_path)?;
+            if bridge_wasm.len() < 8 || &bridge_wasm[..4] != b"\x00asm" {
+                bail!(
+                    "Invalid WASM module (missing \\x00asm header): {}",
+                    bridge_path.display()
+                );
+            }
+            let len = bridge_wasm.len();
+            root.set_file("canopus_store_bridge.wasm", bridge_wasm, false);
+            notes.push(format!(
+                "  + Embedded Canopus store bridge: /quickapp/canopus_store_bridge.wasm ({len} B)"
+            ));
+        }
     }
 
     if opts.ui_boost_wasm_path.is_some()
@@ -919,6 +954,7 @@ pub fn transform_quickapp_romfs(
             opts.canopus_icon_path.is_some(),
             opts.canopus_init_wasm_path.is_some(),
             opts.hrv_daemon_wasm_path.is_some(),
+            opts.canopus_store_bridge_wasm_path.is_some(),
         );
         let len = u_sh.len();
         root.set_file("u.sh", u_sh, true);
@@ -1003,14 +1039,15 @@ mod tests {
 
     #[test]
     fn u_sh_variants_match_expected() {
-        let ui_only = build_u_sh(true, false, false, false, false);
+        let ui_only = build_u_sh(true, false, false, false, false, false);
         assert_eq!(
             ui_only,
             b"sleep 12\niwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &\n"
         );
-        let canopus_clean = String::from_utf8(build_u_sh(false, true, true, true, true)).unwrap();
+        let canopus_clean = String::from_utf8(build_u_sh(false, true, true, true, true, true)).unwrap();
         assert!(canopus_clean.contains("echo 1 > /tmp/.hrv_started\n"));
         assert!(canopus_clean.contains("/quickapp/hrv_daemon.wasm"));
+        assert!(canopus_clean.contains("/quickapp/canopus_store_bridge.wasm"));
         assert!(canopus_clean.contains("sleep 15\n"));
         assert!(!canopus_clean.contains("ui_boost.wasm"));
         assert!(canopus_clean.contains("manager_icon.bin"));
