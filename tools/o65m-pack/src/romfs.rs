@@ -536,6 +536,15 @@ pub fn build_u_sh(
 
     if has_hrv_daemon {
         lines.extend_from_slice(&[
+            "if [ ! -d /data/quickapp ]; then",
+            "  mkdir /data/quickapp",
+            "fi",
+            "if [ ! -d /data/quickapp/files ]; then",
+            "  mkdir /data/quickapp/files",
+            "fi",
+            "if [ ! -d /data/quickapp/files/com.hrv.o65m ]; then",
+            "  mkdir /data/quickapp/files/com.hrv.o65m",
+            "fi",
             "if [ ! -f /data/no_hrv ]; then",
             "  if [ -f /data/quickapp/files/com.hrv.o65m/hrv_daemon.override.wasm ]; then",
             "    iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.override.wasm > /dev/null &",
@@ -1047,6 +1056,7 @@ mod tests {
         let canopus_clean = String::from_utf8(build_u_sh(false, true, true, true, true, true)).unwrap();
         assert!(canopus_clean.contains("echo 1 > /tmp/.hrv_started\n"));
         assert!(canopus_clean.contains("/quickapp/hrv_daemon.wasm"));
+        assert!(canopus_clean.contains("mkdir /data/quickapp/files/com.hrv.o65m"));
         assert!(canopus_clean.contains("/quickapp/canopus_store_bridge.wasm"));
         assert!(canopus_clean.contains("sleep 15\n"));
         assert!(!canopus_clean.contains("ui_boost.wasm"));

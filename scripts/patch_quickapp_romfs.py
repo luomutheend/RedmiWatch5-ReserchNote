@@ -389,6 +389,15 @@ def _build_u_sh(
     if has_hrv_daemon:
         lines.extend(
             [
+                "if [ ! -d /data/quickapp ]; then",
+                "  mkdir /data/quickapp",
+                "fi",
+                "if [ ! -d /data/quickapp/files ]; then",
+                "  mkdir /data/quickapp/files",
+                "fi",
+                "if [ ! -d /data/quickapp/files/com.hrv.o65m ]; then",
+                "  mkdir /data/quickapp/files/com.hrv.o65m",
+                "fi",
                 "if [ ! -f /data/no_hrv ]; then",
                 "  if [ -f /data/quickapp/files/com.hrv.o65m/hrv_daemon.override.wasm ]; then",
                 "    iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.override.wasm > /dev/null &",

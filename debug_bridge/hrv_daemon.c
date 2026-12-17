@@ -272,11 +272,11 @@ static void sb_f2(struct sbuf_s *b, float v) {
     sb_ch(b, (char)('0' + (frac % 10ULL)));
 }
 
-static void write_file_trunc(const char *path, const char *data, int len) {
+static int write_file_trunc(const char *path, const char *data, int len) {
     int mode = 0644;
     unlink(path);
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, &mode);
-    if (fd < 0) return;
+    if (fd < 0) return 0;
     int off = 0;
     while (off < len) {
         int w = write(fd, data + off, (uint32_t)(len - off));
@@ -284,6 +284,7 @@ static void write_file_trunc(const char *path, const char *data, int len) {
         off += w;
     }
     close(fd);
+    return off == len;
 }
 
 static void append_file(const char *path, const char *data, int len) {
@@ -698,6 +699,7 @@ struct daemon_ctx_s {
     int is_manual;
     int64_t start_sec;
     int64_t last_live_sec;
+    int live_dirty;
 
     /* Silent bt-net HTTP sync */
     char sync_ip[24];
@@ -783,7 +785,7 @@ static int get_effective_interval_min(const struct daemon_ctx_s *c) {
     return c->sched_mode;
 }
 
-static void write_live_json(const struct daemon_ctx_s *c, int64_t now, const char *status) {
+static void write_live_json(struct daemon_ctx_s *c, int64_t now, const char *status) {
     char buf[448];
     struct sbuf_s b = { buf, 0, (int)sizeof(buf) };
     int elapsed = c->running ? (int)(now - c->start_sec) : 0;
@@ -824,7 +826,7 @@ static void write_live_json(const struct daemon_ctx_s *c, int64_t now, const cha
     sb_str(&b, ",\"sync_ts\":"); sb_u64(&b, c->last_sync_ts);
     sb_str(&b, ",\"ts\":"); sb_u64(&b, (uint64_t)now);
     sb_str(&b, "}\n");
-    write_file_trunc(LIVE_PATH, buf, b.pos);
+    c->live_dirty = write_file_trunc(LIVE_PATH, buf, b.pos) ? 0 : 1;
 }
 
 static void save_history_record(struct daemon_ctx_s *c, int64_t now) {
@@ -1428,6 +1430,9 @@ int main(void) {
                 start_capture(&ctx, now, 0);
             }
             if (!ctx.running) {
+                if (ctx.screen_on && (ctx.live_dirty || !file_exists(LIVE_PATH))) {
+                    write_live_json(&ctx, now, "idle");
+                }
                 idle_wait_events(&ctx, now);
             }
         }

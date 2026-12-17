@@ -80,7 +80,7 @@ const SCHED_CMD = {
 const CH_CYCLE = [12, 1, 2]
 
 function formatModeLabel(mode, isSleeping) {
-  if (mode === 1) return isSleeping ? '睡5分' : '醒15分'
+  if (mode === 1) return isSleeping ? '睡8分' : '醒25分'
   if (mode === 0) return '已关闭'
   return `每${mode}分`
 }
@@ -102,7 +102,7 @@ export default {
     pnn50Text: '--',
     progressWidth: '0%',
     hintText: '读取原生引擎状态…',
-    modeLabel: '醒15分',
+    modeLabel: '醒25分',
     diagText: '等待 hrv_live.json…',
   },
 
@@ -171,7 +171,7 @@ export default {
       this.statusText = '原生引擎未启动'
       this.statusClass = 'status-idle'
       this.progressWidth = '0%'
-      this.hintText = '请通过 boot.sh 启动 hrv_daemon.wasm'
+      this.hintText = '请确认已刷入魔改固件，可点下方按钮唤醒引擎'
       this.diagText = '未找到 hrv_live.json'
       this.setKeepOn(false)
       return
@@ -255,7 +255,7 @@ export default {
       } else {
         this.statusText = mode === 0
           ? '待机 · 仅手动'
-          : (mode === 1 ? `智能(${slp ? '睡眠5分' : '清醒15分'})` : `定时(每${mode}分)`)
+          : (mode === 1 ? `智能(${slp ? '睡眠8分' : '清醒25分'})` : `定时(每${mode}分)`)
         this.statusClass = mode === 0 ? 'status-idle' : 'status-bg'
         this.progressWidth = '0%'
         this.hintText = wrist
