@@ -101,7 +101,9 @@ _Static_assert(sizeof(struct nuttx_pollfd) == 24, "NuttX pollfd must be 24 bytes
 #define SLEEP_DEV       "/dev/uorb/algo_sleep0"
 #define SLEEP_FLAG_DEV  "/dev/uorb/app_data_sleep_stage_flag0"
 #define HR_DEV          "/dev/uorb/algo_heartrate5"
-#define SCREEN_DEV      "/dev/uorb/screen_status0"
+#define SCREEN_DEV       "/dev/uorb/screen_status0"
+#define TOPIC_HR_DEV     "/dev/uorb/topic_data_hr0"
+#define TOPIC_STRESS_DEV "/dev/uorb/topic_data_stress0"
 
 /* Verified NuttX socket constants (vela_ap.bin psock_setsockopt @ 0x60B559FA) */
 #define AF_INET       2
@@ -672,6 +674,8 @@ struct daemon_ctx_s {
     int fd_sleep_flag;
     int fd_hr;
     int fd_screen;
+    int fd_topic_hr;
+    int fd_topic_stress;
     int fd_ppg1;
     int fd_ppg2;
     int fd_acc;
@@ -690,9 +694,13 @@ struct daemon_ctx_s {
     /* Channel mode: 1=ppgd1, 2=ppgd2, 12=coherent dual fusion */
     int ch_mode;
 
-    /* Scheduler: 0=off, 1=smart (8m sleep / 25m awake), >1=fixed minutes */
+    /* Scheduler: 0=off, 1=smart piggyback (8m/20m cooldown, 15m/35m fallback), >1=fixed min */
     int sched_mode;
+    int64_t piggyback_ready_sec;
     int64_t next_auto_sec;
+    uint32_t last_topic_hr_ts;
+    uint32_t last_topic_stress_ts;
+    int piggyback_armed;
 
     /* Active capture */
     int running;
@@ -724,13 +732,20 @@ struct daemon_ctx_s {
  *     (used by mi_iot_linkage @ 0x60901ad4, DeviceUsageStatus @ 0x60eab2d0, sleep_rule @ 0x60eb01d0)
  * Returns bitmask: bit 0 = wrist state changed, bit 1 = sleep state changed.
  */
-static int poll_event_topics(struct daemon_ctx_s *c) {
+static uint32_t read_le32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static int poll_event_topics(struct daemon_ctx_s *c, int is_init) {
     struct algo_u64_u32_s ev;
     uint8_t obuf[16];
     uint8_t sbuf[24];
+    uint8_t hr_tbuf[28];
+    uint8_t st_tbuf[16];
     uint8_t sflag;
     int prev_wrist = c->is_wrist;
     int prev_sleep = c->is_sleeping;
+    int piggy_ev = 0;
 
     if (c->fd_offbody >= 0) {
         while (read(c->fd_offbody, obuf, sizeof(obuf)) == (int)sizeof(obuf)) {
@@ -772,17 +787,53 @@ static int poll_event_topics(struct daemon_ctx_s *c) {
             c->screen_on = (ev.val != 0) ? 1 : 0;
         }
     }
+    if (c->fd_topic_hr >= 0) {
+        while (read(c->fd_topic_hr, hr_tbuf, sizeof(hr_tbuf)) == (int)sizeof(hr_tbuf)) {
+            uint32_t ts = read_le32(hr_tbuf);
+            if (ts > 0u && ts != c->last_topic_hr_ts) {
+                c->last_topic_hr_ts = ts;
+                if (!is_init) piggy_ev = 1;
+            }
+        }
+    }
+    if (c->fd_topic_stress >= 0) {
+        while (read(c->fd_topic_stress, st_tbuf, sizeof(st_tbuf)) == (int)sizeof(st_tbuf)) {
+            uint32_t ts = read_le32(st_tbuf);
+            if (ts > 0u && ts != c->last_topic_stress_ts) {
+                c->last_topic_stress_ts = ts;
+                if (!is_init) piggy_ev = 1;
+            }
+        }
+    }
+    if (piggy_ev && !c->running) {
+        c->piggyback_armed = 1;
+    }
 
     int changed = 0;
     if (c->is_wrist != prev_wrist) changed |= 1;
     if (c->is_sleeping != prev_sleep) changed |= 2;
+    if (piggy_ev) changed |= 4;
     return changed;
 }
 
-static int get_effective_interval_min(const struct daemon_ctx_s *c) {
+static int get_piggyback_cooldown_min(const struct daemon_ctx_s *c) {
     if (c->sched_mode == 0) return 0;
-    if (c->sched_mode == 1) return c->is_sleeping ? 8 : 25;
+    if (c->sched_mode == 1) return c->is_sleeping ? 8 : 20;
     return c->sched_mode;
+}
+
+static int get_fallback_interval_min(const struct daemon_ctx_s *c) {
+    if (c->sched_mode == 0) return 0;
+    if (c->sched_mode == 1) return c->is_sleeping ? 15 : 35;
+    return c->sched_mode;
+}
+
+static void schedule_next_auto(struct daemon_ctx_s *c, int64_t now) {
+    int cd = get_piggyback_cooldown_min(c);
+    int fb = get_fallback_interval_min(c);
+    c->piggyback_armed = 0;
+    c->piggyback_ready_sec = (cd > 0) ? (now + (int64_t)cd * 60LL) : 0;
+    c->next_auto_sec = (fb > 0) ? (now + (int64_t)fb * 60LL) : 0;
 }
 
 static void write_live_json(struct daemon_ctx_s *c, int64_t now, const char *status) {
@@ -1103,16 +1154,14 @@ static void stop_capture(struct daemon_ctx_s *c, int64_t now, int save_res, cons
         dsp_compute_metrics(&c->dsp);
         save_history_record(c, now);
     }
-    int iv = get_effective_interval_min(c);
-    c->next_auto_sec = (iv > 0) ? (now + (int64_t)iv * 60LL) : 0;
+    schedule_next_auto(c, now);
     write_live_json(c, now, status);
 }
 
 static void start_capture(struct daemon_ctx_s *c, int64_t now, int is_manual) {
     if (c->running) return;
     if (!is_manual && !c->is_wrist) {
-        int iv = get_effective_interval_min(c);
-        c->next_auto_sec = (iv > 0) ? (now + (int64_t)iv * 60LL) : 0;
+        schedule_next_auto(c, now);
         write_live_json(c, now, "skip_off_wrist");
         return;
     }
@@ -1167,23 +1216,23 @@ static void check_commands(struct daemon_ctx_s *c, int64_t now) {
         write_live_json(c, now, c->running ? "manual_run" : "idle");
     } else if (str_eq_prefix(cmd, "mode:smart")) {
         c->sched_mode = 1;
-        c->next_auto_sec = now + (int64_t)get_effective_interval_min(c) * 60LL;
+        schedule_next_auto(c, now);
         write_live_json(c, now, "idle");
     } else if (str_eq_prefix(cmd, "mode:off")) {
         c->sched_mode = 0;
-        c->next_auto_sec = 0;
+        schedule_next_auto(c, now);
         write_live_json(c, now, "idle");
     } else if (str_eq_prefix(cmd, "mode:5")) {
         c->sched_mode = 5;
-        c->next_auto_sec = now + 300LL;
+        schedule_next_auto(c, now);
         write_live_json(c, now, "idle");
     } else if (str_eq_prefix(cmd, "mode:15")) {
         c->sched_mode = 15;
-        c->next_auto_sec = now + 900LL;
+        schedule_next_auto(c, now);
         write_live_json(c, now, "idle");
     } else if (str_eq_prefix(cmd, "mode:30")) {
         c->sched_mode = 30;
-        c->next_auto_sec = now + 1800LL;
+        schedule_next_auto(c, now);
         write_live_json(c, now, "idle");
     } else if (str_eq_prefix(cmd, "sync:off")) {
         c->sync_ip[0] = '\0';
@@ -1207,16 +1256,18 @@ static void check_commands(struct daemon_ctx_s *c, int64_t now) {
 }
 
 static void idle_wait_events(const struct daemon_ctx_s *c, int64_t now) {
-    struct nuttx_pollfd pfds[5];
+    struct nuttx_pollfd pfds[7];
     uint32_t nfds = 0u;
-    int fds[5];
+    int fds[7];
     fds[0] = c->fd_screen;
     fds[1] = c->fd_sleep;
     fds[2] = c->fd_wear_state;
     fds[3] = c->fd_offbody;
     fds[4] = c->fd_sleep_flag;
+    fds[5] = c->fd_topic_hr;
+    fds[6] = c->fd_topic_stress;
 
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 7; i++) {
         if (fds[i] >= 0) {
             pfds[nfds].fd = fds[i];
             pfds[nfds].events = NUTTX_POLLIN;
@@ -1270,8 +1321,10 @@ int main(void) {
     ctx.fd_sleep      = open(SLEEP_DEV,      O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     ctx.fd_sleep_flag = open(SLEEP_FLAG_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     ctx.fd_hr         = -1; /* opened on-demand during 60s capture only to keep Sensor Hub asleep */
-    ctx.fd_screen     = open(SCREEN_DEV,     O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
-    ctx.fd_ppg1       = -1;
+    ctx.fd_screen       = open(SCREEN_DEV,       O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    ctx.fd_topic_hr     = open(TOPIC_HR_DEV,     O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    ctx.fd_topic_stress = open(TOPIC_STRESS_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    ctx.fd_ppg1         = -1;
     ctx.fd_ppg2       = -1;
     ctx.fd_acc        = -1;
     ctx.fd_temp       = -1;
@@ -1281,10 +1334,9 @@ int main(void) {
     ctx.sched_mode = 1;  /* default: smart (8m sleep / 25m awake) */
     load_sync_config(&ctx);
     ctx.sync_pending = 1; /* check unsynced backlog once after boot */
-    poll_event_topics(&ctx); /* hydrate cached native wrist/sleep state on startup */
+    poll_event_topics(&ctx, 1); /* hydrate cached wrist/sleep & official HR/stress timestamps */
     int64_t now = time(NULL);
-    int init_iv = get_effective_interval_min(&ctx);
-    ctx.next_auto_sec = (init_iv > 0) ? (now + (int64_t)init_iv * 60LL) : 0;
+    schedule_next_auto(&ctx, now);
     write_live_json(&ctx, now, "idle");
 
     struct sensor_ppgd_s b1[16];
@@ -1298,15 +1350,19 @@ int main(void) {
         }
 
         now = time(NULL);
-        int ev_changed = poll_event_topics(&ctx);
-        if (ev_changed) {
+        int ev_changed = poll_event_topics(&ctx, 0);
+        if (ev_changed & 3) {
             if (ctx.running && !ctx.is_manual && !ctx.is_wrist) {
                 stop_capture(&ctx, now, 0, "skip_off_wrist");
             } else {
                 if (!ctx.running && ctx.sched_mode == 1 && ctx.is_sleeping) {
-                    int64_t sleep_due = now + 480LL;
-                    if (ctx.next_auto_sec == 0 || ctx.next_auto_sec > sleep_due) {
-                        ctx.next_auto_sec = sleep_due;
+                    int64_t sleep_cd = now + 480LL;
+                    int64_t sleep_fb = now + 900LL;
+                    if (ctx.piggyback_ready_sec == 0 || ctx.piggyback_ready_sec > sleep_cd) {
+                        ctx.piggyback_ready_sec = sleep_cd;
+                    }
+                    if (ctx.next_auto_sec == 0 || ctx.next_auto_sec > sleep_fb) {
+                        ctx.next_auto_sec = sleep_fb;
                     }
                 }
                 if (!ctx.running) {
@@ -1426,7 +1482,13 @@ int main(void) {
                 (ctx.last_sync_try_sec == 0 || now - ctx.last_sync_try_sec >= 120LL)) {
                 try_sync_history(&ctx, now);
             }
-            if (ctx.next_auto_sec > 0 && now >= ctx.next_auto_sec) {
+            if (ctx.piggyback_armed) {
+                ctx.piggyback_armed = 0;
+                if (ctx.sched_mode > 0 && ctx.piggyback_ready_sec > 0 && now >= ctx.piggyback_ready_sec) {
+                    start_capture(&ctx, now, 0);
+                }
+            }
+            if (!ctx.running && ctx.next_auto_sec > 0 && now >= ctx.next_auto_sec) {
                 start_capture(&ctx, now, 0);
             }
             if (!ctx.running) {
@@ -1443,6 +1505,8 @@ int main(void) {
     if (ctx.fd_sleep >= 0)      close(ctx.fd_sleep);
     if (ctx.fd_sleep_flag >= 0) close(ctx.fd_sleep_flag);
     if (ctx.fd_hr >= 0)      close(ctx.fd_hr);
-    if (ctx.fd_screen >= 0)  close(ctx.fd_screen);
+    if (ctx.fd_screen >= 0)       close(ctx.fd_screen);
+    if (ctx.fd_topic_hr >= 0)     close(ctx.fd_topic_hr);
+    if (ctx.fd_topic_stress >= 0) close(ctx.fd_topic_stress);
     return 0;
 }
