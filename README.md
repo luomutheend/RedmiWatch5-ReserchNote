@@ -23,7 +23,7 @@
 
 * **流畅度与续航平衡**：提供原厂调频稳定版（`clean`）与带离线动态升频守护 `ui_boost.wasm`（v2.4，默认 eSIM 安全的 `500 MHz` 动态策略，息屏 `poll(-1)` 零唤醒）的极客版；配套 `cpu_freq` v1.3.1 模块在进入息屏或 AOD 时即时释放 `cpufreq_qos` 投票，杜绝短亮屏残留耗电。
 
-* **完整 CI/CD 与双源分发**：每次打 `v*` 标签自动通过 `o65m-pack` 并行生成全部 8 个固件变体、HRV 与模块商店 `.rpk`、全部 `.canopus` 原生模块、Docker 镜像，并同步部署静态目录至 **Cloudflare Pages**（主源）与 **GitHub Releases**（备用源）。
+* **完整 CI/CD 与双源分发**：每次打 `v*` 标签自动通过 `o65m-pack` 并行生成全部 9 个固件变体、HRV 与模块商店 `.rpk`、全部 `.canopus` 原生模块、Docker 镜像，并同步部署静态目录至 **Cloudflare Pages**（主源）与 **GitHub Releases**（备用源）。
 
 ## 二、普通用户快速上手
 
@@ -40,13 +40,14 @@
   在日常版基础上额外内置 `ui_boost` 动态升频守护、`boot.sh` 开机调试钩子及预置 HRV 后台引擎与快应用，可配合 `cpu_freq` 模块调节滑动流畅度，并支持 WAMR 反向终端调试。
 
 <details>
-<summary>查看全部 8 个固件变体对照表</summary>
+<summary>查看全部 9 个固件变体对照表</summary>
 
 | 固件包名 | 精简预装 | 内置 HRV | Canopus 生态 | GNSS 修复 | 调频 / 调试策略 | 适用场景 | 
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
 | `3.110.078_o65m_debloat_canopus_gnss_clean_mod.zip` | 是 | 否 | 是 | 是 | 原厂调频 / 无调试 | **首选日常版**：最稳、支持插件与 GPS 修复（不含 HRV 内置） | 
 | `3.110.078_o65m_debloat_canopus_clean_mod.zip` | 是 | 否 | 是 | 否 | 原厂调频 / 无调试 | 日常稳定版（不需要 GNSS 补丁，不含 HRV 内置） | 
 | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` | 是 | 是 | 是 | 是 | 动态升频 + 调试钩子 | **全功能极客版**：需 UI 升频、调试与内置 HRV 后台 | 
+| `3.110.078_o65m_hrv_canopus_gnss_mod.zip` | 否 | 是 | 是 | 是 | 动态升频 + 调试钩子 | **全功能保留原厂版**：需 UI 升频、调试、Canopus、GNSS 与内置 HRV，但保留全部原厂预装 | 
 | `3.110.078_o65m_hrv_debloat_canopus_mod.zip` | 是 | 是 | 是 | 否 | 动态升频 + 调试钩子 | 极客版（不含 GNSS 补丁，内置 HRV 后台） | 
 | `3.110.078_o65m_hrv_debloat_debug_mod.zip` | 是 | 是 | 否 | 否 | 动态升频 + 调试钩子 | 仅需精简 + 升频 + `boot.sh` 调试 + 内置 HRV，不用 Canopus | 
 | `3.110.078_o65m_debloat_mod.zip` | 是 | 否 | 否 | 否 | 动态升频 / 无调试 | 仅需系统精简 + 滑动升频（不含 HRV 内置） | 

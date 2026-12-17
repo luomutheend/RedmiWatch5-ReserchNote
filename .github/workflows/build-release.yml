@@ -240,7 +240,7 @@ jobs:
 
           - **绝大多数用户推荐（最稳 / 省心日常版，无内置 HRV）**：下载 `3.110.078_o65m_debloat_canopus_gnss_clean_mod.zip`（精简 + Canopus 插件框架 + GPS/GNSS 修复，100% 保留原厂 CPU 调频、无调试后门、**未预装 `hrv_daemon` 后台引擎与 HRV 快应用**，eSIM 与续航最稳）。
           - **折腾 / 全功能推荐（带动态升频 + 调试钩子 + 预装 HRV 引擎）**：下载 `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip`（内置 `ui_boost` 500MHz 动态升频、`boot.sh` 调试钩子，且**已预装 `hrv_daemon.wasm` 后台引擎与 `HRV监测` 快应用**）。
-          - **文件名识别规则**：**文件名包含 `_hrv_` 的 4 个版本**已预装 `hrv_daemon.wasm` 后台引擎与 `HRV监测` 快应用；**文件名不含 `_hrv_` 的 4 个版本**未安装 `hrv_daemon` 与 HRV 快应用（更纯净省电，后续可按需通过 Canopus 模块商店安装）。
+          - **文件名识别规则**：**文件名包含 `_hrv_` 的 5 个版本**已预装 `hrv_daemon.wasm` 后台引擎与 `HRV监测` 快应用；**文件名不含 `_hrv_` 的 4 个版本**未安装 `hrv_daemon` 与 HRV 快应用（更纯净省电，后续可按需通过 Canopus 模块商店安装）。
 
           #### 1. 固件包对照表（按需任选一个 `.zip` 刷入即可）
 
@@ -249,6 +249,7 @@ jobs:
           | `3.110.078_o65m_debloat_canopus_gnss_clean_mod.zip` | **否**（未装） | 是 | 是 | 是 | 原厂调频 / 无调试 | **首选日常版**：最稳、支持插件与 GPS 修复（不含 HRV 后台） |
           | `3.110.078_o65m_debloat_canopus_clean_mod.zip` | **否**（未装） | 是 | 是 | 否 | 原厂调频 / 无调试 | 同上，不需要 GNSS 补丁的稳定版（不含 HRV 后台） |
           | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` | **是**（已预装） | 是 | 是 | 是 | 500MHz 动态升频 + 调试钩子 | **全功能极客版**：需调频、调试与内置 HRV 后台 |
+          | `3.110.078_o65m_hrv_canopus_gnss_mod.zip` | **是**（已预装） | 否 | 是 | 是 | 500MHz 动态升频 + 调试钩子 | **全功能保留原厂版**：需调频、调试、Canopus、GNSS 与内置 HRV，但保留全部原厂预装 |
           | `3.110.078_o65m_hrv_debloat_canopus_mod.zip` | **是**（已预装） | 是 | 是 | 否 | 500MHz 动态升频 + 调试钩子 | 极客版（不含 GNSS 补丁，已预装 HRV 后台） |
           | `3.110.078_o65m_hrv_debloat_debug_mod.zip` | **是**（已预装） | 是 | 否 | 否 | 500MHz 动态升频 + 调试钩子 | 仅需精简 + 升频 + `boot.sh` 调试 + 内置 HRV，不用 Canopus |
           | `3.110.078_o65m_debloat_mod.zip` | **否**（未装） | 是 | 否 | 否 | 500MHz 动态升频 / 无调试 | 仅需精简系统 + 滑动升频（不含 HRV 后台） |
@@ -271,9 +272,9 @@ jobs:
 
           #### 4. 其他配套文件与 Docker 面板
 
-          - `com.hrv.o65m.release.*.rpk`：HRV 监测快应用前端（仅文件名含 `_hrv_` 的 4 个固件预装；其余不含 `_hrv_` 的日常/精简/基础版均未预装）。
+          - `com.hrv.o65m.release.*.rpk`：HRV 监测快应用前端（仅文件名含 `_hrv_` 的 5 个固件预装；其余不含 `_hrv_` 的日常/精简/基础版均未预装）。
           - `com.canopus.store.release.*.rpk`、`canopus_store_bridge.wasm` & `canopus_manifest.json`：Canopus 轻量模块商店快应用（Cloudflare Pages 主源 + GitHub Releases 备用源，内置 SHA-256 校验）及原生零待机唤醒桥接守护进程（全部 `canopus` 固件已预内置 `/quickapp/canopus_store_bridge.wasm` 开机自启，装好商店快应用即可一键下载安装激活模块）。
-          - `hrv_daemon.wasm` & `boot.sh.example`：HRV 后台采集引擎（仅带调试钩子 `debug_mod` / `canopus_mod` / `canopus_gnss_mod` 及 `private` 的 4 个版本内置 `/quickapp/hrv_daemon.wasm`；日常 `clean` / 非调试版本不再预置，后续通过 Canopus 模块商店按需安装）与开机脚本示例。
+          - `hrv_daemon.wasm` & `boot.sh.example`：HRV 后台采集引擎（仅带调试钩子 `debug_mod` / `canopus_mod` / `canopus_gnss_mod` 及 `private` 的 5 个版本内置 `/quickapp/hrv_daemon.wasm`；日常 `clean` / 非调试版本不再预置，后续通过 Canopus 模块商店按需安装）与开机脚本示例。
           - `vital_flow_cycling_hr_120917345996.bin`：活力骑行快捷表盘（指南针位一键开启心率广播并进入户外骑行）。
           - `ui_boost.wasm` / `cpc_boot_init.wasm` / `canopus_supervisor.elf` / `manager_icon.bin`：独立组件产物（精简/Canopus 固件已内置，普通用户无需单独下载）。
           - `SHA256SUMS.txt`：全部文件 SHA-256 校验值。
@@ -294,6 +295,7 @@ jobs:
           - **Modded + Debloated + UI Boost + Debug + Pre-baked HRV Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (debloat + UI Boost + `--enable-boot-hook` debug bridge + **pre-baked `hrv_daemon.wasm` & `com.hrv.o65m`**)
           - **Modded + Debloated + UI Boost + Debug + Canopus + Pre-baked HRV Firmware**: `3.110.078_o65m_hrv_debloat_canopus_mod.zip` (same as debug+HRV build above + `--enable-canopus` + Canopus Supervisor, `manager_icon.bin`, `cpc_boot_init.wasm`, and `canopus_store_bridge.wasm` pre-baked into `/quickapp/`)
           - **Modded + Debloated + UI Boost + Debug + Canopus + GNSS Fix + Pre-baked HRV Firmware**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` (full Canopus+HRV build above + `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; personalized HR Broadcast patches remain disabled)
+          - **Modded + UI Boost + Debug + Canopus + GNSS Fix + Pre-baked HRV Firmware (Stock Apps Kept / No Debloat)**: `3.110.078_o65m_hrv_canopus_gnss_mod.zip` (same full Canopus+GNSS+HRV build above with `debloat: false`, preserving all stock preinstalled apps)
           - **Modded + Debloated + Canopus Firmware (No Debug / No Built-in HRV / Stock CPU, eSIM-Safe)**: `3.110.078_o65m_debloat_canopus_clean_mod.zip` (Canopus + Canopus Store bridge without `--enable-boot-hook` debug bridge, without `ui_boost.wasm`, and **without `hrv_daemon` or `com.hrv.o65m`**; 100% stock CPU DVFS for cellular/eSIM stability)
           - **Modded + Debloated + Canopus + GNSS Fix Firmware (No Debug / No Built-in HRV / Stock CPU, eSIM-Safe)**: `3.110.078_o65m_debloat_canopus_gnss_clean_mod.zip` (same clean Canopus build above + `--fix-gnss-altitude` & `--fix-gnss-epo` patches; no debug bridge, **no built-in HRV**, 100% stock CPU/DVFS)
           - **Author's Personal Custom Build**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` (tailored to the author's personal workflow with custom Heart Rate Broadcast patches—Settings top entry, skip confirm popup, persistent background BLE HRS, and Watchface Compass → HR Broadcast + Outdoor Cycling; not necessarily suited for everyone)
