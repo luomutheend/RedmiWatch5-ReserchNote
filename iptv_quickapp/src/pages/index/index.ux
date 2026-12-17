@@ -1,0 +1,420 @@
+<template>
+  <div class="root">
+    <div class="header">
+      <div class="title-col">
+        <text class="app-title">IPTV</text>
+        <text class="svc-badge {{ svcReady ? 'svc-ok' : 'svc-warn' }}">{{ svcText }}</text>
+      </div>
+      <div class="header-actions">
+        <div class="icon-btn" onclick="doRefresh">
+          <text class="icon-btn-text">{{ loading ? '...' : '刷新' }}</text>
+        </div>
+        <div class="icon-btn" onclick="openSettings">
+          <text class="icon-btn-text">源</text>
+        </div>
+      </div>
+    </div>
+
+    <div class="group-bar" if="{{ groupTabs.length > 1 }}">
+      <div
+        class="group-pill {{ activeGroup === item ? 'group-active' : '' }}"
+        for="{{ groupTabs }}"
+        onclick="selectGroup(item)"
+      >
+        <text class="group-text {{ activeGroup === item ? 'group-text-active' : '' }}">{{ item }}</text>
+      </div>
+    </div>
+
+    <div class="resume-bar" if="{{ filteredChannels.length > 0 }}" onclick="resumeLast">
+      <text class="resume-label">继续播放</text>
+      <text class="resume-name">{{ lastChannelName }}</text>
+    </div>
+
+    <list class="channel-list" if="{{ filteredChannels.length > 0 }}">
+      <list-item
+        type="channel"
+        class="ch-item {{ item.id === lastIndex ? 'ch-active' : '' }}"
+        for="{{ filteredChannels }}"
+        onclick="openPlayer(item.id)"
+      >
+        <text class="ch-num">{{ item.id + 1 }}</text>
+        <div class="ch-info">
+          <text class="ch-name">{{ item.name }}</text>
+          <text class="ch-group">{{ item.group }}</text>
+        </div>
+      </list-item>
+    </list>
+
+    <div class="empty-box" if="{{ filteredChannels.length === 0 }}">
+      <text class="empty-title">{{ statusHint }}</text>
+      <text class="empty-sub">{{ m3uUrl }}</text>
+      <div class="empty-actions">
+        <div class="primary-btn" onclick="openSettings">
+          <text class="primary-btn-text">配置订阅源</text>
+        </div>
+        <div class="secondary-btn" onclick="doRefresh">
+          <text class="secondary-btn-text">重试拉取</text>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import VideoCapability from '../../common/vp_client.js'
+import {
+  getM3uUrl,
+  getPrefs,
+  loadCachedPlaylist,
+  refreshPlaylist
+} from '../../common/iptv_store.js'
+
+export default {
+  private: {
+    m3uUrl: '',
+    channels: [],
+    filteredChannels: [],
+    groupTabs: ['全部'],
+    activeGroup: '全部',
+    lastIndex: 0,
+    lastChannelName: '',
+    loading: false,
+    svcReady: false,
+    svcText: '检测硬解...',
+    statusHint: '正在加载频道列表...'
+  },
+
+  onInit() {
+    this.vp = new VideoCapability()
+  },
+
+  onShow() {
+    this.probeService()
+    this.bootstrap()
+  },
+
+  probeService() {
+    this.vp.probe(1200).then((st) => {
+      if (st && st.service === 'video_player') {
+        this.svcReady = true
+        this.svcText = '硬解就绪'
+      } else {
+        this.svcReady = false
+        this.svcText = '未启动硬解'
+      }
+    })
+  },
+
+  async bootstrap() {
+    const [url, prefs] = await Promise.all([getM3uUrl(), getPrefs()])
+    this.m3uUrl = url
+    this.lastIndex = prefs.lastIndex
+
+    const cached = await loadCachedPlaylist(url)
+    if (cached.channels.length > 0) {
+      this.applyPlaylist(cached)
+    } else {
+      this.statusHint = '本地无缓存，正在拉取上游 M3U...'
+    }
+    this.doRefresh(true)
+  },
+
+  applyPlaylist(parsed) {
+    this.channels = parsed.channels || []
+    this.groupTabs = ['全部'].concat(parsed.groups || [])
+    if (this.groupTabs.indexOf(this.activeGroup) < 0) {
+      this.activeGroup = '全部'
+    }
+    if (this.lastIndex >= this.channels.length) {
+      this.lastIndex = 0
+    }
+    this.lastChannelName = this.channels[this.lastIndex]
+      ? `${this.lastIndex + 1}. ${this.channels[this.lastIndex].name}`
+      : ''
+    this.rebuildFilter()
+  },
+
+  rebuildFilter() {
+    if (this.activeGroup === '全部') {
+      this.filteredChannels = this.channels
+    } else {
+      this.filteredChannels = this.channels.filter((c) => c.group === this.activeGroup)
+    }
+    if (this.channels.length === 0) {
+      this.statusHint = '未解析到频道'
+    }
+  },
+
+  selectGroup(group) {
+    this.activeGroup = group
+    this.rebuildFilter()
+  },
+
+  async doRefresh(silent = false) {
+    if (this.loading) return
+    this.loading = true
+    if (!silent) {
+      this.statusHint = '正在拉取上游 M3U...'
+    }
+    try {
+      const parsed = await refreshPlaylist(this.m3uUrl)
+      if (parsed.channels.length > 0) {
+        this.applyPlaylist(parsed)
+      } else if (this.channels.length === 0) {
+        this.statusHint = 'M3U 为空或格式无法识别'
+      }
+    } catch (e) {
+      if (this.channels.length === 0) {
+        this.statusHint = `拉取失败 (${e && e.message ? e.message : '网络异常'})`
+      }
+    } finally {
+      this.loading = false
+    }
+  },
+
+  resumeLast() {
+    if (this.channels.length === 0) return
+    this.openPlayer(this.lastIndex)
+  },
+
+  openPlayer(channelId) {
+    const idx = Math.max(0, Math.min(this.channels.length - 1, Number(channelId) || 0))
+    router.push({
+      uri: 'pages/player',
+      params: {
+        index: String(idx),
+        m3uUrl: this.m3uUrl
+      }
+    })
+  },
+
+  openSettings() {
+    router.push({
+      uri: 'pages/settings'
+    })
+  }
+}
+</script>
+
+<style>
+.root {
+  width: 432px;
+  height: 514px;
+  background-color: #000000;
+  flex-direction: column;
+  padding: 20px 22px 16px 22px;
+}
+
+.header {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.title-col {
+  flex-direction: column;
+}
+
+.app-title {
+  font-size: 32px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.svc-badge {
+  font-size: 18px;
+  margin-top: 2px;
+}
+
+.svc-ok {
+  color: #4ade80;
+}
+
+.svc-warn {
+  color: #fbbf24;
+}
+
+.header-actions {
+  flex-direction: row;
+  align-items: center;
+}
+
+.icon-btn {
+  height: 46px;
+  padding: 0 16px;
+  margin-left: 10px;
+  border-radius: 23px;
+  background-color: #1e293b;
+  justify-content: center;
+  align-items: center;
+}
+
+.icon-btn-text {
+  font-size: 20px;
+  color: #e2e8f0;
+}
+
+.group-bar {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  height: 44px;
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+
+.group-pill {
+  height: 38px;
+  padding: 0 14px;
+  margin-right: 8px;
+  border-radius: 19px;
+  background-color: #111827;
+  justify-content: center;
+  align-items: center;
+}
+
+.group-active {
+  background-color: #0284c7;
+}
+
+.group-text {
+  font-size: 18px;
+  color: #94a3b8;
+}
+
+.group-text-active {
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.resume-bar {
+  height: 54px;
+  padding: 0 18px;
+  margin-bottom: 10px;
+  border-radius: 18px;
+  background-color: #0c4a6e;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.resume-label {
+  font-size: 18px;
+  color: #7dd3fc;
+}
+
+.resume-name {
+  font-size: 20px;
+  color: #ffffff;
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.channel-list {
+  flex: 1;
+  width: 388px;
+}
+
+.ch-item {
+  width: 388px;
+  height: 68px;
+  margin-bottom: 8px;
+  padding: 0 16px;
+  border-radius: 18px;
+  background-color: #111827;
+  flex-direction: row;
+  align-items: center;
+}
+
+.ch-active {
+  background-color: #172554;
+}
+
+.ch-num {
+  width: 44px;
+  font-size: 22px;
+  font-weight: bold;
+  color: #38bdf8;
+}
+
+.ch-info {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.ch-name {
+  font-size: 23px;
+  color: #f8fafc;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.ch-group {
+  font-size: 16px;
+  color: #64748b;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.empty-box {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+}
+
+.empty-title {
+  font-size: 24px;
+  color: #e2e8f0;
+  text-align: center;
+}
+
+.empty-sub {
+  font-size: 16px;
+  color: #64748b;
+  text-align: center;
+  margin-top: 10px;
+  lines: 2;
+  text-overflow: ellipsis;
+}
+
+.empty-actions {
+  flex-direction: row;
+  margin-top: 24px;
+}
+
+.primary-btn {
+  height: 54px;
+  padding: 0 22px;
+  border-radius: 27px;
+  background-color: #0284c7;
+  justify-content: center;
+  align-items: center;
+  margin-right: 12px;
+}
+
+.primary-btn-text {
+  font-size: 21px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.secondary-btn {
+  height: 54px;
+  padding: 0 20px;
+  border-radius: 27px;
+  background-color: #1e293b;
+  justify-content: center;
+  align-items: center;
+}
+
+.secondary-btn-text {
+  font-size: 21px;
+  color: #e2e8f0;
+}
+</style>

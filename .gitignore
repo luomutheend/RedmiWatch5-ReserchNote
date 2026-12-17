@@ -30,3 +30,13 @@ release_assets/
 
 # Rust o65m-pack build artifacts
 tools/o65m-pack/target/
+
+target/
+**/target/
+canopus/modules/*/build/
+canopus/modules/*/dist/
+iptv_quickapp/node_modules/
+iptv_quickapp/build/
+iptv_quickapp/dist/
+iptv_quickapp/sign/
+iptv_quickapp/package-lock.json

@@ -1,0 +1,261 @@
+<template>
+  <div class="root">
+    <div class="header">
+      <text class="title">M3U 订阅源</text>
+      <div class="save-btn" onclick="saveAndBack">
+        <text class="save-text">保存</text>
+      </div>
+    </div>
+
+    <div class="url-card">
+      <text class="url-preview">{{ fullUrl }}</text>
+      <text class="url-tip">也可将任意 URL 写入 internal://files/m3u_url.txt</text>
+    </div>
+
+    <div class="row">
+      <text class="label">网段 192.168.</text>
+      <div class="step-group">
+        <div class="step-btn" onclick="stepOct3(-1)"><text class="step-t">-</text></div>
+        <text class="step-val">{{ oct3 }}</text>
+        <div class="step-btn" onclick="stepOct3(1)"><text class="step-t">+</text></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <text class="label">主机最后段</text>
+      <div class="step-group">
+        <div class="step-btn" onclick="stepOct4(-10)"><text class="step-t">-10</text></div>
+        <div class="step-btn" onclick="stepOct4(-1)"><text class="step-t">-</text></div>
+        <text class="step-val">{{ oct4 }}</text>
+        <div class="step-btn" onclick="stepOct4(1)"><text class="step-t">+</text></div>
+        <div class="step-btn" onclick="stepOct4(10)"><text class="step-t">+10</text></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <text class="label">端口</text>
+      <div class="step-group">
+        <div class="chip-btn" onclick="cyclePort">
+          <text class="chip-t">{{ port }}</text>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <text class="label">路径</text>
+      <div class="step-group">
+        <div class="chip-btn" onclick="cyclePath">
+          <text class="chip-t">{{ path }}</text>
+        </div>
+      </div>
+    </div>
+
+    <text class="msg-line">{{ msg }}</text>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import { getM3uUrl, setM3uUrl } from '../../common/iptv_store.js'
+
+const PORT_PRESETS = [8080, 80, 8888, 35455, 5000, 8000, 9981]
+const PATH_PRESETS = ['/iptv.m3u', '/live.m3u', '/playlist.m3u8', '/channels.m3u', '/m3u']
+
+export default {
+  private: {
+    oct3: 1,
+    oct4: 100,
+    portIdx: 0,
+    pathIdx: 0,
+    port: 8080,
+    path: '/iptv.m3u',
+    customUrl: '',
+    msg: ''
+  },
+
+  computed: {
+    fullUrl() {
+      if (this.customUrl) return this.customUrl
+      const portPart = this.port === 80 ? '' : `:${this.port}`
+      return `http://192.168.${this.oct3}.${this.oct4}${portPart}${this.path}`
+    }
+  },
+
+  async onInit() {
+    const url = await getM3uUrl()
+    const m = url.match(/^http:\/\/192\.168\.(\d+)\.(\d+)(?::(\d+))?(\/.*)$/)
+    if (m) {
+      this.oct3 = Math.max(0, Math.min(255, parseInt(m[1], 10)))
+      this.oct4 = Math.max(1, Math.min(254, parseInt(m[2], 10)))
+      const p = m[3] ? parseInt(m[3], 10) : 80
+      const pIdx = PORT_PRESETS.indexOf(p)
+      this.portIdx = pIdx >= 0 ? pIdx : 0
+      this.port = p
+      const paIdx = PATH_PRESETS.indexOf(m[4])
+      this.pathIdx = paIdx >= 0 ? paIdx : 0
+      this.path = m[4]
+      this.customUrl = ''
+    } else {
+      this.customUrl = url
+    }
+  },
+
+  stepOct3(d) {
+    this.customUrl = ''
+    this.oct3 = (this.oct3 + d + 256) % 256
+  },
+
+  stepOct4(d) {
+    this.customUrl = ''
+    let next = this.oct4 + d
+    if (next < 1) next = 254
+    if (next > 254) next = 1
+    this.oct4 = next
+  },
+
+  cyclePort() {
+    this.customUrl = ''
+    this.portIdx = (this.portIdx + 1) % PORT_PRESETS.length
+    this.port = PORT_PRESETS[this.portIdx]
+  },
+
+  cyclePath() {
+    this.customUrl = ''
+    this.pathIdx = (this.pathIdx + 1) % PATH_PRESETS.length
+    this.path = PATH_PRESETS[this.pathIdx]
+  },
+
+  async saveAndBack() {
+    await setM3uUrl(this.fullUrl)
+    this.msg = '已保存'
+    router.back()
+  }
+}
+</script>
+
+<style>
+.root {
+  width: 432px;
+  height: 514px;
+  background-color: #000000;
+  flex-direction: column;
+  padding: 20px 22px;
+}
+
+.header {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.title {
+  font-size: 28px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.save-btn {
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 23px;
+  background-color: #0284c7;
+  justify-content: center;
+  align-items: center;
+}
+
+.save-text {
+  font-size: 20px;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.url-card {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background-color: #111827;
+  flex-direction: column;
+  margin-bottom: 14px;
+}
+
+.url-preview {
+  font-size: 18px;
+  color: #38bdf8;
+  lines: 2;
+  text-overflow: ellipsis;
+}
+
+.url-tip {
+  font-size: 14px;
+  color: #64748b;
+  margin-top: 6px;
+}
+
+.row {
+  height: 60px;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background-color: #0f172a;
+}
+
+.label {
+  font-size: 19px;
+  color: #cbd5e1;
+}
+
+.step-group {
+  flex-direction: row;
+  align-items: center;
+}
+
+.step-btn {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background-color: #1e293b;
+  justify-content: center;
+  align-items: center;
+  margin-left: 6px;
+}
+
+.step-t {
+  font-size: 19px;
+  color: #ffffff;
+}
+
+.step-val {
+  min-width: 44px;
+  text-align: center;
+  font-size: 21px;
+  font-weight: bold;
+  color: #ffffff;
+  margin-left: 6px;
+}
+
+.chip-btn {
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background-color: #1e293b;
+  justify-content: center;
+  align-items: center;
+}
+
+.chip-t {
+  font-size: 19px;
+  color: #38bdf8;
+  font-weight: bold;
+}
+
+.msg-line {
+  font-size: 18px;
+  color: #4ade80;
+  text-align: center;
+  margin-top: 8px;
+}
+</style>

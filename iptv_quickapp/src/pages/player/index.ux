@@ -1,0 +1,309 @@
+<template>
+  <div
+    class="player-root"
+    ontouchstart="onTouchStart"
+    ontouchmove="onTouchMove"
+    ontouchend="onTouchEnd"
+    ontouchcancel="onTouchCancel"
+  >
+    <div class="fallback-osd">
+      <text class="osd-ch">{{ channelTitle }}</text>
+      <text class="osd-state">{{ statusLine }}</text>
+      <text class="osd-hint">中滑换台 · 左滑亮度 · 右滑音量</text>
+    </div>
+  </div>
+</template>
+
+<script>
+import brightness from '@system.brightness'
+import vibrator from '@system.vibrator'
+import VideoCapability from '../../common/vp_client.js'
+import { WatchGestureEngine } from '../../common/gesture_engine.js'
+import {
+  getM3uUrl,
+  getPrefs,
+  loadCachedPlaylist,
+  saveBrightness,
+  saveLastIndex,
+  saveVolume
+} from '../../common/iptv_store.js'
+
+function extractPoint(evt) {
+  const t =
+    (evt && evt.touches && evt.touches[0]) ||
+    (evt && evt.changedTouches && evt.changedTouches[0]) ||
+    evt ||
+    {}
+  const x =
+    typeof t.clientX === 'number'
+      ? t.clientX
+      : typeof t.pageX === 'number'
+        ? t.pageX
+        : typeof t.x === 'number'
+          ? t.x
+          : 216
+  const y =
+    typeof t.clientY === 'number'
+      ? t.clientY
+      : typeof t.pageY === 'number'
+        ? t.pageY
+        : typeof t.y === 'number'
+          ? t.y
+          : 257
+  return { x, y }
+}
+
+export default {
+  public: {
+    index: '0',
+    m3uUrl: ''
+  },
+
+  private: {
+    channels: [],
+    currentIndex: 0,
+    volume: 75,
+    brightnessVal: 150,
+    isPaused: false,
+    channelTitle: '正在加载...',
+    statusLine: '连接硬件解码器...'
+  },
+
+  onInit() {
+    this.vp = new VideoCapability()
+    this.gesture = new WatchGestureEngine()
+    this._lastBriTs = 0
+    this._lastVolTs = 0
+    this._destroyed = false
+    this._initPlayer()
+  },
+
+  async _initPlayer() {
+    const [url, prefs] = await Promise.all([
+      this.m3uUrl ? Promise.resolve(this.m3uUrl) : getM3uUrl(),
+      getPrefs()
+    ])
+    this.volume = prefs.volume
+    this.brightnessVal = prefs.brightness
+
+    try {
+      brightness.getValue({
+        success: (res) => {
+          if (res && typeof res.value === 'number' && res.value >= 1) {
+            this.brightnessVal = res.value
+          }
+        },
+        fail: () => {}
+      })
+      brightness.setKeepScreenOn({
+        keepScreenOn: true,
+        fail: () => {}
+      })
+    } catch (e) {}
+
+    const cached = await loadCachedPlaylist(url)
+    this.channels = cached.channels || []
+    if (this.channels.length === 0) {
+      this.channelTitle = '无可用频道'
+      this.statusLine = '请返回刷新 M3U 订阅'
+      return
+    }
+
+    const reqIdx = parseInt(this.index, 10)
+    this.currentIndex =
+      !isNaN(reqIdx) && reqIdx >= 0 && reqIdx < this.channels.length
+        ? reqIdx
+        : Math.min(prefs.lastIndex, this.channels.length - 1)
+
+    this.vp.startPolling((st) => {
+      if (!st) return
+      if (st.state === 'playing') {
+        this.statusLine = '硬解播放中'
+        this.isPaused = false
+      } else if (st.state === 'paused') {
+        this.statusLine = '已暂停'
+        this.isPaused = true
+      } else if (st.state === 'loading' || st.msg === 'switching') {
+        this.statusLine = '缓冲中...'
+      } else if (st.state === 'error') {
+        this.statusLine = `播放失败 (${st.msg || st.err})`
+      }
+    }, 600)
+
+    this.playChannel(this.currentIndex)
+  },
+
+  playChannel(idx) {
+    if (this._destroyed || this.channels.length === 0) return
+    const total = this.channels.length
+    const target = ((idx % total) + total) % total
+    const ch = this.channels[target]
+    this.currentIndex = target
+    this.isPaused = false
+    this.channelTitle = `${target + 1}/${total} ${ch.name}`
+    this.statusLine = '连接码流...'
+    saveLastIndex(target)
+
+    this.vp
+      .play({
+        path: ch.url,
+        x: 0,
+        y: 0,
+        w: 432,
+        h: 514,
+        hud: 0,
+        touchPass: 1,
+        loop: 0,
+        volume: this.volume,
+        ttlSec: 20
+      })
+      .then(() => {
+        setTimeout(() => {
+          if (!this._destroyed) {
+            this.vp.toast(this.channelTitle, 2000).catch(() => {})
+          }
+        }, 350)
+      })
+      .catch(() => {
+        this.statusLine = 'IPC 写入失败'
+      })
+  },
+
+  switchChannel(delta) {
+    if (this.channels.length <= 1) return
+    try {
+      vibrator.vibrate({ mode: 'short' })
+    } catch (e) {}
+    this.playChannel(this.currentIndex + delta)
+  },
+
+  applyBrightness(val, pct) {
+    this.brightnessVal = val
+    const now = Date.now()
+    if (now - this._lastBriTs < 80) return
+    this._lastBriTs = now
+    try {
+      brightness.setMode({ mode: 0, fail: () => {} })
+      brightness.setValue({ value: val, fail: () => {} })
+    } catch (e) {}
+    this.vp.toast(`亮度 ${pct}%`, 1200).catch(() => {})
+  },
+
+  applyVolume(val) {
+    this.volume = val
+    const now = Date.now()
+    if (now - this._lastVolTs < 140) return
+    this._lastVolTs = now
+    this.vp.setVolume(val).catch(() => {})
+    this.vp.toast(`音量 ${val}%`, 1200).catch(() => {})
+  },
+
+  onTouchStart(evt) {
+    const pt = extractPoint(evt)
+    this.gesture.onStart(pt.x, pt.y, Date.now(), {
+      brightness: this.brightnessVal,
+      volume: this.volume
+    })
+  },
+
+  onTouchMove(evt) {
+    const pt = extractPoint(evt)
+    const act = this.gesture.onMove(pt.x, pt.y)
+    if (act.type === 'brightness') {
+      this.applyBrightness(act.value, act.pct)
+    } else if (act.type === 'volume') {
+      this.applyVolume(act.value)
+    }
+  },
+
+  onTouchEnd(evt) {
+    const pt = extractPoint(evt)
+    const act = this.gesture.onEnd(pt.x, pt.y, Date.now())
+    if (act.type === 'channel_next') {
+      this.switchChannel(1)
+    } else if (act.type === 'channel_prev') {
+      this.switchChannel(-1)
+    } else if (act.type === 'brightness_end') {
+      saveBrightness(this.brightnessVal)
+    } else if (act.type === 'volume_end') {
+      this.vp.setVolume(this.volume).catch(() => {})
+      saveVolume(this.volume)
+    } else if (act.type === 'tap') {
+      const briPct = Math.round(((this.brightnessVal - 1) / 254) * 100)
+      this.vp.toast(`${this.channelTitle} | 音${this.volume}% 亮${briPct}%`, 1800).catch(() => {})
+    } else if (act.type === 'double_tap') {
+      if (this.isPaused) {
+        this.vp.resume().catch(() => {})
+        this.vp.toast('继续播放', 1200).catch(() => {})
+      } else {
+        this.vp.pause().catch(() => {})
+        this.vp.toast('已暂停', 1200).catch(() => {})
+      }
+    }
+  },
+
+  onTouchCancel() {
+    this.gesture.reset()
+  },
+
+  _cleanup() {
+    if (this._destroyed) return
+    this._destroyed = true
+    try {
+      brightness.setKeepScreenOn({ keepScreenOn: false, fail: () => {} })
+    } catch (e) {}
+    if (this.vp) {
+      this.vp.destroy()
+    }
+  },
+
+  onBackPress() {
+    this._cleanup()
+    return false
+  },
+
+  onHide() {
+    this._cleanup()
+  },
+
+  onDestroy() {
+    this._cleanup()
+  }
+}
+</script>
+
+<style>
+.player-root {
+  width: 432px;
+  height: 514px;
+  background-color: #000000;
+  justify-content: center;
+  align-items: center;
+}
+
+.fallback-osd {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+}
+
+.osd-ch {
+  font-size: 28px;
+  font-weight: bold;
+  color: #f8fafc;
+  text-align: center;
+}
+
+.osd-state {
+  font-size: 20px;
+  color: #38bdf8;
+  margin-top: 12px;
+}
+
+.osd-hint {
+  font-size: 16px;
+  color: #64748b;
+  margin-top: 26px;
+}
+</style>
