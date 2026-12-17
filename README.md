@@ -29,7 +29,7 @@
 
 ### 1. 选哪一个固件包？
 
-前往本仓库的 [Releases 页面](https://www.google.com/search?q=https://github.com/xxvinciaxx/RedmiWatch5-ReserchNote/releases/latest) 下载对应 `.zip` 固件包（按需任选一个刷入即可）：
+前往本仓库的 [Releases 页面](https://github.com/xxvinciaxx/RedmiWatch5-ReserchNote/releases/latest) 下载对应 `.zip` 固件包（按需任选一个刷入即可）：
 
 * **绝大多数用户推荐（稳妥省心日常版）**：`3.110.078_o65m_debloat_canopus_gnss_clean_mod.zip`
 

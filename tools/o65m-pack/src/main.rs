@@ -670,7 +670,6 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
                         RomfsKind::StockNoHrv => unreachable!("StockNoHrv keeps stock vela_quickapp.bin"),
                         RomfsKind::DebloatUiBoostNoHrv => RomfsTransformOptions {
                             debloat: true,
-                            inject_paths: vec![args.rpk.clone()],
                             ui_boost_wasm_path: Some(args.ui_boost.clone()),
                             hrv_daemon_wasm_path: None,
                             ..Default::default()
@@ -695,7 +694,6 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
                         },
                         RomfsKind::DebloatCanopusCleanNoHrv => RomfsTransformOptions {
                             debloat: true,
-                            inject_paths: vec![args.rpk.clone()],
                             hrv_daemon_wasm_path: None,
                             canopus_supervisor_path: Some(args.canopus_supervisor.clone()),
                             canopus_icon_path: Some(args.canopus_icon.clone()),
@@ -726,13 +724,13 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
     let t_pack = Instant::now();
     let variants = [
         VariantSpec {
-            filename: "3.110.078_o65m_hrv_mod.zip",
+            filename: "3.110.078_o65m_base_mod.zip",
             ap_kind: ApKind::BaseNoHr,
             patch_sensor: false,
             romfs_kind: RomfsKind::StockNoHrv,
         },
         VariantSpec {
-            filename: "3.110.078_o65m_hrv_debloat_mod.zip",
+            filename: "3.110.078_o65m_debloat_mod.zip",
             ap_kind: ApKind::BaseNoHr,
             patch_sensor: false,
             romfs_kind: RomfsKind::DebloatUiBoostNoHrv,
@@ -756,13 +754,13 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
             romfs_kind: RomfsKind::DebloatUiBoostCanopusWithHrv,
         },
         VariantSpec {
-            filename: "3.110.078_o65m_hrv_debloat_canopus_clean_mod.zip",
+            filename: "3.110.078_o65m_debloat_canopus_clean_mod.zip",
             ap_kind: ApKind::CanopusCleanNoHr,
             patch_sensor: false,
             romfs_kind: RomfsKind::DebloatCanopusCleanNoHrv,
         },
         VariantSpec {
-            filename: "3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip",
+            filename: "3.110.078_o65m_debloat_canopus_gnss_clean_mod.zip",
             ap_kind: ApKind::CanopusGnssCleanNoHr,
             patch_sensor: true,
             romfs_kind: RomfsKind::DebloatCanopusCleanNoHrv,
