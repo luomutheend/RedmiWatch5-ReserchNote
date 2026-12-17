@@ -22,7 +22,7 @@
 #include "canopus_ui.h"
 
 #define VP_MODULE_ID      "video_player"
-#define VP_MODULE_VERSION "2.0.0"
+#define VP_MODULE_VERSION "2.0.2"
 
 #ifndef CANOPUS_TARGET_ID
 #define CANOPUS_TARGET_ID "redmi-watch-5-esim-3.110.078"
@@ -309,6 +309,8 @@ static struct {
     const struct canopus_context_v1 *ctx;
     struct canopus_ui_context_v1 *ui_ctx;
     int ui_open;
+    void *ui_cooldown_timer;
+    uint32_t ui_ev_cooldown;
 
     /* Service config & defaults */
     uint32_t ipc_enabled;
@@ -2303,12 +2305,48 @@ static int32_t ui_on_open(const struct canopus_context_v1 *ctx,
     return render_ui(ctx, ui);
 }
 
+static void vp_cancel_ui_cooldown(void)
+{
+    if (g_vp.ui_cooldown_timer) {
+        CALL_FW(fn_lv_timer_del_t, FW_LV_TIMER_DEL)(g_vp.ui_cooldown_timer);
+        g_vp.ui_cooldown_timer = 0;
+    }
+    g_vp.ui_ev_cooldown = 0u;
+}
+
+static void on_ui_cooldown_timer(void *t)
+{
+    if (t) CALL_FW(fn_lv_timer_del_t, FW_LV_TIMER_DEL)(t);
+    if (g_vp.ui_cooldown_timer == t) {
+        g_vp.ui_cooldown_timer = 0;
+    }
+    g_vp.ui_ev_cooldown = 0u;
+}
+
+static void vp_arm_ui_cooldown(void)
+{
+    vp_cancel_ui_cooldown();
+    g_vp.ui_cooldown_timer = CALL_FW(fn_lv_timer_create_t, FW_LV_TIMER_CREATE)(
+        on_ui_cooldown_timer, 250u, 0);
+    if (g_vp.ui_cooldown_timer) {
+        g_vp.ui_ev_cooldown = 1u;
+    }
+}
+
 static int32_t ui_on_event(const struct canopus_context_v1 *ctx,
                            struct canopus_ui_context_v1 *ui,
                            const struct canopus_ui_event_v1 *event, void *user_data)
 {
     (void)user_data;
     if (!event) return CANOPUS_UI_ERR_ARGUMENT;
+    if (event->type != CANOPUS_UI_EVENT_ACTIVATE &&
+        event->type != CANOPUS_UI_EVENT_VALUE_CHANGED) {
+        return CANOPUS_UI_OK;
+    }
+    if (g_vp.ui_ev_cooldown) {
+        return CANOPUS_UI_OK;
+    }
+    vp_arm_ui_cooldown();
 
     if (event->event_id == EV_TOGGLE_IPC) {
         g_vp.ipc_enabled = g_vp.ipc_enabled ? 0u : 1u;
@@ -2373,7 +2411,8 @@ static int32_t ui_on_back(const struct canopus_context_v1 *ctx,
 
 static void ui_on_close(const struct canopus_context_v1 *ctx, void *user_data)
 {
-    (void)ctx;
+        vp_cancel_ui_cooldown();
+(void)ctx;
     (void)user_data;
     /* Do NOT close QuickApp-owned playback just because Manager UI closed;
      * only close if no QuickApp caller owns it. */
@@ -2427,6 +2466,7 @@ static int32_t vp_activate(const struct canopus_context_v1 *ctx)
 
 static int32_t vp_deactivate(const struct canopus_context_v1 *ctx)
 {
+    vp_cancel_ui_cooldown();
     vp_ipc_stop_timer();
     g_vp.has_pending_play = 0u;
     close_video_overlay();
