@@ -335,7 +335,7 @@ static struct {
     uint32_t    local_dur_sec;
 
     /* Active playback config & media state */
-    char     active_path_buf[192];
+    char     active_path_buf[384];
     uint32_t active_dur_sec;
     int32_t  rect_x;
     int32_t  rect_y;
@@ -354,6 +354,9 @@ static struct {
     void *hud_prog_fill;
     void *lbl_play_pause;
     void *lbl_hud_top;
+    void *toast_box;
+    void *lbl_toast;
+    uint32_t toast_ticks;
     void *diag_timer;
     void *pump_timer;
     uint32_t media_ev_mask;
@@ -367,7 +370,7 @@ static struct {
     uint32_t hud_visible;
     uint32_t exiting;
     uint32_t has_pending_play;
-    char     pending_path[192];
+    char     pending_path[384];
     struct vp_play_cfg pending_cfg;
 
     /* Wakelock handle */
@@ -376,7 +379,7 @@ static struct {
 } g_vp;
 
 static char s_ipc_buf[1024];
-static char s_status_buf[512];
+static char s_status_buf[768];
 
 /* --------------------------------------------------------------------------
  * Freestanding helpers (zero libc, zero float, zero 64-bit div)
@@ -668,6 +671,8 @@ static void scan_local_test_file(void)
 
 /* Forward declarations */
 static int32_t render_ui(const struct canopus_context_v1 *ctx, struct canopus_ui_context_v1 *ui);
+static int vp_is_network_url(const char *s);
+
 static int32_t open_video_overlay(const char *path, const struct vp_play_cfg *cfg);
 static void vp_ipc_write_status(void);
 static void vp_restore_mpu_cacheable(void);
@@ -893,6 +898,41 @@ static void vp_apply_rect_live(int32_t x, int32_t y, int32_t w, int32_t h)
     }
 }
 
+static void vp_show_toast(const char *text, uint32_t duration_ms)
+{
+    if (!g_vp.overlay || !text || text[0] == '\0') return;
+    if (!g_vp.toast_box) {
+        void *box = CALL_FW(fn_lv_obj_create_t, FW_LV_OBJ_CREATE)(g_vp.overlay, 0);
+        void *lbl;
+        if (!box) return;
+        CALL_FW(fn_lv_obj_remove_style_all_t, FW_LV_OBJ_REMOVE_STYLE_ALL)(box);
+        CALL_FW(fn_lv_obj_set_size_t, FW_LV_OBJ_SET_SIZE)(box, 356, 48);
+        CALL_FW(fn_lv_obj_align_t, FW_LV_OBJ_ALIGN)(box, VP_ALIGN_TOP_MID, 0, 26);
+        CALL_FW(fn_lv_obj_flag_t, FW_LV_OBJ_CLEAR_FLAG)(box, VP_FLAG_SCROLLABLE);
+        CALL_FW(fn_lv_obj_flag_t, FW_LV_OBJ_CLEAR_FLAG)(box, VP_FLAG_CLICKABLE);
+        style_prop(box, VP_STYLE_BG_COLOR, 0x101824u);
+        style_prop(box, VP_STYLE_BG_OPA, 215u);
+        style_prop(box, VP_STYLE_RADIUS, 24u);
+        style_prop(box, VP_STYLE_BORDER_W, 0u);
+        lbl = CALL_FW(fn_lv_label_create_t, FW_LV_LABEL_CREATE)(box);
+        if (lbl) {
+            CALL_FW(fn_lvx_style_apply_t, FW_LVX_STYLE_APPLY)(
+                lbl, (const void *)(uintptr_t)FW_STYLE_MISANS_MEDIUM_24, 0u, 0u);
+            style_prop(lbl, VP_STYLE_TEXT_COLOR, 0xFFFFFFu);
+            CALL_FW(fn_lv_obj_align_t, FW_LV_OBJ_ALIGN)(lbl, VP_ALIGN_CENTER, 0, 0);
+        }
+        g_vp.toast_box = box;
+        g_vp.lbl_toast = lbl;
+    }
+    if (g_vp.lbl_toast) {
+        CALL_FW(fn_lv_label_set_text_t, FW_LV_LABEL_SET_TEXT)(g_vp.lbl_toast, text);
+    }
+    CALL_FW(fn_lv_obj_flag_t, FW_LV_OBJ_CLEAR_FLAG)(g_vp.toast_box, VP_FLAG_HIDDEN);
+    if (duration_ms < 400u) duration_ms = 400u;
+    if (duration_ms > 8000u) duration_ms = 8000u;
+    g_vp.toast_ticks = (duration_ms + 499u) / 500u;
+}
+
 static void close_video_overlay(void)
 {
     if (g_async_exit_timer) {
@@ -928,6 +968,9 @@ static void close_video_overlay(void)
     g_vp.hud_prog_fill = 0;
     g_vp.lbl_play_pause = 0;
     g_vp.lbl_hud_top = 0;
+    g_vp.toast_box = 0;
+    g_vp.lbl_toast = 0;
+    g_vp.toast_ticks = 0u;
     g_vp.exiting = 0u;
     g_vp.media_started = 0u;
     g_vp.is_playing = 0u;
@@ -1375,6 +1418,12 @@ static void vp_diag_tick_cb(void *timer)
     }
 
     dptr = vp_get_dptr();
+    if (g_vp.toast_box && g_vp.toast_ticks > 0u) {
+        g_vp.toast_ticks--;
+        if (g_vp.toast_ticks == 0u) {
+            CALL_FW(fn_lv_obj_flag_t, FW_LV_OBJ_ADD_FLAG)(g_vp.toast_box, VP_FLAG_HIDDEN);
+        }
+    }
     if (dptr && g_vp.hud_enabled && g_vp.hud_visible && !g_vp.is_paused && !g_vp.is_eof) {
         g_vp.hud_idle_ticks++;
         if (g_vp.hud_idle_ticks >= 8u) {
@@ -1398,7 +1447,7 @@ static int32_t open_video_overlay(const char *path, const struct vp_play_cfg *cf
 
     if (!path || path[0] == '\0' || !cfg) return -1;
     if (g_vp.exiting) return -2;
-    if (probe_file_size(path) < 64) return -3;
+    if (!vp_is_network_url(path) && probe_file_size(path) < 64) return -3;
     if (g_vp.overlay) close_video_overlay();
 
     rx = cfg->x;
@@ -1422,7 +1471,9 @@ static int32_t open_video_overlay(const char *path, const struct vp_play_cfg *cf
     g_vp.ipc_idle_ticks = 0u;
 
     (void)vp_append_str(g_vp.active_path_buf, 0u, sizeof(g_vp.active_path_buf), path);
-    g_vp.active_dur_sec = vp_probe_mp4_duration(g_vp.active_path_buf);
+    g_vp.active_dur_sec = vp_is_network_url(g_vp.active_path_buf)
+                              ? 0u
+                              : vp_probe_mp4_duration(g_vp.active_path_buf);
 
     top_layer = CALL_FW(fn_lv_layer_top_t, FW_LV_LAYER_TOP)(0);
     if (!top_layer) return -4;
@@ -1449,6 +1500,10 @@ static int32_t open_video_overlay(const char *path, const struct vp_play_cfg *cf
     if (!vid) {
         close_video_overlay();
         return -6;
+    }
+    if (g_vp.touch_pass) {
+        CALL_FW(fn_lv_obj_flag_t, FW_LV_OBJ_CLEAR_FLAG)(vid, VP_FLAG_CLICKABLE);
+        CALL_FW(fn_lv_obj_flag_t, FW_LV_OBJ_CLEAR_FLAG)(vid, VP_FLAG_SCROLLABLE);
     }
     g_vp.video_obj = vid;
 
@@ -1669,6 +1724,15 @@ static int vp_json_get_i32(const char *json, const char *key, int32_t *out)
     return 1;
 }
 
+static int vp_is_network_url(const char *s)
+{
+    if (!s) return 0;
+    return vp_starts_with(s, "http://") ||
+           vp_starts_with(s, "https://") ||
+           vp_starts_with(s, "rtsp://") ||
+           vp_starts_with(s, "rtmp://");
+}
+
 static int vp_has_dotdot(const char *s)
 {
     uint32_t i = 0u;
@@ -1685,6 +1749,10 @@ static int vp_resolve_path(const char *raw_path, const char *pkg, uint32_t is_gl
 {
     uint32_t pos = 0u;
     if (!raw_path || raw_path[0] == '\0' || !out || cap == 0u) return 0;
+    if (vp_is_network_url(raw_path)) {
+        (void)vp_append_str(out, 0u, cap, raw_path);
+        return 1;
+    }
     if (vp_has_dotdot(raw_path)) return 0;
 
     if (vp_starts_with(raw_path, "internal://files/")) {
@@ -1806,8 +1874,8 @@ static void vp_ipc_dispatch(const char *json, const char *dir_path,
     }
 
     if (vp_streq(cmd, "play")) {
-        char raw_path[160];
-        char full_path[192];
+        char raw_path[384];
+        char full_path[384];
         struct vp_play_cfg cfg;
         int32_t v;
 
@@ -1821,7 +1889,7 @@ static void vp_ipc_dispatch(const char *json, const char *dir_path,
             vp_ipc_write_status();
             return;
         }
-        if (probe_file_size(full_path) < 64) {
+        if (!vp_is_network_url(full_path) && probe_file_size(full_path) < 64) {
             vp_set_msg(-12, "file_not_found");
             vp_ipc_write_status();
             return;
@@ -1871,6 +1939,20 @@ static void vp_ipc_dispatch(const char *json, const char *dir_path,
         }
         vp_ipc_write_status();
         refresh_ui_now();
+        return;
+    }
+
+    if (vp_streq(cmd, "toast")) {
+        char toast_txt[96];
+        int32_t ms = 1600;
+        if (vp_json_get_str(json, "text", toast_txt, sizeof(toast_txt))) {
+            (void)vp_json_get_i32(json, "ms", &ms);
+            vp_show_toast(toast_txt, (ms > 0) ? (uint32_t)ms : 1600u);
+            vp_set_msg(0, "ok");
+        } else {
+            vp_set_msg(-15, "missing_text");
+        }
+        vp_ipc_write_status();
         return;
     }
 

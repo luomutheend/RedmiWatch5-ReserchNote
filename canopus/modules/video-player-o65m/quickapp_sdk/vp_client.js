@@ -174,6 +174,10 @@ export default class VideoCapability {
     return this._send({ cmd: 'hud', visible: visible ? 1 : 0 })
   }
 
+  toast(text, ms = 1600) {
+    return this._send({ cmd: 'toast', text: String(text || ''), ms: Math.max(400, Math.round(ms)) })
+  }
+
   stop() {
     this._stopHeartbeat()
     return this._send({ cmd: 'stop' })

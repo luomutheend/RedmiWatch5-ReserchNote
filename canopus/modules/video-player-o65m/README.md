@@ -1,36 +1,39 @@
-# video_player v2.0.0 — 快应用硬解视频播放能力（o65m 3.110.078）
+# video_player v2.0.1 — 快应用硬解视频播放能力（o65m 3.110.078）
 
-`video_player.ko` 已改造为面向小米 Vela 快应用的**原生硬件视频播放服务**（Hantro x170 VPU + VG-Lite 2D GPU + `/dev/audio/pcm0p` 音画同步 + 动态 MPU Non-Cacheable VPU 堆）。快应用无需修改固件、无需 `.wasm` 桥接，通过 `@system.file` 即可零拷贝调起全屏或指定区域 `(x, y, w, h)` 的硬解播放。
+`video_player.ko` 是面向小米 Vela 快应用的**原生硬件视频播放服务**（Hantro x170 VPU + VG-Lite 2D GPU + `/dev/audio/pcm0p` 音画同步 + 动态 MPU Non-Cacheable VPU 堆）。快应用无需修改固件、无需 `.wasm` 桥接，通过 `@system.file` 即可零拷贝调起全屏或指定区域 `(x, y, w, h)` 的本地文件或网络码流硬解播放。
 
 ## 工作机制
 - `video_player.ko` 激活后以 150 ms 间隔监听当前调用方目录的 `vp_cmd.json`（每 450 ms 自动发现 `/data/quickapp/files/<包名>/vp_cmd.json` 及全局 `/data/canopus/vp_cmd.json`）。
 - 收到指令后立即消费（`unlink`）执行，并以原子方式（`vp_status.tmp` → `rename`）把状态写回调用方同目录的 `vp_status.json`。
-- 自动解析快应用沙箱路径：
+- 自动解析快应用沙箱路径与网络流 URL（最长支持 384 字节）：
   - `internal://files/xxx.mp4` → `/data/quickapp/files/<包名>/xxx.mp4`
   - `internal://cache/xxx.mp4` → `/data/quickapp/cache/<包名>/xxx.mp4`
-  - 也支持 `/data/...` 绝对路径（禁止 `..`）。
+  - `/data/...` 本地绝对路径（禁止 `..`）
+  - `http://` / `https://` / `rtsp://` / `rtmp://` 网络流直传（自动跳过本地文件大小探测与 MP4 时长解析，适用于 HLS `.m3u8` / 重编码 IPTV 码流）。
+- **全屏触控穿透（`hud: 0, touch_pass: 1`）**：同时清除外层 `overlay` 与内部 `lvx_video` 控件的 `CLICKABLE` / `SCROLLABLE` 标志，所有滑动与点击事件直接透传给底层的快应用页面（如全屏手势换台、亮度、音量控制）。
 
 ## IPC 指令协议（`vp_cmd.json`）
 
 | `cmd` | 参数 | 说明 |
 | --- | --- | --- |
 | `ping` | `seq` | 服务探活与刷新 `ttl_sec` 心跳租约，立即返回 `vp_status.json` |
-| `play` | `seq`, `path`, 可选 `x`, `y`, `w`, `h`, `hud`, `loop`, `volume`, `touch_pass`, `ttl_sec` | 启动硬解播放（默认全屏 `0,0,432,514`，全屏默认开 HUD，嵌入式默认关 HUD） |
+| `play` | `seq`, `path`, 可选 `x`, `y`, `w`, `h`, `hud`, `loop`, `volume`, `touch_pass`, `ttl_sec` | 启动本地文件或网络流硬解播放（默认全屏 `0,0,432,514`；全屏默认开 HUD，嵌入式默认关 HUD；播放中再次 `play` 自动优雅切流） |
 | `pause` / `resume` | `seq` | 暂停 / 恢复播放 |
-| `seek` | `seq`, `sec`（绝对秒）或 `delta`（相对秒） | 跳转进度 |
+| `seek` | `seq`, `sec`（绝对秒）或 `delta`（相对秒） | 跳转进度（本地文件 / 点播流） |
 | `volume` | `seq`, `value`（0..100） | 调节 `VolMedia2` 音量 |
 | `rect` | `seq`, `x`, `y`, `w`, `h` | 播放中动态移动/缩放浮层，无需重启 VPU |
 | `hud` | `seq`, `visible`（0/1） | 显示或隐藏内置 HUD |
+| `toast` | `seq`, `text`（最长 95 字节）, 可选 `ms`（400..8000，默认 1600） | 在全屏硬解画面最顶层弹出非阻塞半透明药丸提示（频道名、亮度%、音量% 等），到期自动隐藏 |
 | `stop` | `seq` | 优雅退出（`PAUSE` → flush → `STOP` → 延迟 1500 ms 恢复 MPU） |
 
 ## 状态回传（`vp_status.json`）
 ```json
-{"service":"video_player","version":"2.0.0","seq":1,"state":"playing","pos":12,"dur":60,"vol":80,"loop":0,"x":0,"y":0,"w":432,"h":514,"err":0,"msg":"ok"}
+{"service":"video_player","version":"2.0.1","seq":1,"state":"playing","pos":12,"dur":60,"vol":80,"loop":0,"x":0,"y":0,"w":432,"h":514,"err":0,"msg":"ok"}
 ```
-`state` 取值：`idle` | `loading` | `playing` | `paused` | `eof` | `exiting` | `error`。
+`state` 取值：`idle` | `loading` | `playing` | `paused` | `eof` | `exiting` | `error`（直播网络流的 `dur` 为 `0`）。
 
 ## 快应用接入
-直接复制 `quickapp_sdk/vp_client.js` 到你的快应用工程 `src/common/vp_client.js`：
+直接复制 `quickapp_sdk/vp_client.js` 到你的快应用工程 `src/common/vp_client.js`（完整实战参考仓库根目录 `iptv_quickapp/`）：
 
 ```js
 import VideoCapability from '../common/vp_client.js'
@@ -48,9 +51,19 @@ this.vp.play({
   x: 16, y: 80, w: 400, h: 225,
   hud: 0, loop: 0, volume: 80, ttlSec: 10
 })
-this.vp.startPolling(st => { /* 更新快应用进度条与按钮 */ })
 
-// 4. 生命周期必须释放
+// 4. 全屏 IPTV / HLS 网络流 + 触控穿透给快应用手势层 + 顶层 Toast 提示
+this.vp.play({
+  path: 'http://192.168.1.100:8080/live/cctv1.m3u8',
+  x: 0, y: 0, w: 432, h: 514,
+  hud: 0, touchPass: 1, loop: 0, volume: 75, ttlSec: 20
+})
+this.vp.toast('1/12 CCTV-1', 2000)
+
+this.vp.startPolling(st => { /* 更新快应用状态与进度 */ })
+
+// 5. 生命周期必须释放
+onBackPress() { this.vp.destroy(); return false }
 onHide() { this.vp.destroy() }
 onDestroy() { this.vp.destroy() }
 ```
