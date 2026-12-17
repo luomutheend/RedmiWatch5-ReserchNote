@@ -194,7 +194,7 @@ RCS_BOOT_HOOK_NEW = (
     b"power_log &\n"
     b"rm -r /data/running\n"
     b"miwear_algo_service &\n"
-    b"sh /data/quickapp/files/com.hrv.o65m/boot.sh &\n"
+    b"sh /data/quickapp/files/com.dbg.o65m/boot.sh &\n"
     b"#                  \n"
 )
 assert len(RCS_BOOT_HOOK_NEW) == len(RCS_BOOT_HOOK_EXPECT)
@@ -219,7 +219,7 @@ RCS_UI_BOOST_AND_BOOT_HOOK_NEW = (
     b"rm -r /data/running\n"
     b"miwear_algo_service &\n"
     b"sh /quickapp/u.sh &\n"
-    b"sh /data/quickapp/files/com.hrv.o65m/boot.sh &\n"
+    b"sh /data/quickapp/files/com.dbg.o65m/boot.sh &\n"
 )
 assert len(RCS_UI_BOOST_AND_BOOT_HOOK_NEW) == len(RCS_BOOT_HOOK_EXPECT)
 
@@ -656,7 +656,7 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
                 RCS_BOOT_HOOK_OFF,
                 RCS_BOOT_HOOK_EXPECT,
                 RCS_BOOT_HOOK_NEW,
-                "Install rcS boot hook (disables onetrack + runs /data/quickapp/files/com.hrv.o65m/boot.sh)",
+                "Install rcS boot hook (disables onetrack + runs /data/quickapp/files/com.dbg.o65m/boot.sh)",
             )
         )
     elif args.disable_onetrack:
@@ -923,7 +923,7 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
     p.add_argument(
         "--enable-boot-hook",
         action="store_true",
-        help="Opt-in: install rcS tail hook to run /data/quickapp/files/com.hrv.o65m/boot.sh & (supersedes --disable-onetrack)",
+        help="Opt-in: install rcS tail hook to run /data/quickapp/files/com.dbg.o65m/boot.sh & (supersedes --disable-onetrack)",
     )
     p.add_argument(
         "--enable-ui-boost",

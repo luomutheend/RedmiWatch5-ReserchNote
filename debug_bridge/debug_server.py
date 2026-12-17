@@ -4,8 +4,8 @@ debug_server.py — Zero-dependency HTTP staging + Reverse-TCP console for o65m 
 
 Starts:
   1. HTTP staging server (`--stage-port 9998`): serves `/debug/bundle` so the
-     HRV QuickApp can download `boot.sh`, `debug_target.txt`, and `debug_agent.wasm`
-     to `/data/quickapp/files/com.hrv.o65m/` in one tap.
+     standalone Debug Bridge QuickApp (`com.dbg.o65m`) can download `boot.sh`,
+     `debug_target.txt`, and `debug_agent.wasm` to `/data/quickapp/files/com.dbg.o65m/` in one tap.
   2. Reverse-TCP listener (`--port 9999`): accepts outbound connections from the
      watch running `iwasm --interp .../debug_agent.wasm` over `bt-net`/`tun0` or Wi-Fi.
 
@@ -39,11 +39,11 @@ def detect_lan_ip() -> str:
 def build_boot_sh() -> str:
     return (
         "# Anti-bootloop guard: consume boot.sh before running experimental agent\n"
-        "mv /data/quickapp/files/com.hrv.o65m/boot.sh /data/quickapp/files/com.hrv.o65m/boot.sh.ran\n"
-        'echo "boot.sh start" > /data/quickapp/files/com.hrv.o65m/boot.log\n'
+        "mv /data/quickapp/files/com.dbg.o65m/boot.sh /data/quickapp/files/com.dbg.o65m/boot.sh.ran\n"
+        'echo "boot.sh start" > /data/quickapp/files/com.dbg.o65m/boot.log\n'
         "sleep 15\n"
-        "iwasm --interp --heap-size=16384 /data/quickapp/files/com.hrv.o65m/debug_agent.wasm "
-        ">> /data/quickapp/files/com.hrv.o65m/boot.log &\n"
+        "iwasm --interp --heap-size=16384 /data/quickapp/files/com.dbg.o65m/debug_agent.wasm "
+        ">> /data/quickapp/files/com.dbg.o65m/boot.log &\n"
     )
 
 
@@ -170,7 +170,7 @@ def main() -> int:
                 if args.auto_probe:
                     for probe in [
                         "ping",
-                        "read /data/quickapp/files/com.hrv.o65m/boot.log",
+                        "read /data/quickapp/files/com.dbg.o65m/boot.log",
                         "uname -a",
                         "free",
                         "df",

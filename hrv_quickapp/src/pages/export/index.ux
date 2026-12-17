@@ -9,7 +9,7 @@
       <div class="header-spacer"></div>
     </div>
 
-    <!-- LAN Push + Debug Bridge Staging -->
+    <!-- LAN Push -->
     <div class="panel">
       <div class="card">
         <text class="summary-line">原生记录共 {{ totalRecords }} 条（新增 {{ newRecords }}）</text>
@@ -32,13 +32,8 @@
         <div class="push-btn {{ isPushing || newRecords === 0 ? 'push-disabled' : '' }}" onclick="startWifiExport(false)">
           <text class="push-text">{{ isPushing ? '推送中…' : '推送新增记录 (' + newRecords + ')' }}</text>
         </div>
-        <div class="sub-btn-row">
-          <div class="resend-btn {{ isPushing || totalRecords === 0 ? 'resend-disabled' : '' }}" onclick="startWifiExport(true)">
-            <text class="resend-text">全部重传</text>
-          </div>
-          <div class="dbg-btn {{ isPushing ? 'resend-disabled' : '' }}" onclick="installDebugBridge">
-            <text class="dbg-text">安装调试桥</text>
-          </div>
+        <div class="resend-btn {{ isPushing || totalRecords === 0 ? 'resend-disabled' : '' }}" onclick="startWifiExport(true)">
+          <text class="resend-text">全部重传</text>
         </div>
       </div>
 
@@ -49,7 +44,6 @@
 
 <script>
 import storage from '@system.storage'
-import file from '@system.file'
 import fetch from '@system.fetch'
 import router from '@system.router'
 
@@ -58,104 +52,6 @@ const LAST_EXPORT_KEY = 'hrv_last_export_ts'
 const DEFAULT_OCT3 = 1
 const DEFAULT_OCT4 = 124
 const EXPORT_PORT = 8765
-const DEBUG_STAGE_PORT = 9998
-
-function fetchJson(url) {
-  return new Promise((resolve, reject) => {
-    try {
-      fetch.fetch({
-        url,
-        method: 'GET',
-        responseType: 'text',
-        success: (res) => {
-          const code = res && res.code !== undefined ? res.code : 0
-          if (code >= 200 && code < 300) {
-            try {
-              const obj = typeof res.data === 'string' ? JSON.parse(res.data) : res.data
-              resolve(obj)
-            } catch (e) {
-              reject(new Error('调试包 JSON 解析失败'))
-            }
-          } else {
-            reject(new Error(`HTTP ${code}`))
-          }
-        },
-        fail: (data, code) => {
-          const detail = data ? String(data).slice(0, 40) : '请确认 debug_server.py 已运行'
-          reject(new Error(`网络错误(${code}): ${detail}`))
-        },
-      })
-    } catch (e) {
-      reject(e)
-    }
-  })
-}
-
-function writeTextFileAsync(uri, text) {
-  return new Promise((resolve, reject) => {
-    try {
-      file.writeText({
-        uri,
-        text,
-        success: () => resolve(),
-        fail: (data, code) => reject(new Error(`写入文本失败(${code})`)),
-      })
-    } catch (e) {
-      reject(e)
-    }
-  })
-}
-
-function writeBufferFileAsync(uri, buffer) {
-  return new Promise((resolve, reject) => {
-    const doWrite = () => {
-      try {
-        file.writeArrayBuffer({
-          uri,
-          buffer,
-          success: () => resolve(),
-          fail: (data, code) => reject(new Error(`写入二进制失败(${code})`)),
-        })
-      } catch (e) {
-        reject(e)
-      }
-    }
-    try {
-      file.delete({
-        uri,
-        complete: () => doWrite(),
-      })
-    } catch (e) {
-      doWrite()
-    }
-  })
-}
-
-function decodeBase64ToBytes(b64) {
-  const lut = new Int16Array(128)
-  for (let i = 0; i < 128; i++) lut[i] = -1
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-  for (let i = 0; i < 64; i++) lut[chars.charCodeAt(i)] = i
-
-  const clean = String(b64 || '').replace(/[^A-Za-z0-9+/=]/g, '')
-  const len = clean.length
-  let pad = 0
-  if (len >= 2 && clean[len - 1] === '=') pad++
-  if (len >= 2 && clean[len - 2] === '=') pad++
-  const out = new Uint8Array(((len * 3) >> 2) - pad)
-  let p = 0
-  for (let i = 0; i < len; i += 4) {
-    const a = lut[clean.charCodeAt(i) & 127]
-    const b = lut[clean.charCodeAt(i + 1) & 127]
-    const c = clean[i + 2] === '=' ? 0 : lut[clean.charCodeAt(i + 2) & 127]
-    const d = clean[i + 3] === '=' ? 0 : lut[clean.charCodeAt(i + 3) & 127]
-    const trip = (a << 18) | (b << 12) | (c << 6) | d
-    if (p < out.length) out[p++] = (trip >> 16) & 0xff
-    if (p < out.length) out[p++] = (trip >> 8) & 0xff
-    if (p < out.length) out[p++] = trip & 0xff
-  }
-  return out
-}
 
 function postJson(url, bodyObj) {
   return new Promise((resolve, reject) => {
@@ -202,7 +98,7 @@ export default {
     newRecords: 0,
     isPushing: false,
     wifiStatus: '准备就绪',
-    bottomHint: 'Mac 需运行 hrv_export_server 或 debug_server',
+    bottomHint: '电脑端需运行 hrv_export_server.py',
   },
 
   historyList: [],
@@ -219,22 +115,6 @@ export default {
 
   onShow() {
     this.loadLastExportThenHistory()
-    this.checkBootLog()
-  },
-
-  checkBootLog() {
-    try {
-      file.readText({
-        uri: 'internal://files/boot.log',
-        success: (res) => {
-          const txt = res && res.text ? String(res.text).trim() : ''
-          if (txt) {
-            this.bottomHint = `boot.log: ${txt.slice(0, 36)}`
-          }
-        },
-        fail: () => {},
-      })
-    } catch (e) {}
   },
 
   loadSavedHost() {
@@ -404,31 +284,6 @@ export default {
     }
   },
 
-  async installDebugBridge() {
-    if (this.isPushing) return
-    this.isPushing = true
-    const stageUrl = `http://192.168.${this.oct3}.${this.oct4}:${DEBUG_STAGE_PORT}/debug/bundle`
-    try {
-      this.wifiStatus = '正在拉取调试桥包…'
-      const bundle = await fetchJson(stageUrl)
-      if (!bundle || !bundle.bootSh || !bundle.wasmB64) {
-        throw new Error('调试包字段不完整')
-      }
-      this.wifiStatus = '写入 boot.sh & target…'
-      await writeTextFileAsync('internal://files/boot.sh', bundle.bootSh)
-      await writeTextFileAsync('internal://files/debug_target.txt', bundle.target || `192.168.${this.oct3}.${this.oct4}:9999`)
-      this.wifiStatus = '写入 debug_agent.wasm…'
-      const wasmBytes = decodeBase64ToBytes(bundle.wasmB64)
-      await writeBufferFileAsync('internal://files/debug_agent.wasm', wasmBytes)
-      this.wifiStatus = `调试桥已写入(${wasmBytes.length}B)，请重启手表！`
-      this.bottomHint = `重启后将连向 ${bundle.target}`
-    } catch (e) {
-      this.wifiStatus = e && e.message ? e.message : '拉取调试桥失败'
-    } finally {
-      this.isPushing = false
-    }
-  },
-
   goBack() {
     router.back()
   },
@@ -576,27 +431,11 @@ export default {
   font-weight: bold;
 }
 
-.sub-btn-row {
-  width: 100%;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-
 .resend-btn {
-  width: 184px;
-  height: 40px;
+  width: 100%;
+  height: 42px;
   background-color: #1a242c;
-  border-radius: 20px;
-  align-items: center;
-  justify-content: center;
-}
-
-.dbg-btn {
-  width: 184px;
-  height: 40px;
-  background-color: #1c2c38;
-  border-radius: 20px;
+  border-radius: 21px;
   align-items: center;
   justify-content: center;
 }
@@ -607,11 +446,6 @@ export default {
 
 .resend-text {
   color: #b7c6d0;
-  font-size: 18px;
-}
-
-.dbg-text {
-  color: #5eead4;
   font-size: 18px;
 }
 

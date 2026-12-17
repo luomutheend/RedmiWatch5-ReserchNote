@@ -162,7 +162,7 @@ const RCS_BOOT_HOOK_NEW: &[u8] = concat!(
     "power_log &\n",
     "rm -r /data/running\n",
     "miwear_algo_service &\n",
-    "sh /data/quickapp/files/com.hrv.o65m/boot.sh &\n",
+    "sh /data/quickapp/files/com.dbg.o65m/boot.sh &\n",
     "#                  \n"
 )
 .as_bytes();
@@ -185,7 +185,7 @@ const RCS_UI_BOOST_AND_BOOT_HOOK_NEW: &[u8] = concat!(
     "rm -r /data/running\n",
     "miwear_algo_service &\n",
     "sh /quickapp/u.sh &\n",
-    "sh /data/quickapp/files/com.hrv.o65m/boot.sh &\n"
+    "sh /data/quickapp/files/com.dbg.o65m/boot.sh &\n"
 )
 .as_bytes();
 
@@ -731,7 +731,7 @@ pub fn apply_ap_patches_unchecked(
             RCS_BOOT_HOOK_OFF,
             RCS_BOOT_HOOK_EXPECT,
             RCS_BOOT_HOOK_NEW,
-            "Install rcS boot hook (disables onetrack + runs /data/quickapp/files/com.hrv.o65m/boot.sh)",
+            "Install rcS boot hook (disables onetrack + runs /data/quickapp/files/com.dbg.o65m/boot.sh)",
             BASE_ADDR,
         )?);
     } else if opts.disable_onetrack {

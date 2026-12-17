@@ -61,7 +61,7 @@
 - **HRV 监测的两种用法**：
   - 无内置 HRV 的日常/纯净版：在手表「模块商店」安装 `hrv_engine`（`v2.1.0`）并按需安装 `com.hrv.o65m` 快应用；
   - 含 `_hrv_` 的极客/定制版：开机第 45 秒自动启动 `hrv_daemon.wasm`（放置 `/data/no_hrv` 可临时关闭）。
-- **快应用与表盘安装**：可通过 OronBox / AstroBox 等工具直接安装 Releases 中的 `.rpk`（模块商店 `com.canopus.store`、HRV 监测 `com.hrv.o65m`）及自定义表盘（如 `vital_flow_cycling_hr_120917345996.bin`）；IPTV 直播快应用（`com.iptv.o65m`）可在 `iptv_quickapp/` 源码目录本地构建安装。
+- **快应用与表盘安装**：可通过 OronBox / AstroBox 等工具直接安装 Releases 中的 `.rpk`（模块商店 `com.canopus.store`、HRV 监测 `com.hrv.o65m`、独立调试桥 `com.dbg.o65m`）及自定义表盘（如 `vital_flow_cycling_hr_120917345996.bin`）；IPTV 直播快应用（`com.iptv.o65m`）可在 `iptv_quickapp/` 源码目录本地构建安装。
 - **紧急开关与安全模式**：如需临时停用单个组件，可在手表 `/data/` 放置 `/data/no_canopus`、`/data/no_canopus_store`、`/data/no_uiboost` 或 `/data/no_hrv` 并重启；若因异常导致连续 2 次在 90 秒内重启，第 3 次开机将自动进入安全模式并禁用全部第三方组件（日志见 `/data/safe_mode.log`）。
 
 ## 三、Canopus Store 模块商店使用与访问教程
@@ -125,7 +125,7 @@ docker compose up -d
    - `hrv_daemon.wasm`：双通道 PPG 相干融合后台引擎，带运动退避与官方心率采集周期对齐，所有 uORB 读取均带硬上限与 `poll()` 退避；
    - `ui_boost.wasm`（v2.4）：基于 `/dev/uorb/screen_status0` 的息屏零唤醒动态调频守护；
    - `canopus_store_bridge.wasm`：监听快应用暂存目录并经 `/dev/canopus` CPC2 协议完成原生安装激活；
-   - `debug_agent.wasm` + [debug_server.py](debug_bridge/debug_server.py)：经 `bt-net` 主动出站的反向 TCP `ap>` root NuttX 终端。
+   - `debug_agent.wasm` + [debug_server.py](debug_bridge/debug_server.py) + 独立「调试桥」快应用（[debug_quickapp/](debug_quickapp/)，`com.dbg.o65m`）：经 `bt-net` 主动出站的反向 TCP `ap>` root NuttX 终端（已与 HRV 快应用解耦，开机钩子执行 `/data/quickapp/files/com.dbg.o65m/boot.sh`）。
 4. **Canopus `o65m` 原生模块开发（[canopus/](canopus/)）**
    上游移植分支见 [xxvinciaxx/Canopus (feat/o65m)](https://github.com/xxvinciaxx/Canopus/tree/feat/o65m)。本仓库提供 C 与 `#![no_std]` Rust 模板、`hrv_engine` 多传感器引擎、`video_player v2.0.2` 硬件视频播放服务（运行时 MPU `R1/R7/R8/R15` 无损切片提供 Non-Cacheable VPU 堆 + File IPC 供快应用调用）及完整模块开发规范。
 
@@ -148,6 +148,7 @@ python3 scripts/patch_watchface_cycling_hr.py --from-firmware /path/to/3.110.078
 python3 -m unittest discover -s scripts -p "test_*.py" -v
 cd hrv_quickapp && npm test
 cd ../canopus_store && npm test
+cd ../debug_quickapp && npm test
 
 # 5. 启动宿主机 HTTP 一键下发（:9998）+ 反向 TCP 调试控制台（:9999）
 python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 9998 --keepalive 5
@@ -158,7 +159,8 @@ python3 debug_bridge/debug_server.py --host 0.0.0.0 --port 9999 --stage-port 999
 - [tools/o65m-pack/](tools/o65m-pack/)：Rust 并行固件修补与 ROMFS 打包引擎（CI 主力构建工具）
 - [canopus/](canopus/)：实机验证版 `canopus_supervisor.elf`、`manager_icon.bin`，以及全部原生模块源码（[hrv-engine-o65m](canopus/modules/hrv-engine-o65m/)、[video-player-o65m](canopus/modules/video-player-o65m/)、[cpu-freq-o65m](canopus/modules/cpu-freq-o65m/)、[scrollbar-o65m](canopus/modules/scrollbar-o65m/)）与 [rust-o65m 模板](canopus/templates/rust-o65m/)
 - [canopus_store/](canopus_store/)：手表端「模块商店」快应用（`com.canopus.store`）源码与单测
-- [hrv_quickapp/](hrv_quickapp/)：零后台薄 UI HRV 监测快应用（`com.hrv.o65m`）源码与 `node --test` 单测
+- [hrv_quickapp/](hrv_quickapp/)：纯 HRV 零后台薄 UI 快应用（`com.hrv.o65m`）源码与 `node --test` 单测
+- [debug_quickapp/](debug_quickapp/)：独立表端「调试桥」快应用（`com.dbg.o65m`）源码与 `node --test` 单测（配合 `debug_bridge/debug_server.py` 一键下发 `boot.sh` / `debug_agent.wasm`）
 - [iptv_quickapp/](iptv_quickapp/)：基于 `video_player v2.0.x` 硬件视频播放服务的表端 IPTV 直播快应用（`com.iptv.o65m`）源码
 - [debug_bridge/](debug_bridge/)：WAMR 原生守护进程与工具源码（`hrv_daemon.c`、`ui_boost.c`、`canopus_store_bridge.c`、`cpc_boot_init.c`、`debug_agent.c`）、宿主机控制台及 `boot.sh.example`
 - [scripts/](scripts/)：Python 固件补丁、`/quickapp` ROMFS 打包参考实现、表盘生成、Canopus Store 清单构建与 HRV 看板后端脚本

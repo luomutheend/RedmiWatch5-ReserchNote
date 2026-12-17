@@ -21,7 +21,7 @@ on:
 jobs:
   build-firmware:
     name: Build All 8 Firmwares & Publish Release (In-Place, No 1.4 GB Artifact Hop)
-    needs: [build-rpk, build-store-rpk, build-canopus-module, build-docker]
+    needs: [build-rpk, build-store-rpk, build-debug-rpk, build-canopus-module, build-docker]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -96,6 +96,9 @@ jobs:
           clang --target=wasm32 -Os -nostdlib -fno-builtin \
             -Wl,--no-entry -Wl,--export=main -Wl,--allow-undefined \
             -o out/canopus_store_bridge.wasm debug_bridge/canopus_store_bridge.c
+          clang --target=wasm32 -Os -nostdlib -fno-builtin \
+            -Wl,--no-entry -Wl,--export=main -Wl,--allow-undefined \
+            -o out/debug_agent.wasm debug_bridge/debug_agent.c
           python3 - << 'PY'
           data = open("out/hrv_daemon.wasm", "rb").read()
           for marker in (b"sensor_temp1", b"app_data_sleep_stage_flag0", b"daemon-sync"):
@@ -147,6 +150,13 @@ jobs:
           name: canopus-store-rpk
           path: release_assets
 
+      - name: Download Debug Bridge RPK artifact
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        uses: actions/download-artifact@v4
+        with:
+          name: debug-quickapp-rpk
+          path: release_assets
+
       - name: Download Canopus module artifact
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
         uses: actions/download-artifact@v4
@@ -161,6 +171,7 @@ jobs:
           test -f release_assets/ui_boost.wasm
           test -f release_assets/cpc_boot_init.wasm
           test -f release_assets/canopus_store_bridge.wasm
+          test -f release_assets/debug_agent.wasm
           cp debug_bridge/boot.sh.example release_assets/boot.sh.example
           cp canopus/canopus_supervisor.elf release_assets/canopus_supervisor.elf
           cp canopus/manager_icon.bin release_assets/manager_icon.bin
@@ -278,7 +289,8 @@ jobs:
 
           #### 4. 其他配套文件与 Docker 面板
 
-          - `com.hrv.o65m.release.*.rpk`：HRV 监测快应用前端（仅文件名含 `_hrv_` 的 5 个固件预装；其余不含 `_hrv_` 的日常/精简/基础版均未预装，可配合商店版 `hrv_engine` 手动安装）。
+          - `com.hrv.o65m.release.*.rpk`：独立 HRV 监测快应用前端（仅负责 HRV 实时查看、历史记录与局域网导出，已与调试桥彻底解耦；仅文件名含 `_hrv_` 的 5 个固件预装，其余不含 `_hrv_` 版本可配合商店版 `hrv_engine` 手动安装）。
+          - `com.dbg.o65m.release.*.rpk` & `debug_agent.wasm`：独立「调试桥」快应用（配合含 `--enable-boot-hook` 固件与宿主机 `debug_bridge/debug_server.py` 一键下发 `boot.sh`、`debug_target.txt` 与反向 TCP 终端 `debug_agent.wasm` 至 `/data/quickapp/files/com.dbg.o65m/`，支持查看 `boot.log` 与一键停用）。
           - `com.canopus.store.release.*.rpk`、`canopus_store_bridge.wasm` & `canopus_manifest.json`：Canopus 轻量模块商店快应用（Cloudflare Pages 主源 + GitHub Releases 备用源，内置 SHA-256 校验）及原生零待机唤醒桥接守护进程（全部 `canopus` 固件已预内置 `/quickapp/canopus_store_bridge.wasm` 开机自启，装好商店快应用即可一键下载安装激活模块）。
           - `hrv_daemon.wasm` & `boot.sh.example`：HRV 后台采集引擎（仅文件名含 `_hrv_` 的 5 个版本内置 `/quickapp/hrv_daemon.wasm`；日常 `clean` / 非 `_hrv_` 版本未预置，推荐通过 Canopus 模块商店按需安装 `hrv_engine`）与开机脚本示例。
           - `vital_flow_cycling_hr_120917345996.bin`：活力骑行快捷表盘（指南针位一键开启心率广播并进入户外骑行）。
@@ -312,7 +324,8 @@ jobs:
           - **Optional Canopus Module — Native Scrollbar Enhancer**: `scrollbar-__SCROLLBAR_VER__.canopus` (CI-built from `canopus/modules/scrollbar-o65m/`; restores hidden native Vela scrollbars across system pages with AUTO/ALWAYS-ON and TileView toggles)
           - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
           - **Canopus Store QuickApp & Native Bridge**: `com.canopus.store.release.*.rpk`, `canopus_store_bridge.wasm` & `canopus_manifest.json` (on-watch lightweight module store with SHA-256 verification, Cloudflare Pages primary catalog `https://canopus-store-o65m.pages.dev/manifest.json` + GitHub Releases fallback; `canopus_store_bridge.wasm` is pre-baked into all `canopus` firmwares with zero screen-off wakeups to auto-install/activate modules via `/dev/canopus`)
-          - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Zero-BG Thin UI v1.0.1: zero background JS residency, communicates with native `hrv_daemon.wasm` or `hrv_engine` via `hrv_live.json` / `hrv_history.jsonl` / `hrv_cmd.txt`, supports history review & LAN/bt-net export)
+          - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Zero-BG Thin UI v1.0.2: dedicated HRV-only UI decoupled from the debug bridge; communicates with native `hrv_daemon.wasm` or `hrv_engine` via `hrv_live.json` / `hrv_history.jsonl` / `hrv_cmd.txt`, supports history review & LAN/bt-net export)
+          - **Standalone Debug Bridge QuickApp & Agent**: `com.dbg.o65m.release.*.rpk` & `debug_agent.wasm` (dedicated on-watch debug bridge installer for `--enable-boot-hook` firmwares; fetches `boot.sh`, `debug_target.txt`, and `debug_agent.wasm` from `debug_bridge/debug_server.py` into `/data/quickapp/files/com.dbg.o65m/`, with `boot.log` viewer and one-tap disable)
           - **Native HRV Background Daemon**: `hrv_daemon.wasm` (WAMR `iwasm` dual-channel `ppgd1+ppgd2` 25 Hz uORB engine, coherent phase-aligned fusion `ch:12`, movement backoff aligned with official HR cadence `8m sleep / 20m awake`, `/data/no_hrv` kill-switch)
           - **Standalone UI Boost Daemon**: `ui_boost.wasm` (v2.4 selectable **200 / 250 / 333.3 / 500 MHz** UI DVFS booster with `dynamic` / `always` policy, default `500 dynamic`, eSIM/Modem-safe 250/500 MHz wake pre-boost, true zero-wakeup screen-off `poll(-1)`, also pre-baked into `debloat` firmwares)
           - **Canopus Silent Boot Initializer**: `cpc_boot_init.wasm` (WAMR `iwasm` helper that silently registers native Canopus Manager and restores enabled modules via `/dev/canopus` on cold boot)
@@ -431,6 +444,56 @@ jobs:
         with:
           name: canopus-store-rpk
           path: canopus_store/dist/*.rpk
+          if-no-files-found: error
+
+  build-debug-rpk:
+    name: Test & Build Debug Bridge QuickApp (.rpk)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run unit tests (Debug Bridge bundle & base64 helpers)
+        working-directory: debug_quickapp
+        run: npm test
+
+      - name: Install aiot-toolkit & prepare signing keys
+        working-directory: debug_quickapp
+        env:
+          RPK_PRIVATE_KEY: ${{ secrets.RPK_PRIVATE_KEY }}
+          RPK_CERTIFICATE: ${{ secrets.RPK_CERTIFICATE }}
+        run: |
+          npm install --no-audit --no-fund --registry=https://registry.npmjs.org
+          mkdir -p sign/release
+          if [ -n "$RPK_PRIVATE_KEY" ] && [ -n "$RPK_CERTIFICATE" ]; then
+            printf '%s\n' "$RPK_PRIVATE_KEY" > sign/release/private.pem
+            printf '%s\n' "$RPK_CERTIFICATE" > sign/release/certificate.pem
+          else
+            echo "::notice::RPK secrets not set; generating ephemeral self-signed release certificate"
+            openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+              -subj "/CN=dbg.o65m.local/O=DebugBridge/C=CN" \
+              -keyout sign/release/private.pem \
+              -out sign/release/certificate.pem
+          fi
+
+      - name: Build release RPK
+        working-directory: debug_quickapp
+        run: |
+          npm run release
+          ls -lh dist/*.rpk
+
+      - name: Upload Debug Bridge RPK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-quickapp-rpk
+          path: debug_quickapp/dist/*.rpk
           if-no-files-found: error
 
   build-canopus-module:
