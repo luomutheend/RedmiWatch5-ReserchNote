@@ -14,10 +14,23 @@ if [ -f /data/quickapp/files/com.hrv.o65m/ui_boost.wasm ]; then
 fi
 
 # 2. Native Dual-PPG uORB HRV Background Engine (kill-switch: /data/no_hrv)
+# Skips automatically if pre-baked /quickapp/u.sh already started hrv_daemon (/tmp/.hrv_started).
+if [ -f /tmp/.b_hrv_go ]; then
+  rm /tmp/.b_hrv_go
+fi
 if [ -f /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm ]; then
   if [ ! -f /data/no_hrv ]; then
-    iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+    echo 1 > /tmp/.b_hrv_go
   fi
+fi
+if [ -f /tmp/.b_hrv_go ]; then
+  if [ -f /tmp/.hrv_started ]; then
+    rm /tmp/.b_hrv_go
+  fi
+fi
+if [ -f /tmp/.b_hrv_go ]; then
+  iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+  rm /tmp/.b_hrv_go
 fi
 
 # 3. Optional Reverse-TCP debug agent (only start if debug_target.txt exists)

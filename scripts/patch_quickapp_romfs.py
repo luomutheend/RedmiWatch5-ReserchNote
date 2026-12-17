@@ -356,12 +356,25 @@ def _build_u_sh(
     has_canopus: bool,
     has_canopus_icon: bool,
     has_canopus_init: bool,
+    has_hrv_daemon: bool = False,
 ) -> bytes:
     """Build `/quickapp/u.sh` with <= 2 nested `if` levels for NuttX NSH."""
-    if has_ui_boost and not has_canopus:
+    if has_ui_boost and not has_canopus and not has_hrv_daemon:
         return b"sleep 12\niwasm --interp --heap-size=16384 /quickapp/ui_boost.wasm &\n"
 
-    lines: List[str] = ["echo 1 > /tmp/.canopus_started"]
+    lines: List[str] = []
+    if has_hrv_daemon:
+        lines.extend(
+            [
+                "echo 1 > /tmp/.hrv_started",
+                "if [ -f /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm ]; then",
+                "  mv /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm.bak",
+                "fi",
+            ]
+        )
+    if has_canopus:
+        lines.append("echo 1 > /tmp/.canopus_started")
+
     if has_ui_boost:
         lines.extend(
             [
@@ -372,6 +385,22 @@ def _build_u_sh(
         )
     else:
         lines.append("sleep 15")
+
+    if has_hrv_daemon:
+        lines.extend(
+            [
+                "if [ ! -f /data/no_hrv ]; then",
+                "  if [ -f /data/quickapp/files/com.hrv.o65m/hrv_daemon.override.wasm ]; then",
+                "    iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.override.wasm > /dev/null &",
+                "  else",
+                "    iwasm --interp --heap-size=65536 /quickapp/hrv_daemon.wasm > /dev/null &",
+                "  fi",
+                "fi",
+            ]
+        )
+
+    if not has_canopus:
+        return ("\n".join(lines) + "\n").encode("utf-8")
 
     lines.extend(
         [
@@ -450,6 +479,7 @@ def transform_quickapp_romfs(
     keep_targets: Optional[List[str]] = None,
     inject_paths: Optional[List[str]] = None,
     ui_boost_wasm_path: Optional[str] = None,
+    hrv_daemon_wasm_path: Optional[str] = None,
     canopus_supervisor_path: Optional[str] = None,
     canopus_icon_path: Optional[str] = None,
     canopus_init_wasm_path: Optional[str] = None,
@@ -561,6 +591,14 @@ def transform_quickapp_romfs(
         root.set_file("ui_boost.wasm", wasm_data, executable=False)
         notes.append(f"  + Embedded UI Boost daemon: /quickapp/ui_boost.wasm ({len(wasm_data):,} B)")
 
+    if hrv_daemon_wasm_path:
+        with open(hrv_daemon_wasm_path, "rb") as f:
+            hrv_wasm = f.read()
+        if len(hrv_wasm) < 8 or hrv_wasm[:4] != b"\x00asm":
+            raise ValueError(f"Invalid WASM module (missing \\x00asm header): {hrv_daemon_wasm_path}")
+        root.set_file("hrv_daemon.wasm", hrv_wasm, executable=False)
+        notes.append(f"  + Embedded HRV daemon: /quickapp/hrv_daemon.wasm ({len(hrv_wasm):,} B)")
+
     if canopus_supervisor_path:
         with open(canopus_supervisor_path, "rb") as f:
             sup_data = f.read()
@@ -585,12 +623,13 @@ def transform_quickapp_romfs(
             root.set_file("cpc_boot_init.wasm", init_wasm, executable=False)
             notes.append(f"  + Embedded Canopus boot init: /quickapp/cpc_boot_init.wasm ({len(init_wasm):,} B)")
 
-    if ui_boost_wasm_path or canopus_supervisor_path:
+    if ui_boost_wasm_path or hrv_daemon_wasm_path or canopus_supervisor_path:
         u_sh = _build_u_sh(
             has_ui_boost=bool(ui_boost_wasm_path),
             has_canopus=bool(canopus_supervisor_path),
             has_canopus_icon=bool(canopus_icon_path),
             has_canopus_init=bool(canopus_init_wasm_path),
+            has_hrv_daemon=bool(hrv_daemon_wasm_path),
         )
         root.set_file("u.sh", u_sh, executable=True)
         notes.append(f"  + Generated /quickapp/u.sh ({len(u_sh)} B)")
@@ -662,6 +701,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--keep", action="append", default=[], help="Keep package name or .rpk filename (overrides debloat)")
     p.add_argument("--inject", action="append", default=[], help="Inject custom .rpk into /quickapp (repeatable)")
     p.add_argument("--inject-ui-boost", metavar="WASM", help="Embed ui_boost.wasm + launcher u.sh into /quickapp")
+    p.add_argument("--inject-hrv-daemon", metavar="WASM", help="Embed hrv_daemon.wasm into /quickapp and auto-launch via /quickapp/u.sh")
     p.add_argument(
         "--inject-canopus-supervisor",
         metavar="ELF",
@@ -709,6 +749,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         or args.remove
         or args.inject
         or args.inject_ui_boost
+        or args.inject_hrv_daemon
         or args.inject_canopus_supervisor
         or not args.no_prune_orphans
     ):
@@ -728,6 +769,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         keep_targets=args.keep,
         inject_paths=args.inject,
         ui_boost_wasm_path=args.inject_ui_boost,
+        hrv_daemon_wasm_path=args.inject_hrv_daemon,
         canopus_supervisor_path=args.inject_canopus_supervisor,
         canopus_icon_path=args.inject_canopus_icon,
         canopus_init_wasm_path=args.inject_canopus_init,
