@@ -201,6 +201,24 @@ const GNSS_ALT_LOCK_OFF: usize = 0x60D6_9AE0 - BASE_ADDR;
 const GNSS_ALT_LOCK_EXPECT: &[u8] = &[0x69, 0xd5, 0x95, 0xed, 0x06, 0x0a];
 const GNSS_ALT_LOCK_NEW: &[u8] = &[0x00, 0xbf];
 
+// sensor_gps_topic_cb @ 0x60D699A0: relax isnormal() (< FLT_MIN) checks on altitude, speed,
+// haccuracy, and vaccuracy while keeping latitude/longitude < FLT_MIN and all NaN/Inf (bhi) checks.
+const GNSS_ALT_ZERO_OFF: usize = 0x60D6_99E2 - BASE_ADDR;
+const GNSS_ALT_ZERO_EXPECT: &[u8] = &[0xc0, 0xf2, 0xc4, 0x80];
+const GNSS_ALT_ZERO_NEW: &[u8] = &[0x00, 0xbf, 0x00, 0xbf];
+
+const GNSS_SPD_ZERO_OFF: usize = 0x60D6_9A56 - BASE_ADDR;
+const GNSS_SPD_ZERO_EXPECT: &[u8] = &[0xc0, 0xf2, 0x8a, 0x80];
+const GNSS_SPD_ZERO_NEW: &[u8] = &[0x00, 0xbf, 0x00, 0xbf];
+
+const GNSS_HACC_ZERO_OFF: usize = 0x60D6_9A78 - BASE_ADDR;
+const GNSS_HACC_ZERO_EXPECT: &[u8] = &[0x79, 0xdb];
+const GNSS_HACC_ZERO_NEW: &[u8] = &[0x00, 0xbf];
+
+const GNSS_VACC_ZERO_OFF: usize = 0x60D6_9A94 - BASE_ADDR;
+const GNSS_VACC_ZERO_EXPECT: &[u8] = &[0x6b, 0xdb];
+const GNSS_VACC_ZERO_NEW: &[u8] = &[0x00, 0xbf];
+
 const GNSS_EPO_FALLBACK_OFF: usize = 0x0001_D402 - SENSOR_BASE_ADDR;
 const GNSS_EPO_FALLBACK_EXPECT: &[u8] = &[0x22, 0xd8, 0x4f, 0xf4, 0x7c, 0x63];
 const GNSS_EPO_FALLBACK_NEW: &[u8] = &[0x4e, 0xd8];
@@ -758,6 +776,38 @@ pub fn apply_ap_patches_unchecked(
     }
 
     if opts.fix_gnss_altitude {
+        notes.push(patch_bytes(
+            &mut buf,
+            GNSS_ALT_ZERO_OFF,
+            GNSS_ALT_ZERO_EXPECT,
+            GNSS_ALT_ZERO_NEW,
+            "sensor_gps_topic_cb: allow 0.0f altitude (nop blt.w #0x60d69b6e)",
+            BASE_ADDR,
+        )?);
+        notes.push(patch_bytes(
+            &mut buf,
+            GNSS_SPD_ZERO_OFF,
+            GNSS_SPD_ZERO_EXPECT,
+            GNSS_SPD_ZERO_NEW,
+            "sensor_gps_topic_cb: allow 0.0f speed (nop blt.w #0x60d69b6e)",
+            BASE_ADDR,
+        )?);
+        notes.push(patch_bytes(
+            &mut buf,
+            GNSS_HACC_ZERO_OFF,
+            GNSS_HACC_ZERO_EXPECT,
+            GNSS_HACC_ZERO_NEW,
+            "sensor_gps_topic_cb: allow 0.0f haccuracy when GST absent (nop blt #0x60d69b6e)",
+            BASE_ADDR,
+        )?);
+        notes.push(patch_bytes(
+            &mut buf,
+            GNSS_VACC_ZERO_OFF,
+            GNSS_VACC_ZERO_EXPECT,
+            GNSS_VACC_ZERO_NEW,
+            "sensor_gps_topic_cb: allow 0.0f vaccuracy when GST absent (nop blt #0x60d69b6e)",
+            BASE_ADDR,
+        )?);
         notes.push(patch_bytes(
             &mut buf,
             GNSS_ALT_LOCK_OFF,

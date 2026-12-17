@@ -244,6 +244,26 @@ GNSS_ALT_LOCK_OFF = 0x60D69AE0 - BASE_ADDR            # file 0x7a9ae0
 GNSS_ALT_LOCK_EXPECT = bytes.fromhex("69d595ed060a")  # bpl #0x60d69bb6; vldr s0, [r5, #0x18]
 GNSS_ALT_LOCK_NEW = bytes.fromhex("00bf")             # nop
 
+# 17a-bis) Relax isnormal() (< FLT_MIN) checks on altitude, speed, haccuracy, and vaccuracy
+#          in sensor_gps_topic_cb so QuickApps receive valid fixes when GST is absent (hacc/vacc=0.0f),
+#          when stationary (speed=0.0f), or at sea level (altitude=0.0f). Keeps latitude/longitude
+#          < FLT_MIN checks and all six NaN/Inf (bhi) checks intact.
+GNSS_ALT_ZERO_OFF = 0x60D699E2 - BASE_ADDR            # file 0x7a99e2
+GNSS_ALT_ZERO_EXPECT = bytes.fromhex("c0f2c480")      # blt.w #0x60d69b6e
+GNSS_ALT_ZERO_NEW = bytes.fromhex("00bf00bf")         # nop; nop
+
+GNSS_SPD_ZERO_OFF = 0x60D69A56 - BASE_ADDR            # file 0x7a9a56
+GNSS_SPD_ZERO_EXPECT = bytes.fromhex("c0f28a80")      # blt.w #0x60d69b6e
+GNSS_SPD_ZERO_NEW = bytes.fromhex("00bf00bf")         # nop; nop
+
+GNSS_HACC_ZERO_OFF = 0x60D69A78 - BASE_ADDR           # file 0x7a9a78
+GNSS_HACC_ZERO_EXPECT = bytes.fromhex("79db")         # blt #0x60d69b6e
+GNSS_HACC_ZERO_NEW = bytes.fromhex("00bf")            # nop
+
+GNSS_VACC_ZERO_OFF = 0x60D69A94 - BASE_ADDR           # file 0x7a9a94
+GNSS_VACC_ZERO_EXPECT = bytes.fromhex("6bdb")         # blt #0x60d69b6e
+GNSS_VACC_ZERO_NEW = bytes.fromhex("00bf")            # nop
+
 # 17b) vela_sensor.bin gnss_epo_6h_aiding @ VA 0x0001D402 & 0x0001D422:
 #      - 0x0001D402: when segment_index > 11, fallback reopens the exact same /data/user/gps/elpo_G&R.arh
 #        and runs the identical check. Short-circuit `bhi #0x1d44a` -> `bhi #0x1d4a2` (fclose + invalid epo).
@@ -682,6 +702,42 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
         )
 
     if getattr(args, "fix_gnss_altitude", False):
+        notes.append(
+            patch_bytes(
+                buf,
+                GNSS_ALT_ZERO_OFF,
+                GNSS_ALT_ZERO_EXPECT,
+                GNSS_ALT_ZERO_NEW,
+                "sensor_gps_topic_cb: allow 0.0f altitude (nop blt.w #0x60d69b6e)",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                GNSS_SPD_ZERO_OFF,
+                GNSS_SPD_ZERO_EXPECT,
+                GNSS_SPD_ZERO_NEW,
+                "sensor_gps_topic_cb: allow 0.0f speed (nop blt.w #0x60d69b6e)",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                GNSS_HACC_ZERO_OFF,
+                GNSS_HACC_ZERO_EXPECT,
+                GNSS_HACC_ZERO_NEW,
+                "sensor_gps_topic_cb: allow 0.0f haccuracy when GST absent (nop blt #0x60d69b6e)",
+            )
+        )
+        notes.append(
+            patch_bytes(
+                buf,
+                GNSS_VACC_ZERO_OFF,
+                GNSS_VACC_ZERO_EXPECT,
+                GNSS_VACC_ZERO_NEW,
+                "sensor_gps_topic_cb: allow 0.0f vaccuracy when GST absent (nop blt #0x60d69b6e)",
+            )
+        )
         notes.append(
             patch_bytes(
                 buf,
