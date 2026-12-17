@@ -251,8 +251,8 @@ jobs:
           | `3.110.078_o65m_hrv_debloat_canopus_mod.zip` | 是 | 是 | 否 | 500MHz 动态升频 + 调试钩子 | 全功能版（不含 GNSS 补丁） |
           | `3.110.078_o65m_hrv_debloat_debug_mod.zip` | 是 | 否 | 否 | 500MHz 动态升频 + 调试钩子 | 仅需精简 + 升频 + `boot.sh` 调试，不用 Canopus |
           | `3.110.078_o65m_hrv_debloat_mod.zip` | 是 | 否 | 否 | 500MHz 动态升频 / 无调试 | 仅需精简系统 + 滑动升频 |
-          | `3.110.078_o65m_hrv_mod.zip` | 否 | 否 | 否 | 仅基础 AP 补丁 + 内置 HRV 后台引擎 | 保留全部原厂预装，装好 HRV 快应用即可直接运行 |
-          | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` | 是 | 是 | 是 | 全功能 + 个人骑行心率广播定制 | 作者自用版（额外改动设置顶栏与指南针快捷心率广播） |
+          | `3.110.078_o65m_hrv_mod.zip` | 否 | 否 | 否 | 仅基础 AP 补丁（无内置 HRV 后台） | 保留全部原厂预装与原厂调频 |
+          | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` | 是 | 是 | 是 | 500MHz 动态升频 + 调试钩子 + 个人定制 | **作者按个人需求定制的开发版**（含骑行心率广播、设置顶栏与指南针快捷入口改动，不一定适合所有人） |
 
           #### 2. Canopus 模块商店（推荐：表端一键下载、校验并安装插件）
 
@@ -272,7 +272,7 @@ jobs:
 
           - `com.hrv.o65m.release.*.rpk`：HRV 监测快应用前端（所有 `debloat` 精简版固件已预装，无需单独安装）。
           - `com.canopus.store.release.*.rpk`、`canopus_store_bridge.wasm` & `canopus_manifest.json`：Canopus 轻量模块商店快应用（Cloudflare Pages 主源 + GitHub Releases 备用源，内置 SHA-256 校验）及原生零待机唤醒桥接守护进程（全部 `canopus` 固件已预内置 `/quickapp/canopus_store_bridge.wasm` 开机自启，装好商店快应用即可一键下载安装激活模块）。
-          - `hrv_daemon.wasm` & `boot.sh.example`：HRV 后台采集引擎（全部 8 个 `*_hrv_*` 固件已内置 `/quickapp/hrv_daemon.wasm` 开机自启，独立文件仅用于手动热替换 `hrv_daemon.override.wasm`）与开机脚本示例。
+          - `hrv_daemon.wasm` & `boot.sh.example`：HRV 后台采集引擎（仅带调试钩子 `debug_mod` / `canopus_mod` / `canopus_gnss_mod` 及 `private` 的 4 个版本内置 `/quickapp/hrv_daemon.wasm`；日常 `clean` / 非调试版本不再预置，后续通过 Canopus 模块商店按需安装）与开机脚本示例。
           - `vital_flow_cycling_hr_120917345996.bin`：活力骑行快捷表盘（指南针位一键开启心率广播并进入户外骑行）。
           - `ui_boost.wasm` / `cpc_boot_init.wasm` / `canopus_supervisor.elf` / `manager_icon.bin`：独立组件产物（精简/Canopus 固件已内置，普通用户无需单独下载）。
           - `SHA256SUMS.txt`：全部文件 SHA-256 校验值。
@@ -295,7 +295,7 @@ jobs:
           - **Modded + Debloated + UI Boost + Debug + Canopus + GNSS Fix Firmware**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` (full Canopus build above + opt-in `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; personalized HR Broadcast patches remain disabled)
           - **Modded + Debloated + Canopus Firmware (No Debug / Stock CPU, eSIM-Safe)**: `3.110.078_o65m_hrv_debloat_canopus_clean_mod.zip` (same Canopus build without `--enable-boot-hook` debug bridge and without `ui_boost.wasm` / any CPU DVFS mods; both debug path and CPU frequency scaling remain 100% stock for cellular/eSIM stability)
           - **Modded + Debloated + Canopus + GNSS Fix Firmware (No Debug / Stock CPU, eSIM-Safe)**: `3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip` (same clean Canopus build above + opt-in `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; no debug bridge and 100% stock CPU/DVFS)
-          - **Private Full Build (with HR Broadcast Suite)**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` (same as full Canopus + GNSS build above, plus personalized Heart Rate Broadcast patches: Settings top entry, skip confirm popup, persistent background BLE HRS, and Watchface Compass → HR Broadcast + Outdoor Cycling)
+          - **Author's Personal Custom Build**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` (tailored to the author's personal workflow with custom Heart Rate Broadcast patches—Settings top entry, skip confirm popup, persistent background BLE HRS, and Watchface Compass → HR Broadcast + Outdoor Cycling; not necessarily suited for everyone)
           - **Optional Canopus Module — Native Scrollbar Enhancer**: `scrollbar-__SCROLLBAR_VER__.canopus` (CI-built from `canopus/modules/scrollbar-o65m/`; restores hidden native Vela scrollbars across system pages with AUTO/ALWAYS-ON and TileView toggles)
           - **Optional Canopus Module — CPU Frequency Control**: `cpu_freq-__CPU_FREQ_VER__.canopus` (CI-built from `canopus/modules/cpu-freq-o65m/`; optional install via AstroBox or `canopus-push`; native on-watch UI to switch **200 / 250 / 333.3 / 500 MHz** and `dynamic` / `always` policies with LVGL wake detector + `ui_boost.wasm` v2.2)
           - **Optional Canopus Module — H.264/AAC Video Player**: `video_player-__VIDEO_PLAYER_VER__.canopus` (CI-built from `canopus/modules/video-player-o65m/`; optional install via AstroBox or `canopus-push`; hardware Hantro x170 VPU + VG-Lite GPU + AAC playback with runtime Non-Cacheable MPU heap slicing, clean `devsink@display flush eos` exit, and non-blocking `bt-net` HTTP/1.0 pull via `serve_video.py`)

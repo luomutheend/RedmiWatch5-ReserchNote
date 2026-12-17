@@ -42,7 +42,7 @@
 | `3.110.078_o65m_hrv_debloat_debug_mod.zip` | 是 | 否 | 否 | 动态升频 + 调试钩子 | 仅需精简 + 升频 + `boot.sh` 调试，不用 Canopus |
 | `3.110.078_o65m_hrv_debloat_mod.zip` | 是 | 否 | 否 | 动态升频 / 无调试 | 仅需系统精简 + HRV + 滑动升频 |
 | `3.110.078_o65m_hrv_mod.zip` | 否 | 否 | 否 | 仅基础 AP 补丁 + HRV 后台 | 保留全部原厂预装快应用 |
-| `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` | 是 | 是 | 是 | 全功能 + 骑行心率广播定制 | 作者自用版（修改设置顶栏与指南针快捷入口） |
+| `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` | 是 | 是 | 是 | 500MHz 动态升频 + 调试钩子 + 个人定制 | **作者按个人需求定制的开发版**（含骑行心率广播、设置顶栏与指南针快捷入口改动，不一定适合所有人） |
 
 </details>
 
