@@ -20,11 +20,12 @@ on:
 
 jobs:
   build-firmware:
-    name: Build All 8 Modded Firmwares & Cycling Watchface (Rust o65m-pack)
-    needs: [build-rpk]
+    name: Build All 8 Firmwares & Publish Release (In-Place, No 1.4 GB Artifact Hop)
+    needs: [build-rpk, build-store-rpk, build-canopus-module, build-docker]
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
+      packages: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -122,12 +123,203 @@ jobs:
             --output out/vital_flow_cycling_hr_120917345996.bin
           ls -lh out/
 
-      - name: Upload firmware & watchface artifact
+      - name: Upload firmware & watchface artifact (non-release runs, uncompressed STORE)
+        if: "!(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))"
         uses: actions/upload-artifact@v4
         with:
           name: firmware-and-watchface
           path: out/*
+          compression-level: 0
+          retention-days: 7
           if-no-files-found: error
+
+      - name: Stage in-place firmware, watchface & HRV RPK for release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        run: |
+          mkdir -p release_assets
+          mv out/* release_assets/
+          cp in_rpk/*.rpk release_assets/
+
+      - name: Download Canopus Store RPK artifact
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        uses: actions/download-artifact@v4
+        with:
+          name: canopus-store-rpk
+          path: release_assets
+
+      - name: Download Canopus module artifact
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        uses: actions/download-artifact@v4
+        with:
+          name: canopus-modules
+          path: release_assets
+
+      - name: Stage Canopus assets & production boot script (WASMs come from CI build)
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        run: |
+          test -f release_assets/hrv_daemon.wasm
+          test -f release_assets/ui_boost.wasm
+          test -f release_assets/cpc_boot_init.wasm
+          test -f release_assets/canopus_store_bridge.wasm
+          cp debug_bridge/boot.sh.example release_assets/boot.sh.example
+          cp canopus/canopus_supervisor.elf release_assets/canopus_supervisor.elf
+          cp canopus/manager_icon.bin release_assets/manager_icon.bin
+          CPU_FREQ_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/cpu-freq-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          test -f "release_assets/cpu_freq-${CPU_FREQ_VER}.canopus"
+          VIDEO_PLAYER_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/video-player-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          test -f "release_assets/video_player-${VIDEO_PLAYER_VER}.canopus"
+          SCROLLBAR_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/scrollbar-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          test -f "release_assets/scrollbar-${SCROLLBAR_VER}.canopus"
+
+      - name: Build Canopus Store manifest & Cloudflare Pages bundle
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        env:
+          PAGES_BASE_URL: ${{ vars.CANOPUS_PAGES_URL || 'https://canopus-store-o65m.pages.dev' }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VER=$(python3 -c 'import json; print(json.load(open("hrv_quickapp/src/manifest.json"))["versionName"])')
+            TAG="v${VER}"
+          fi
+          python3 scripts/build_canopus_store_manifest.py \
+            --repo-root . \
+            --modules-dir release_assets \
+            --release-tag "$TAG" \
+            --github-repo "${GITHUB_REPOSITORY}" \
+            --pages-base-url "$PAGES_BASE_URL" \
+            --github-manifest release_assets/canopus_manifest.json \
+            --pages-dir pages_dist
+
+      - name: Check Cloudflare Pages credentials
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        id: cf_check
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Cloudflare Pages secrets not set; skipping Pages deploy (GitHub Releases fallback remains active)"
+          fi
+
+      - name: Deploy static module catalog to Cloudflare Pages
+        if: steps.cf_check.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy pages_dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT || 'canopus-store-o65m' }} --branch=main
+
+      - name: Compute SHA-256 checksums
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        working-directory: release_assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VER=$(python3 -c 'import json; print(json.load(open("hrv_quickapp/src/manifest.json"))["versionName"])')
+            TAG="v${VER}"
+          fi
+          cat > release_notes.md << 'EOF'
+          ## REDMI Watch 5 eSIM (`o65m`, 固件 `3.110.078`) — 构建版本 __TAG__
+
+          > **适用机型**：仅限 **REDMI Watch 5 eSIM（代号 `o65m`，底包 `3.110.078`）**，请勿刷入标准蓝牙版或其他型号。刷机前建议核对 `SHA256SUMS.txt`。
+
+          ### 中文下载指南（不知道下哪个？看这里）
+
+          - **绝大多数用户推荐（最稳 / 省心日常版）**：下载 `3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip`（精简 + Canopus 插件框架 + GPS/GNSS 修复，100% 保留原厂 CPU 调频与无调试后门，eSIM 与续航最稳）。
+          - **折腾/全功能推荐（带动态升频 + 调试/HRV 后台钩子）**：下载 `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip`（在上面基础上内置 `ui_boost` 500MHz 动态升频与 `boot.sh` 开机钩子，支持流畅度调频和 HRV 后台采集）。
+
+          #### 1. 固件包对照表（按需任选一个 `.zip` 刷入即可）
+
+          | 文件名 | 精简预装 | Canopus 插件 | GNSS 修复 | UI 升频 / 调试钩子 | 适合人群 |
+          | :--- | :---: | :---: | :---: | :---: | :--- |
+          | `3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip` | 是 | 是 | 是 | 原厂调频 / 无调试 | **首选日常版**：稳定、支持插件与 GPS 修复 |
+          | `3.110.078_o65m_hrv_debloat_canopus_clean_mod.zip` | 是 | 是 | 否 | 原厂调频 / 无调试 | 同上，不需要 GNSS 补丁的稳定版 |
+          | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` | 是 | 是 | 是 | 500MHz 动态升频 + 调试钩子 | **全功能极客版**：需调频、HRV 后台或调试 |
+          | `3.110.078_o65m_hrv_debloat_canopus_mod.zip` | 是 | 是 | 否 | 500MHz 动态升频 + 调试钩子 | 全功能版（不含 GNSS 补丁） |
+          | `3.110.078_o65m_hrv_debloat_debug_mod.zip` | 是 | 否 | 否 | 500MHz 动态升频 + 调试钩子 | 仅需精简 + 升频 + `boot.sh` 调试，不用 Canopus |
+          | `3.110.078_o65m_hrv_debloat_mod.zip` | 是 | 否 | 否 | 500MHz 动态升频 / 无调试 | 仅需精简系统 + 滑动升频 |
+          | `3.110.078_o65m_hrv_mod.zip` | 否 | 否 | 否 | 仅基础 AP 补丁 + 内置 HRV 后台引擎 | 保留全部原厂预装，装好 HRV 快应用即可直接运行 |
+          | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` | 是 | 是 | 是 | 全功能 + 个人骑行心率广播定制 | 作者自用版（额外改动设置顶栏与指南针快捷心率广播） |
+
+          #### 2. Canopus 模块商店（推荐：表端一键下载、校验并安装插件）
+
+          - 下载安装 `com.canopus.store.release.*.rpk`（应用名 **「模块商店」**），配合全部 `canopus` 固件已预内置开机自启的零待机唤醒桥接器 `canopus_store_bridge.wasm`，即可直接在手表上安装/更新原生插件，无需电脑：
+            1. 刷入任意带 `canopus` 的固件（如首选日常版或全功能极客版）；
+            2. 使用 AstroBox 安装本页的 `com.canopus.store.release.*.rpk`；
+            3. 保持手表联网（手机蓝牙网络共享 `bt-net` 或 eSIM），打开手表 **「模块商店」→「刷新」**，点击模块即可自动完成 SHA-256 校验并安装激活。
+          - **默认下载源**：Cloudflare Pages 主源（`https://canopus-store-o65m.pages.dev/manifest.json`，国内访问更快），失败自动回退至 GitHub Releases 备用源（`canopus_manifest.json`），可在商店 **「源设置」** 中自由切换。
+
+          #### 3. 可选 Canopus 原生插件（推荐在手表「模块商店」一键安装，也可通过 AstroBox / `canopus-push` 手动安装）
+
+          - `scrollbar-__SCROLLBAR_VER__.canopus`：**原生滚动条增强** — 解锁系统隐藏的原生滚动条，支持“自动淡出 / 常驻显示”和 TileView 开关。
+          - `cpu_freq-__CPU_FREQ_VER__.canopus`：**CPU 频率控制** — 手表端切换 `200 / 250 / 333.3 / 500 MHz` 与 `动态 / 常驻` 策略（息屏/AOD 即时释放 QoS 投票防漏电；需刷入含 `ui_boost` 的固件，默认 `500 动态` 兼顾流畅与 eSIM 稳定）。
+          - `video_player-__VIDEO_PLAYER_VER__.canopus`：**硬件视频播放器** — 调用手表 Hantro 硬解播放 H.264/AAC 视频，支持通过蓝牙网络/Wi-Fi 从电脑拉取视频。
+
+          #### 4. 其他配套文件与 Docker 面板
+
+          - `com.hrv.o65m.release.*.rpk`：HRV 监测快应用前端（所有 `debloat` 精简版固件已预装，无需单独安装）。
+          - `com.canopus.store.release.*.rpk`、`canopus_store_bridge.wasm` & `canopus_manifest.json`：Canopus 轻量模块商店快应用（Cloudflare Pages 主源 + GitHub Releases 备用源，内置 SHA-256 校验）及原生零待机唤醒桥接守护进程（全部 `canopus` 固件已预内置 `/quickapp/canopus_store_bridge.wasm` 开机自启，装好商店快应用即可一键下载安装激活模块）。
+          - `hrv_daemon.wasm` & `boot.sh.example`：HRV 后台采集引擎（全部 8 个 `*_hrv_*` 固件已内置 `/quickapp/hrv_daemon.wasm` 开机自启，独立文件仅用于手动热替换 `hrv_daemon.override.wasm`）与开机脚本示例。
+          - `vital_flow_cycling_hr_120917345996.bin`：活力骑行快捷表盘（指南针位一键开启心率广播并进入户外骑行）。
+          - `ui_boost.wasm` / `cpc_boot_init.wasm` / `canopus_supervisor.elf` / `manager_icon.bin`：独立组件产物（精简/Canopus 固件已内置，普通用户无需单独下载）。
+          - `SHA256SUMS.txt`：全部文件 SHA-256 校验值。
+
+          ```bash
+          # HRV 数据接收与网页看板（Docker 多架构镜像：linux/amd64 + linux/arm64）
+          docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:__TAG__
+          # 或拉取最新版：
+          docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest
+          ```
+
+          <details>
+          <summary>English Release Notes (Click to expand)</summary>
+
+          ### Release Assets
+          - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, snappy LVGL touch (personalized HR Broadcast patches disabled on public builds), `onetrack` telemetry disabled, `/quickapp/u.sh` UI boost hook)
+          - **Modded + Debloated + Offline UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline `ui_boost.wasm` v2.2 supporting selectable **200 / 250 / 333.3 / 500 MHz** & `dynamic` / `always` policies, defaulting to `500 dynamic` (eSIM/Modem-safe with wake pre-boost), zero screen-off drain, `/data/no_uiboost` kill-switch)
+          - **Modded + Debloated + UI Boost + Debug Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (same as debloat+UI Boost build above + `--enable-boot-hook` rcS tail hook executing `/data/quickapp/files/com.hrv.o65m/boot.sh &` for WAMR `iwasm` reverse-TCP debugging)
+          - **Modded + Debloated + UI Boost + Debug + Canopus Firmware**: `3.110.078_o65m_hrv_debloat_canopus_mod.zip` (same as debug build above + `--enable-canopus` clearing MPU Region 1 `XN+PXN` in `xr_mpu_init` + Canopus Supervisor, `manager_icon.bin`, and `cpc_boot_init.wasm` pre-baked into `/quickapp/` ROMFS for zero-manual-install boot via `/quickapp/u.sh`, with `/data/no_canopus` kill-switch and `/data/canopus/.loading` anti-bootloop protection)
+          - **Modded + Debloated + UI Boost + Debug + Canopus + GNSS Fix Firmware**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` (full Canopus build above + opt-in `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; personalized HR Broadcast patches remain disabled)
+          - **Modded + Debloated + Canopus Firmware (No Debug / Stock CPU, eSIM-Safe)**: `3.110.078_o65m_hrv_debloat_canopus_clean_mod.zip` (same Canopus build without `--enable-boot-hook` debug bridge and without `ui_boost.wasm` / any CPU DVFS mods; both debug path and CPU frequency scaling remain 100% stock for cellular/eSIM stability)
+          - **Modded + Debloated + Canopus + GNSS Fix Firmware (No Debug / Stock CPU, eSIM-Safe)**: `3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip` (same clean Canopus build above + opt-in `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; no debug bridge and 100% stock CPU/DVFS)
+          - **Private Full Build (with HR Broadcast Suite)**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` (same as full Canopus + GNSS build above, plus personalized Heart Rate Broadcast patches: Settings top entry, skip confirm popup, persistent background BLE HRS, and Watchface Compass → HR Broadcast + Outdoor Cycling)
+          - **Optional Canopus Module — Native Scrollbar Enhancer**: `scrollbar-__SCROLLBAR_VER__.canopus` (CI-built from `canopus/modules/scrollbar-o65m/`; restores hidden native Vela scrollbars across system pages with AUTO/ALWAYS-ON and TileView toggles)
+          - **Optional Canopus Module — CPU Frequency Control**: `cpu_freq-__CPU_FREQ_VER__.canopus` (CI-built from `canopus/modules/cpu-freq-o65m/`; optional install via AstroBox or `canopus-push`; native on-watch UI to switch **200 / 250 / 333.3 / 500 MHz** and `dynamic` / `always` policies with LVGL wake detector + `ui_boost.wasm` v2.2)
+          - **Optional Canopus Module — H.264/AAC Video Player**: `video_player-__VIDEO_PLAYER_VER__.canopus` (CI-built from `canopus/modules/video-player-o65m/`; optional install via AstroBox or `canopus-push`; hardware Hantro x170 VPU + VG-Lite GPU + AAC playback with runtime Non-Cacheable MPU heap slicing, clean `devsink@display flush eos` exit, and non-blocking `bt-net` HTTP/1.0 pull via `serve_video.py`)
+          - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
+          - **Canopus Store QuickApp & Native Bridge**: `com.canopus.store.release.*.rpk`, `canopus_store_bridge.wasm` & `canopus_manifest.json` (on-watch lightweight module store with SHA-256 verification, Cloudflare Pages primary catalog `https://canopus-store-o65m.pages.dev/manifest.json` + GitHub Releases fallback; `canopus_store_bridge.wasm` is pre-baked into all `canopus` firmwares with zero screen-off wakeups to auto-install/activate modules via `/dev/canopus`)
+          - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Zero-BG Thin UI v1.0.0: zero background JS residency, communicates with native `hrv_daemon.wasm` via `hrv_live.json` / `hrv_history.jsonl` / `hrv_cmd.txt`, supports history review & Wi-Fi export)
+          - **Native HRV Background Daemon**: `hrv_daemon.wasm` (WAMR `iwasm` dual-channel `ppgd1+ppgd2` 25 Hz uORB engine, coherent phase-aligned fusion `ch:12`, `MOTION_STD_THRESH=0.45`, default 8 min sleep / 25 min awake cadence with on-demand `sensor_hr` & zero screen-off wakeups, `/data/no_hrv` kill-switch)
+          - **Standalone UI Boost Daemon**: `ui_boost.wasm` (v2.4 selectable **200 / 250 / 333.3 / 500 MHz** UI DVFS booster with `dynamic` / `always` policy, default `500 dynamic`, eSIM/Modem-safe 250/500 MHz wake pre-boost, true zero-wakeup screen-off `poll(-1)`, also pre-baked into `debloat` firmwares)
+          - **Canopus Silent Boot Initializer**: `cpc_boot_init.wasm` (WAMR `iwasm` helper that silently registers native Canopus Manager and restores enabled modules via `/dev/canopus` on cold boot)
+          - **Production Boot Script**: `boot.sh.example` (launches `ui_boost.wasm`, `hrv_daemon.wasm`, and optional `debug_agent.wasm` when `debug_target.txt` exists)
+          - **Checksums**: `SHA256SUMS.txt`
+
+          </details>
+          EOF
+          CPU_FREQ_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/cpu-freq-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          VIDEO_PLAYER_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/video-player-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          SCROLLBAR_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/scrollbar-o65m/Canopus.toml", "rb"))["module"]["version"])')
+          sed -i "s/__TAG__/${TAG}/g; s/__CPU_FREQ_VER__/${CPU_FREQ_VER}/g; s/__VIDEO_PLAYER_VER__/${VIDEO_PLAYER_VER}/g; s/__SCROLLBAR_VER__/${SCROLLBAR_VER}/g" release_notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release_assets/* --clobber
+            gh release edit "$TAG" -F release_notes.md
+          else
+            gh release create "$TAG" release_assets/* --title "$TAG" -F release_notes.md
+          fi
 
   build-rpk:
     name: Test & Build HRV QuickApp (.rpk)
@@ -342,202 +534,3 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-  publish-release:
-    name: Publish GitHub Release Bundle
-    needs: [build-firmware, build-rpk, build-store-rpk, build-canopus-module, build-docker]
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      packages: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Download firmware & watchface artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: firmware-and-watchface
-          path: release_assets
-
-
-      - name: Download RPK artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: hrv-quickapp-rpk
-          path: release_assets
-
-      - name: Download Canopus Store RPK artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: canopus-store-rpk
-          path: release_assets
-
-      - name: Download Canopus module artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: canopus-modules
-          path: release_assets
-
-      - name: Stage Canopus assets & production boot script (WASMs come from CI build)
-        run: |
-          test -f release_assets/hrv_daemon.wasm
-          test -f release_assets/ui_boost.wasm
-          test -f release_assets/cpc_boot_init.wasm
-          test -f release_assets/canopus_store_bridge.wasm
-          cp debug_bridge/boot.sh.example release_assets/boot.sh.example
-          cp canopus/canopus_supervisor.elf release_assets/canopus_supervisor.elf
-          cp canopus/manager_icon.bin release_assets/manager_icon.bin
-          CPU_FREQ_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/cpu-freq-o65m/Canopus.toml", "rb"))["module"]["version"])')
-          test -f "release_assets/cpu_freq-${CPU_FREQ_VER}.canopus"
-          VIDEO_PLAYER_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/video-player-o65m/Canopus.toml", "rb"))["module"]["version"])')
-          test -f "release_assets/video_player-${VIDEO_PLAYER_VER}.canopus"
-          SCROLLBAR_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/scrollbar-o65m/Canopus.toml", "rb"))["module"]["version"])')
-          test -f "release_assets/scrollbar-${SCROLLBAR_VER}.canopus"
-
-      - name: Build Canopus Store manifest & Cloudflare Pages bundle
-        env:
-          PAGES_BASE_URL: ${{ vars.CANOPUS_PAGES_URL || 'https://canopus-store-o65m.pages.dev' }}
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            VER=$(python3 -c 'import json; print(json.load(open("hrv_quickapp/src/manifest.json"))["versionName"])')
-            TAG="v${VER}"
-          fi
-          python3 scripts/build_canopus_store_manifest.py \
-            --repo-root . \
-            --modules-dir release_assets \
-            --release-tag "$TAG" \
-            --github-repo "${GITHUB_REPOSITORY}" \
-            --pages-base-url "$PAGES_BASE_URL" \
-            --github-manifest release_assets/canopus_manifest.json \
-            --pages-dir pages_dist
-
-      - name: Check Cloudflare Pages credentials
-        id: cf_check
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Cloudflare Pages secrets not set; skipping Pages deploy (GitHub Releases fallback remains active)"
-          fi
-
-      - name: Deploy static module catalog to Cloudflare Pages
-        if: steps.cf_check.outputs.ready == 'true'
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy pages_dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT || 'canopus-store-o65m' }} --branch=main
-
-      - name: Compute SHA-256 checksums
-        working-directory: release_assets
-        run: |
-          sha256sum * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Create or update GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            VER=$(python3 -c 'import json; print(json.load(open("hrv_quickapp/src/manifest.json"))["versionName"])')
-            TAG="v${VER}"
-          fi
-          cat > release_notes.md << 'EOF'
-          ## REDMI Watch 5 eSIM (`o65m`, 固件 `3.110.078`) — 构建版本 __TAG__
-
-          > **适用机型**：仅限 **REDMI Watch 5 eSIM（代号 `o65m`，底包 `3.110.078`）**，请勿刷入标准蓝牙版或其他型号。刷机前建议核对 `SHA256SUMS.txt`。
-
-          ### 中文下载指南（不知道下哪个？看这里）
-
-          - **绝大多数用户推荐（最稳 / 省心日常版）**：下载 `3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip`（精简 + Canopus 插件框架 + GPS/GNSS 修复，100% 保留原厂 CPU 调频与无调试后门，eSIM 与续航最稳）。
-          - **折腾/全功能推荐（带动态升频 + 调试/HRV 后台钩子）**：下载 `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip`（在上面基础上内置 `ui_boost` 500MHz 动态升频与 `boot.sh` 开机钩子，支持流畅度调频和 HRV 后台采集）。
-
-          #### 1. 固件包对照表（按需任选一个 `.zip` 刷入即可）
-
-          | 文件名 | 精简预装 | Canopus 插件 | GNSS 修复 | UI 升频 / 调试钩子 | 适合人群 |
-          | :--- | :---: | :---: | :---: | :---: | :--- |
-          | `3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip` | 是 | 是 | 是 | 原厂调频 / 无调试 | **首选日常版**：稳定、支持插件与 GPS 修复 |
-          | `3.110.078_o65m_hrv_debloat_canopus_clean_mod.zip` | 是 | 是 | 否 | 原厂调频 / 无调试 | 同上，不需要 GNSS 补丁的稳定版 |
-          | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` | 是 | 是 | 是 | 500MHz 动态升频 + 调试钩子 | **全功能极客版**：需调频、HRV 后台或调试 |
-          | `3.110.078_o65m_hrv_debloat_canopus_mod.zip` | 是 | 是 | 否 | 500MHz 动态升频 + 调试钩子 | 全功能版（不含 GNSS 补丁） |
-          | `3.110.078_o65m_hrv_debloat_debug_mod.zip` | 是 | 否 | 否 | 500MHz 动态升频 + 调试钩子 | 仅需精简 + 升频 + `boot.sh` 调试，不用 Canopus |
-          | `3.110.078_o65m_hrv_debloat_mod.zip` | 是 | 否 | 否 | 500MHz 动态升频 / 无调试 | 仅需精简系统 + 滑动升频 |
-          | `3.110.078_o65m_hrv_mod.zip` | 否 | 否 | 否 | 仅基础 AP 补丁 + 内置 HRV 后台引擎 | 保留全部原厂预装，装好 HRV 快应用即可直接运行 |
-          | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` | 是 | 是 | 是 | 全功能 + 个人骑行心率广播定制 | 作者自用版（额外改动设置顶栏与指南针快捷心率广播） |
-
-          #### 2. Canopus 模块商店（推荐：表端一键下载、校验并安装插件）
-
-          - 下载安装 `com.canopus.store.release.*.rpk`（应用名 **「模块商店」**），配合全部 `canopus` 固件已预内置开机自启的零待机唤醒桥接器 `canopus_store_bridge.wasm`，即可直接在手表上安装/更新原生插件，无需电脑：
-            1. 刷入任意带 `canopus` 的固件（如首选日常版或全功能极客版）；
-            2. 使用 AstroBox 安装本页的 `com.canopus.store.release.*.rpk`；
-            3. 保持手表联网（手机蓝牙网络共享 `bt-net` 或 eSIM），打开手表 **「模块商店」→「刷新」**，点击模块即可自动完成 SHA-256 校验并安装激活。
-          - **默认下载源**：Cloudflare Pages 主源（`https://canopus-store-o65m.pages.dev/manifest.json`，国内访问更快），失败自动回退至 GitHub Releases 备用源（`canopus_manifest.json`），可在商店 **「源设置」** 中自由切换。
-
-          #### 3. 可选 Canopus 原生插件（推荐在手表「模块商店」一键安装，也可通过 AstroBox / `canopus-push` 手动安装）
-
-          - `scrollbar-__SCROLLBAR_VER__.canopus`：**原生滚动条增强** — 解锁系统隐藏的原生滚动条，支持“自动淡出 / 常驻显示”和 TileView 开关。
-          - `cpu_freq-__CPU_FREQ_VER__.canopus`：**CPU 频率控制** — 手表端切换 `200 / 250 / 333.3 / 500 MHz` 与 `动态 / 常驻` 策略（息屏/AOD 即时释放 QoS 投票防漏电；需刷入含 `ui_boost` 的固件，默认 `500 动态` 兼顾流畅与 eSIM 稳定）。
-          - `video_player-__VIDEO_PLAYER_VER__.canopus`：**硬件视频播放器** — 调用手表 Hantro 硬解播放 H.264/AAC 视频，支持通过蓝牙网络/Wi-Fi 从电脑拉取视频。
-
-          #### 4. 其他配套文件与 Docker 面板
-
-          - `com.hrv.o65m.release.*.rpk`：HRV 监测快应用前端（所有 `debloat` 精简版固件已预装，无需单独安装）。
-          - `com.canopus.store.release.*.rpk`、`canopus_store_bridge.wasm` & `canopus_manifest.json`：Canopus 轻量模块商店快应用（Cloudflare Pages 主源 + GitHub Releases 备用源，内置 SHA-256 校验）及原生零待机唤醒桥接守护进程（全部 `canopus` 固件已预内置 `/quickapp/canopus_store_bridge.wasm` 开机自启，装好商店快应用即可一键下载安装激活模块）。
-          - `hrv_daemon.wasm` & `boot.sh.example`：HRV 后台采集引擎（全部 8 个 `*_hrv_*` 固件已内置 `/quickapp/hrv_daemon.wasm` 开机自启，独立文件仅用于手动热替换 `hrv_daemon.override.wasm`）与开机脚本示例。
-          - `vital_flow_cycling_hr_120917345996.bin`：活力骑行快捷表盘（指南针位一键开启心率广播并进入户外骑行）。
-          - `ui_boost.wasm` / `cpc_boot_init.wasm` / `canopus_supervisor.elf` / `manager_icon.bin`：独立组件产物（精简/Canopus 固件已内置，普通用户无需单独下载）。
-          - `SHA256SUMS.txt`：全部文件 SHA-256 校验值。
-
-          ```bash
-          # HRV 数据接收与网页看板（Docker 多架构镜像：linux/amd64 + linux/arm64）
-          docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:__TAG__
-          # 或拉取最新版：
-          docker pull ghcr.io/xxvinciaxx/redmiwatch5-hrv-server:latest
-          ```
-
-          <details>
-          <summary>English Release Notes (Click to expand)</summary>
-
-          ### Release Assets
-          - **Modded Firmware (AP-only)**: `3.110.078_o65m_hrv_mod.zip` (byte-verified `vela_ap.bin` patch only; includes 256 app/watchface limit, 32 MB reserve, PPG `sensor_ppgd` via `subscribeHumidity()`, background keep-alive/JS timers, iOS QuickApp retention, snappy LVGL touch (personalized HR Broadcast patches disabled on public builds), `onetrack` telemetry disabled, `/quickapp/u.sh` UI boost hook)
-          - **Modded + Debloated + Offline UI Boost Firmware**: `3.110.078_o65m_hrv_debloat_mod.zip` (all AP patches above + debloated `/quickapp` ROMFS removing 17 bloat apps & 3 orphaned duplicate RPKs (~6.49 MB saved) + pre-baked `com.hrv.o65m` + built-in offline `ui_boost.wasm` v2.2 supporting selectable **200 / 250 / 333.3 / 500 MHz** & `dynamic` / `always` policies, defaulting to `500 dynamic` (eSIM/Modem-safe with wake pre-boost), zero screen-off drain, `/data/no_uiboost` kill-switch)
-          - **Modded + Debloated + UI Boost + Debug Firmware**: `3.110.078_o65m_hrv_debloat_debug_mod.zip` (same as debloat+UI Boost build above + `--enable-boot-hook` rcS tail hook executing `/data/quickapp/files/com.hrv.o65m/boot.sh &` for WAMR `iwasm` reverse-TCP debugging)
-          - **Modded + Debloated + UI Boost + Debug + Canopus Firmware**: `3.110.078_o65m_hrv_debloat_canopus_mod.zip` (same as debug build above + `--enable-canopus` clearing MPU Region 1 `XN+PXN` in `xr_mpu_init` + Canopus Supervisor, `manager_icon.bin`, and `cpc_boot_init.wasm` pre-baked into `/quickapp/` ROMFS for zero-manual-install boot via `/quickapp/u.sh`, with `/data/no_canopus` kill-switch and `/data/canopus/.loading` anti-bootloop protection)
-          - **Modded + Debloated + UI Boost + Debug + Canopus + GNSS Fix Firmware**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod.zip` (full Canopus build above + opt-in `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; personalized HR Broadcast patches remain disabled)
-          - **Modded + Debloated + Canopus Firmware (No Debug / Stock CPU, eSIM-Safe)**: `3.110.078_o65m_hrv_debloat_canopus_clean_mod.zip` (same Canopus build without `--enable-boot-hook` debug bridge and without `ui_boost.wasm` / any CPU DVFS mods; both debug path and CPU frequency scaling remain 100% stock for cellular/eSIM stability)
-          - **Modded + Debloated + Canopus + GNSS Fix Firmware (No Debug / Stock CPU, eSIM-Safe)**: `3.110.078_o65m_hrv_debloat_canopus_gnss_clean_mod.zip` (same clean Canopus build above + opt-in `--fix-gnss-altitude` & `--fix-gnss-epo` patches for `vela_ap.bin` and `vela_sensor.bin`; no debug bridge and 100% stock CPU/DVFS)
-          - **Private Full Build (with HR Broadcast Suite)**: `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` (same as full Canopus + GNSS build above, plus personalized Heart Rate Broadcast patches: Settings top entry, skip confirm popup, persistent background BLE HRS, and Watchface Compass → HR Broadcast + Outdoor Cycling)
-          - **Optional Canopus Module — Native Scrollbar Enhancer**: `scrollbar-__SCROLLBAR_VER__.canopus` (CI-built from `canopus/modules/scrollbar-o65m/`; restores hidden native Vela scrollbars across system pages with AUTO/ALWAYS-ON and TileView toggles)
-          - **Optional Canopus Module — CPU Frequency Control**: `cpu_freq-__CPU_FREQ_VER__.canopus` (CI-built from `canopus/modules/cpu-freq-o65m/`; optional install via AstroBox or `canopus-push`; native on-watch UI to switch **200 / 250 / 333.3 / 500 MHz** and `dynamic` / `always` policies with LVGL wake detector + `ui_boost.wasm` v2.2)
-          - **Optional Canopus Module — H.264/AAC Video Player**: `video_player-__VIDEO_PLAYER_VER__.canopus` (CI-built from `canopus/modules/video-player-o65m/`; optional install via AstroBox or `canopus-push`; hardware Hantro x170 VPU + VG-Lite GPU + AAC playback with runtime Non-Cacheable MPU heap slicing, clean `devsink@display flush eos` exit, and non-blocking `bt-net` HTTP/1.0 pull via `serve_video.py`)
-          - **Cycling Shortcut Watchface**: `vital_flow_cycling_hr_120917345996.bin` (活力骑行，指南针位一键开启心率广播并直达户外骑行)
-          - **Canopus Store QuickApp & Native Bridge**: `com.canopus.store.release.*.rpk`, `canopus_store_bridge.wasm` & `canopus_manifest.json` (on-watch lightweight module store with SHA-256 verification, Cloudflare Pages primary catalog `https://canopus-store-o65m.pages.dev/manifest.json` + GitHub Releases fallback; `canopus_store_bridge.wasm` is pre-baked into all `canopus` firmwares with zero screen-off wakeups to auto-install/activate modules via `/dev/canopus`)
-          - **HRV QuickApp**: `com.hrv.o65m.release.*.rpk` (Zero-BG Thin UI v1.0.0: zero background JS residency, communicates with native `hrv_daemon.wasm` via `hrv_live.json` / `hrv_history.jsonl` / `hrv_cmd.txt`, supports history review & Wi-Fi export)
-          - **Native HRV Background Daemon**: `hrv_daemon.wasm` (WAMR `iwasm` dual-channel `ppgd1+ppgd2` 25 Hz uORB engine, coherent phase-aligned fusion `ch:12`, `MOTION_STD_THRESH=0.45`, default 8 min sleep / 25 min awake cadence with on-demand `sensor_hr` & zero screen-off wakeups, `/data/no_hrv` kill-switch)
-          - **Standalone UI Boost Daemon**: `ui_boost.wasm` (v2.4 selectable **200 / 250 / 333.3 / 500 MHz** UI DVFS booster with `dynamic` / `always` policy, default `500 dynamic`, eSIM/Modem-safe 250/500 MHz wake pre-boost, true zero-wakeup screen-off `poll(-1)`, also pre-baked into `debloat` firmwares)
-          - **Canopus Silent Boot Initializer**: `cpc_boot_init.wasm` (WAMR `iwasm` helper that silently registers native Canopus Manager and restores enabled modules via `/dev/canopus` on cold boot)
-          - **Production Boot Script**: `boot.sh.example` (launches `ui_boost.wasm`, `hrv_daemon.wasm`, and optional `debug_agent.wasm` when `debug_target.txt` exists)
-          - **Checksums**: `SHA256SUMS.txt`
-
-          </details>
-          EOF
-          CPU_FREQ_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/cpu-freq-o65m/Canopus.toml", "rb"))["module"]["version"])')
-          VIDEO_PLAYER_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/video-player-o65m/Canopus.toml", "rb"))["module"]["version"])')
-          SCROLLBAR_VER=$(python3 -c 'import tomllib; print(tomllib.load(open("canopus/modules/scrollbar-o65m/Canopus.toml", "rb"))["module"]["version"])')
-          sed -i "s/__TAG__/${TAG}/g; s/__CPU_FREQ_VER__/${CPU_FREQ_VER}/g; s/__VIDEO_PLAYER_VER__/${VIDEO_PLAYER_VER}/g; s/__SCROLLBAR_VER__/${SCROLLBAR_VER}/g" release_notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release_assets/* --clobber
-            gh release edit "$TAG" -F release_notes.md
-          else
-            gh release create "$TAG" release_assets/* --title "$TAG" -F release_notes.md
-          fi
