@@ -37,9 +37,12 @@
   包含精简 + Canopus + GNSS 修复 + `ui_boost` 动态升频 + `boot.sh` 调试钩子 + 预置 `hrv_daemon.wasm` 与「HRV监测」快应用。
 
 > **文件名识别规则**：**含 `_hrv_` 的 5 个版本**已预装 `hrv_daemon.wasm` 与「HRV监测」快应用；**不含 `_hrv_` 的 5 个版本**未预装 HRV（更纯净省电，可直接在「模块商店」按需安装 `hrv_engine`）。
+>
+> [!CAUTION]
+> **关于 `*-dangerous.zip` 产物的极高风险提示**：Releases 中新增的 `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-hybrid-dangerous.zip` 为**极高风险 / 激进精简实验版**，包含尚未经过长期实机验证的激进遥测裁剪、底层渲染/触摸轮询参数修改及 `breath.res` 外置改造，**仅限作者本人刷机测试，普通用户切勿刷入**！其余常规版本（包括 `clean` 日常版、`gnss` 极客版、`private` 与 `hybrid-private`）均未合入这些实验性改动，保持稳定。
 
 <details>
-<summary>查看全部 10 个固件变体对照表</summary>
+<summary>查看全部 12 个固件变体对照表（含实验性 dangerous 版）</summary>
 
 | 固件包名 | 预装 HRV (`hrv_daemon`) | 精简预装 | Canopus 生态 | GNSS / GPS 修复 | 调频 / 调试策略 | 适用场景 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -53,6 +56,8 @@
 | `3.110.078_o65m_debloat_mod.zip` | 否 | 是 | 否 | 否 | 500MHz 动态升频 / 无调试 | 仅需系统精简 + 滑动升频（不含内置 HRV） |
 | `3.110.078_o65m_base_mod.zip` | 否 | 否 | 否 | 否 | 仅基础 AP 补丁 / 无调试 | 保留全部原厂预装与原厂调频（不含内置 HRV） |
 | `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip` | 是 | 是 | 是 | 是 | 500MHz 动态升频 + 调试钩子 + 个人定制 | **作者按个人需求定制的开发版**（含骑行心率广播、设置顶栏与指南针快捷入口改动） |
+| `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-hybrid-private.zip` | 是 | 是 | 是 | 是 | 500MHz 升频 + 调试 + 个人定制 + HyperOS 4 杂交 | **Private + HyperOS 4 杂交版**（OS4 音效/字体/57 帧充电动画/51 图标 + 66 个热图标零解压） |
+| `3.110.078_o65m_hrv_debloat_canopus_gnss_mod-hybrid-dangerous.zip` | 是 | **激进精简** | 是 | 是 | **⚠️ 极高风险试验项** | **⚠️ 极高风险 / 激进精简（仅作者自测，普通用户切勿刷入！）**：在 `hybrid-private` 基础上叠加激进遥测/日志裁剪（`power_log`、`OFONO_RIL_TRACE`、9 处 `event_track`/`log_uploader` 打桩）、8ms 触摸轮询、255KB FreeType 缓存、关闭 TileView 滑动透明度重绘，以及外置 `breath.res`（需装 `ext_res` 模块）+ 829 张小部件素材全量解压缩，待实机验证稳定后再合并入常规产物 |
 
 </details>
 
@@ -96,6 +101,7 @@
 | `video_player` | 硬件视频播放器与播放服务 | `v2.0.2` | 调用 Hantro x170 硬解与 VG-Lite 播放 H.264/AAC 视频；提供面向快应用的 File IPC 全屏/嵌入式 `(x,y,w,h)` 硬件播放能力（支持 `iptv_quickapp` 及 [serve_video.py](canopus/modules/video-player-o65m/serve_video.py) 拉流） | 任意 `canopus` 固件 |
 | `cpu_freq` | CPU 频率控制 | `v1.3.1` | 表端切换 `200 / 250 / 333.3 / 500 MHz` 与 `动态 / 常驻` 策略（息屏/AOD 即时释放 QoS 投票防漏电；`333 MHz` 仅建议关闭 eSIM 时使用） | 需含 `ui_boost` 的 `canopus` 固件 |
 | `scrollbar` | 原生滚动条增强 | `v1.1.0` | 运行时按需解锁系统隐藏的原生 LVGL 滚动条，支持「自动淡出 / 常驻显示」与 TileView 开关 | 任意 `canopus` 固件 |
+| `ext_res` | 外部资源加载器 | `v1.0.2` | 配合 `hybrid-dangerous` 试验固件使用：自动从 Cloudflare Pages 拉取外置 `breath.res` 至 `/data/res/` 并零重启热挂载至 LVGL `S:` 驱动（未就绪时弹窗提示并触发后台下载） | `hybrid-dangerous` 试验固件 |
 
 > **备选手动安装方式**：也可直接从 Releases 下载 `.canopus` 文件，通过 **OronBox / AstroBox** 或 `canopus-push` 手动推送安装。
 

@@ -142,6 +142,24 @@ UI_INDEV_PARAMS_OFF = 0x44A49C
 UI_INDEV_PARAMS_EXPECT = bytes.fromhex("0a0a033290016400")
 UI_INDEV_PARAMS_NEW = bytes.fromhex("060703282c015000")
 
+# LVGL indev polling period: 16ms (62.5Hz) -> 8ms (125Hz) to avoid beat-frequency
+# lag against the 60Hz (16ms) display refresh timer (VA 0x60A0A45A: movs r1, #0x10)
+UI_INDEV_POLL_OFF = 0x44A45A
+UI_INDEV_POLL_EXPECT = bytes.fromhex("1021")
+UI_INDEV_POLL_NEW = bytes.fromhex("0821")
+
+# FreeType glyph cache (VA 0x60A5B332): lv_freetype_init(faces=8, sizes=16, bytes=64KB)
+# -> sizes=32, bytes=255KB (4x glyph cache, eliminates repeated CJK rasterization spikes)
+FT_CACHE_OFF = 0x49B332
+FT_CACHE_EXPECT = bytes.fromhex("40221021")  # movs r2, #0x40; movs r1, #0x10
+FT_CACHE_NEW = bytes.fromhex("ff222021")     # movs r2, #0xff; movs r1, #0x20
+
+# Optional: disable per-frame opacity recomputation during TileView swipe
+# VA 0x60B24920 (tileview_page_change_opa): prologue -> bx lr; nop
+TILEVIEW_OPA_OFF = 0x564920
+TILEVIEW_OPA_EXPECT = bytes.fromhex("b0b584b0")
+TILEVIEW_OPA_NEW = bytes.fromhex("704700bf")
+
 # Keep QuickApps when connected to official iOS Mi Fitness (phone_type == 2)
 IOS_QA_STATE_OFF = 0x48ABB0  # VA 0x60A4ABB0 (system_state_change_cb)
 IOS_QA_STATE_EXPECT = bytes.fromhex("2ed1")
@@ -166,6 +184,34 @@ QAPP_STOP_TIMER_NEW = bytes.fromhex("012001217047")  # movs r0, #1; movs r1, #1;
 RCS_ONETRACK_OFF = 0x112EFAA  # VA 0x616EEFAA
 RCS_ONETRACK_EXPECT = b"onetrack &\nif [ -d /data/running ]"
 RCS_ONETRACK_NEW = b"#onetrack "
+
+# Disable background power_log daemon in embedded rcS (VA 0x616EEF9E)
+RCS_POWER_LOG_OFF = 0x112EF9E
+RCS_POWER_LOG_EXPECT = b"power_log &"
+RCS_POWER_LOG_NEW = b"#power_log "
+
+# Disable eSIM RIL trace logging in embedded rcS (VA 0x616EEB61)
+# Kept ON for `*_clean_*` builds to avoid any eSIM/network side effects.
+RCS_RIL_TRACE_OFF = 0x112EB61
+RCS_RIL_TRACE_EXPECT = b"set OFONO_RIL_TRACE 1"
+RCS_RIL_TRACE_NEW = b"set OFONO_RIL_TRACE 0"
+
+# Telemetry & analytics stub patches:
+# - RET0_STUB: movs r0, #0; bx lr (for void / int==0 OK / NULL-safe ptr returns)
+# - RET1_STUB: movs r0, #1; bx lr (for bool-returning start/stop helpers so callers take the clean path)
+RET0_STUB = bytes.fromhex("00207047")
+RET1_STUB = bytes.fromhex("01207047")
+TELEMETRY_STUBS = [
+    (0x3C4A98, bytes.fromhex("f0b583b0"), RET0_STUB, "event_track_active_start"),
+    (0x3C4B34, bytes.fromhex("2de9f04f"), RET0_STUB, "event_track_active_stop"),
+    (0x3C4CEC, bytes.fromhex("f0b583b0"), RET1_STUB, "event_track_app_event_start"),
+    (0x3C4D88, bytes.fromhex("2de9f04f"), RET1_STUB, "event_track_app_event_stop"),
+    (0x3C4F88, bytes.fromhex("f0b583b0"), RET0_STUB, "event_track_app_event_abort"),
+    (0x3C5198, bytes.fromhex("2de9f84f"), RET0_STUB, "event_track_scroll_show_create"),
+    (0x3C52A8, bytes.fromhex("002836d0"), RET0_STUB, "event_track_scroll_show_destroy"),
+    (0x8F7050, bytes.fromhex("f8b50620"), RET0_STUB, "log_uploader_log_upload"),
+    (0x8F70CC, bytes.fromhex("b0b50546"), RET0_STUB, "log_uploader_init"),
+]
 
 # Optional: disable eSIM/modem service startup in embedded rcS (boots lightweight `miniap &`)
 RCS_MODEM_OFF = 0x112EAD6  # VA 0x616EEAD6
@@ -586,6 +632,39 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
             )
         )
 
+    if args.ui_poll_8ms:
+        notes.append(
+            patch_bytes(
+                buf,
+                UI_INDEV_POLL_OFF,
+                UI_INDEV_POLL_EXPECT,
+                UI_INDEV_POLL_NEW,
+                "LVGL indev poll period 16ms -> 8ms (125Hz touch sampling)",
+            )
+        )
+
+    if args.ft_cache_255k:
+        notes.append(
+            patch_bytes(
+                buf,
+                FT_CACHE_OFF,
+                FT_CACHE_EXPECT,
+                FT_CACHE_NEW,
+                "FreeType glyph cache 64KB/16 sizes -> 255KB/32 sizes",
+            )
+        )
+
+    if args.disable_tileview_opa:
+        notes.append(
+            patch_bytes(
+                buf,
+                TILEVIEW_OPA_OFF,
+                TILEVIEW_OPA_EXPECT,
+                TILEVIEW_OPA_NEW,
+                "Disable tileview_page_change_opa per-frame alpha redraw on swipe",
+            )
+        )
+
     if args.ios_quickapp_keep:
         notes.append(
             patch_bytes(
@@ -667,6 +746,41 @@ def apply_patches(ap_bytes: bytes, args: argparse.Namespace) -> Tuple[bytearray,
                 RCS_ONETRACK_EXPECT,
                 RCS_ONETRACK_NEW,
                 "Disable onetrack telemetry daemon in rcS (`onetrack &` -> `#onetrack `)",
+            )
+        )
+
+    # IMPORTANT: Apply RCS_POWER_LOG_OFF AFTER RCS_BOOT_HOOK_OFF because the boot-hook
+    # replacement blocks preserve `power_log &` at offset 0x112EF9E.
+    if args.disable_telemetry:
+        notes.append(
+            patch_bytes(
+                buf,
+                RCS_POWER_LOG_OFF,
+                RCS_POWER_LOG_EXPECT,
+                RCS_POWER_LOG_NEW,
+                "Disable power_log daemon in rcS (`power_log &` -> `#power_log `)",
+            )
+        )
+        for off, expect, stub, label in TELEMETRY_STUBS:
+            ret_val = 1 if stub == RET1_STUB else 0
+            notes.append(
+                patch_bytes(
+                    buf,
+                    off,
+                    expect,
+                    stub,
+                    f"Disable telemetry {label} -> return {ret_val}",
+                )
+            )
+
+    if args.disable_ril_trace:
+        notes.append(
+            patch_bytes(
+                buf,
+                RCS_RIL_TRACE_OFF,
+                RCS_RIL_TRACE_EXPECT,
+                RCS_RIL_TRACE_NEW,
+                "Disable OFONO_RIL_TRACE in rcS (`1` -> `0`, skipped on clean builds)",
             )
         )
 
@@ -898,7 +1012,22 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
     p.add_argument(
         "--ui-snappy",
         action="store_true",
-        help="Tune LVGL touch responsiveness (scroll_limit=6, scroll_throw=7, gesture=40, longpress=300ms)",
+        help="Tune LVGL responsiveness (scroll 6px/throw 7/gesture 40px/longpress 300ms)",
+    )
+    p.add_argument(
+        "--ui-poll-8ms",
+        action="store_true",
+        help="Experimental: lower LVGL indev touch poll period from 16ms to 8ms (125Hz)",
+    )
+    p.add_argument(
+        "--ft-cache-255k",
+        action="store_true",
+        help="Experimental: raise FreeType glyph cache from 64KB/16 sizes to 255KB/32 sizes",
+    )
+    p.add_argument(
+        "--disable-tileview-opa",
+        action="store_true",
+        help="Disable per-frame alpha fading in tileview_page_change_opa during swipe for smoother scrolling",
     )
     p.add_argument(
         "--ios-quickapp-keep",
@@ -914,6 +1043,16 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         "--disable-onetrack",
         action="store_true",
         help="Comment out `onetrack &` telemetry daemon in embedded rcS",
+    )
+    p.add_argument(
+        "--disable-telemetry",
+        action="store_true",
+        help="Disable power_log daemon in rcS + stub event_track_* & log_uploader_* functions",
+    )
+    p.add_argument(
+        "--disable-ril-trace",
+        action="store_true",
+        help="Set OFONO_RIL_TRACE=0 in rcS (NOT used on clean eSIM-safe builds)",
     )
     p.add_argument(
         "--disable-modem",
@@ -1006,15 +1145,19 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             args.hr_broadcast_bg,
             args.wf_compass_ride_hr,
             args.ui_snappy,
+            args.ui_poll_8ms,
+            args.ft_cache_255k,
+            args.disable_tileview_opa,
             args.ios_quickapp_keep,
             args.qapp_bg_timers,
             args.disable_onetrack,
+            args.disable_telemetry,
+            args.disable_ril_trace,
             args.disable_modem,
             args.enable_boot_hook,
             args.enable_ui_boost,
             args.enable_canopus,
             args.fix_gnss_altitude,
-            args.fix_wamr_multi_instance,
             args.fix_gnss_epo,
             args.fix_wamr_multi_instance,
         ]
@@ -1049,14 +1192,20 @@ def main() -> int:
             args.hr_broadcast_bg,
             args.wf_compass_ride_hr,
             args.ui_snappy,
+            args.ui_poll_8ms,
+            args.ft_cache_255k,
+            args.disable_tileview_opa,
             args.ios_quickapp_keep,
             args.qapp_bg_timers,
             args.disable_onetrack,
+            args.disable_telemetry,
+            args.disable_ril_trace,
             args.disable_modem,
             args.enable_boot_hook,
             args.enable_ui_boost,
             args.enable_canopus,
             args.fix_gnss_altitude,
+            args.fix_wamr_multi_instance,
         ]
     )
     need_sensor = bool(args.fix_gnss_epo)

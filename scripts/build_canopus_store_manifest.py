@@ -53,6 +53,12 @@ MODULE_DISPLAY_META: dict[str, dict[str, object]] = {
         "requires_uiboost": False,
         "order": 40,
     },
+    "ext_res": {
+        "title": "外部资源加载器",
+        "description": "自动从 Cloudflare Pages 拉取外置 breath.res 到 /data/res/ 并零重启热挂载，配合混合固件释放 19.66 MB 分区空间用于全量解压缩小部件。",
+        "requires_uiboost": False,
+        "order": 50,
+    },
 }
 
 
@@ -176,13 +182,27 @@ def build_manifest(
     return manifest, [(item, binary) for _, item, binary in entries]
 
 
-def write_pages_bundle(pages_dir: Path, manifest: dict, items: list[tuple[dict, Path]]) -> None:
+def write_pages_bundle(
+    pages_dir: Path,
+    manifest: dict,
+    items: list[tuple[dict, Path]],
+    external_res_dir: Path | None = None,
+) -> list[str]:
     modules_out = pages_dir / "modules"
     modules_out.mkdir(parents=True, exist_ok=True)
 
     for item, src_path in items:
         dst_path = modules_out / item["filename"]
         shutil.copy2(src_path, dst_path)
+
+    copied_ext: list[str] = []
+    if external_res_dir is not None and external_res_dir.is_dir():
+        ext_out = pages_dir / "external_res"
+        ext_out.mkdir(parents=True, exist_ok=True)
+        for src_file in sorted(external_res_dir.iterdir()):
+            if src_file.is_file() and (src_file.suffix == ".res" or src_file.name == "manifest.json"):
+                shutil.copy2(src_file, ext_out / src_file.name)
+                copied_ext.append(src_file.name)
 
     manifest_path = pages_dir / "manifest.json"
     manifest_path.write_text(
@@ -200,8 +220,19 @@ def write_pages_bundle(pages_dir: Path, manifest: dict, items: list[tuple[dict, 
         "  Cache-Control: public, max-age=31536000, immutable\n"
         "  Access-Control-Allow-Origin: *\n"
         "  X-Content-Type-Options: nosniff\n"
+        "\n"
+        "/external_res/manifest.json\n"
+        "  Cache-Control: public, max-age=300\n"
+        "  Access-Control-Allow-Origin: *\n"
+        "  X-Content-Type-Options: nosniff\n"
+        "\n"
+        "/external_res/*\n"
+        "  Cache-Control: public, max-age=86400\n"
+        "  Access-Control-Allow-Origin: *\n"
+        "  X-Content-Type-Options: nosniff\n"
     )
     (pages_dir / "_headers").write_text(headers_content, encoding="utf-8")
+    return copied_ext
 
 
 def main() -> int:
@@ -213,6 +244,11 @@ def main() -> int:
     parser.add_argument("--pages-base-url", default="https://canopus-store-o65m.pages.dev", help="Cloudflare Pages base URL")
     parser.add_argument("--github-manifest", default="", help="Output path for GitHub Releases canopus_manifest.json")
     parser.add_argument("--pages-dir", default="", help="Output directory for Cloudflare Pages static bundle")
+    parser.add_argument(
+        "--external-res-dir",
+        default="",
+        help="Optional directory containing externalized *.res + manifest.json to bundle under <pages-dir>/external_res/",
+    )
     args = parser.parse_args()
 
     repo_root = Path(args.repo_root).resolve()
@@ -243,8 +279,10 @@ def main() -> int:
 
     if args.pages_dir:
         pages_dir = Path(args.pages_dir)
-        write_pages_bundle(pages_dir, manifest, items)
-        print(f"wrote Cloudflare Pages bundle: {pages_dir} ({len(items)} modules)")
+        ext_dir = Path(args.external_res_dir).resolve() if args.external_res_dir else None
+        copied_ext = write_pages_bundle(pages_dir, manifest, items, external_res_dir=ext_dir)
+        extra = f", {len(copied_ext)} external_res files ({', '.join(copied_ext)})" if copied_ext else ""
+        print(f"wrote Cloudflare Pages bundle: {pages_dir} ({len(items)} modules{extra})")
 
     return 0
 

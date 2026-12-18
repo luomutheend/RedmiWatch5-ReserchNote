@@ -115,6 +115,40 @@ const UI_INDEV_PARAMS_OFF: usize = 0x44A49C;
 const UI_INDEV_PARAMS_EXPECT: &[u8] = &[0x0a, 0x0a, 0x03, 0x32, 0x90, 0x01, 0x64, 0x00];
 const UI_INDEV_PARAMS_NEW: &[u8] = &[0x06, 0x07, 0x03, 0x28, 0x2c, 0x01, 0x50, 0x00];
 
+const UI_INDEV_POLL_OFF: usize = 0x44A45A;
+const UI_INDEV_POLL_EXPECT: &[u8] = &[0x10, 0x21]; // movs r1, #16
+const UI_INDEV_POLL_NEW: &[u8] = &[0x08, 0x21];    // movs r1, #8
+
+const FT_CACHE_OFF: usize = 0x49B332;
+const FT_CACHE_EXPECT: &[u8] = &[0x40, 0x22, 0x10, 0x21]; // 64KB, 16 sizes
+const FT_CACHE_NEW: &[u8] = &[0xff, 0x22, 0x20, 0x21];    // 255KB, 32 sizes
+
+const TILEVIEW_OPA_OFF: usize = 0x564920;
+const TILEVIEW_OPA_EXPECT: &[u8] = &[0xb0, 0xb5, 0x84, 0xb0];
+const TILEVIEW_OPA_NEW: &[u8] = &[0x70, 0x47, 0x00, 0xbf]; // bx lr; nop
+
+const RCS_POWER_LOG_OFF: usize = 0x112EF9E;
+const RCS_POWER_LOG_EXPECT: &[u8] = b"power_log &";
+const RCS_POWER_LOG_NEW: &[u8] = b"#power_log ";
+
+const RCS_RIL_TRACE_OFF: usize = 0x112EB61;
+const RCS_RIL_TRACE_EXPECT: &[u8] = b"set OFONO_RIL_TRACE 1";
+const RCS_RIL_TRACE_NEW: &[u8] = b"set OFONO_RIL_TRACE 0";
+
+const RET0_STUB: &[u8] = &[0x00, 0x20, 0x70, 0x47]; // movs r0, #0; bx lr
+const RET1_STUB: &[u8] = &[0x01, 0x20, 0x70, 0x47]; // movs r0, #1; bx lr
+const TELEMETRY_STUBS: &[(usize, &[u8], &[u8], &str)] = &[
+    (0x3C4A98, &[0xf0, 0xb5, 0x83, 0xb0], RET0_STUB, "event_track_active_start"),
+    (0x3C4B34, &[0x2d, 0xe9, 0xf0, 0x4f], RET0_STUB, "event_track_active_stop"),
+    (0x3C4CEC, &[0xf0, 0xb5, 0x83, 0xb0], RET1_STUB, "event_track_app_event_start"),
+    (0x3C4D88, &[0x2d, 0xe9, 0xf0, 0x4f], RET1_STUB, "event_track_app_event_stop"),
+    (0x3C4F88, &[0xf0, 0xb5, 0x83, 0xb0], RET0_STUB, "event_track_app_event_abort"),
+    (0x3C5198, &[0x2d, 0xe9, 0xf8, 0x4f], RET0_STUB, "event_track_scroll_show_create"),
+    (0x3C52A8, &[0x00, 0x28, 0x36, 0xd0], RET0_STUB, "event_track_scroll_show_destroy"),
+    (0x8F7050, &[0xf8, 0xb5, 0x06, 0x20], RET0_STUB, "log_uploader_log_upload"),
+    (0x8F70CC, &[0xb0, 0xb5, 0x05, 0x46], RET0_STUB, "log_uploader_init"),
+];
+
 const IOS_QA_STATE_OFF: usize = 0x48ABB0;
 const IOS_QA_STATE_EXPECT: &[u8] = &[0x2e, 0xd1];
 const IOS_QA_STATE_NEW: &[u8] = &[0x2e, 0xe0];
@@ -256,9 +290,14 @@ pub struct ApPatchOptions {
     pub hr_broadcast_bg: bool,
     pub wf_compass_ride_hr: bool,
     pub ui_snappy: bool,
+    pub ui_poll_8ms: bool,
+    pub ft_cache_255k: bool,
+    pub disable_tileview_opa: bool,
     pub ios_quickapp_keep: bool,
     pub qapp_bg_timers: bool,
     pub disable_onetrack: bool,
+    pub disable_telemetry: bool,
+    pub disable_ril_trace: bool,
     pub disable_modem: bool,
     pub enable_boot_hook: bool,
     pub enable_ui_boost: bool,
@@ -282,9 +321,14 @@ impl ApPatchOptions {
             hr_broadcast_bg: true,
             wf_compass_ride_hr: true,
             ui_snappy: true,
+            ui_poll_8ms: false,
+            ft_cache_255k: false,
+            disable_tileview_opa: false,
             ios_quickapp_keep: true,
             qapp_bg_timers: true,
             disable_onetrack: true,
+            disable_telemetry: false,
+            disable_ril_trace: false,
             disable_modem: false,
             enable_boot_hook: false,
             enable_ui_boost: true,
@@ -315,9 +359,14 @@ impl ApPatchOptions {
             || self.hr_broadcast_bg
             || self.wf_compass_ride_hr
             || self.ui_snappy
+            || self.ui_poll_8ms
+            || self.ft_cache_255k
+            || self.disable_tileview_opa
             || self.ios_quickapp_keep
             || self.qapp_bg_timers
             || self.disable_onetrack
+            || self.disable_telemetry
+            || self.disable_ril_trace
             || self.disable_modem
             || self.enable_boot_hook
             || self.enable_ui_boost
@@ -669,6 +718,39 @@ pub fn apply_ap_patches_unchecked(
         )?);
     }
 
+    if opts.ui_poll_8ms {
+        notes.push(patch_bytes(
+            &mut buf,
+            UI_INDEV_POLL_OFF,
+            UI_INDEV_POLL_EXPECT,
+            UI_INDEV_POLL_NEW,
+            "LVGL indev poll period 16ms -> 8ms (125Hz touch sampling)",
+            BASE_ADDR,
+        )?);
+    }
+
+    if opts.ft_cache_255k {
+        notes.push(patch_bytes(
+            &mut buf,
+            FT_CACHE_OFF,
+            FT_CACHE_EXPECT,
+            FT_CACHE_NEW,
+            "FreeType glyph cache 64KB/16 sizes -> 255KB/32 sizes",
+            BASE_ADDR,
+        )?);
+    }
+
+    if opts.disable_tileview_opa {
+        notes.push(patch_bytes(
+            &mut buf,
+            TILEVIEW_OPA_OFF,
+            TILEVIEW_OPA_EXPECT,
+            TILEVIEW_OPA_NEW,
+            "Disable tileview_page_change_opa per-frame alpha redraw on swipe",
+            BASE_ADDR,
+        )?);
+    }
+
     if opts.ios_quickapp_keep {
         notes.push(patch_bytes(
             &mut buf,
@@ -741,6 +823,39 @@ pub fn apply_ap_patches_unchecked(
             RCS_ONETRACK_EXPECT,
             RCS_ONETRACK_NEW,
             "Disable onetrack telemetry daemon in rcS (`onetrack &` -> `#onetrack `)",
+            BASE_ADDR,
+        )?);
+    }
+
+    if opts.disable_telemetry {
+        notes.push(patch_bytes(
+            &mut buf,
+            RCS_POWER_LOG_OFF,
+            RCS_POWER_LOG_EXPECT,
+            RCS_POWER_LOG_NEW,
+            "Disable power_log daemon in rcS (`power_log &` -> `#power_log `)",
+            BASE_ADDR,
+        )?);
+        for &(off, expect, stub, label) in TELEMETRY_STUBS {
+            let ret_val = if stub == RET1_STUB { 1 } else { 0 };
+            notes.push(patch_bytes(
+                &mut buf,
+                off,
+                expect,
+                stub,
+                &format!("Disable telemetry {label} -> return {ret_val}"),
+                BASE_ADDR,
+            )?);
+        }
+    }
+
+    if opts.disable_ril_trace {
+        notes.push(patch_bytes(
+            &mut buf,
+            RCS_RIL_TRACE_OFF,
+            RCS_RIL_TRACE_EXPECT,
+            RCS_RIL_TRACE_NEW,
+            "Disable OFONO_RIL_TRACE in rcS (`1` -> `0`, skipped on clean builds)",
             BASE_ADDR,
         )?);
     }

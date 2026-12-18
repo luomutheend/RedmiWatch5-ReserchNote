@@ -185,6 +185,16 @@ def main() -> int:
         help="Remote official grasslte full OTA URL for HTTP Range extraction when --grasslte is absent",
     )
     parser.add_argument("--output", type=Path, required=True, help="Output hybrid-private OTA zip")
+    parser.add_argument(
+        "--no-externalize-breath",
+        action="store_true",
+        help="Keep breath.res inside vela_app.bin (falls back to <=96px --uncompress-hot-ui instead of full --uncompress-widgets)",
+    )
+    parser.add_argument(
+        "--export-external-dir",
+        type=Path,
+        help="Directory to export externalized .res + manifest.json (default: <output_dir>/external_res)",
+    )
     args = parser.parse_args()
 
     if not args.private_zip.is_file():
@@ -219,21 +229,27 @@ def main() -> int:
             check=True,
         )
 
-        subprocess.run(
-            [
-                sys.executable,
-                str(egmi_script),
-                "patch-icons",
-                "--o65m",
-                str(args.private_zip),
-                "--grasslte",
-                str(args.grasslte),
-                "--out",
-                str(patched_dir / "vela_app.bin"),
-                "--uncompress-hot-ui",
-            ],
-            check=True,
-        )
+        egmi_cmd = [
+            sys.executable,
+            str(egmi_script),
+            "patch-icons",
+            "--o65m",
+            str(args.private_zip),
+            "--grasslte",
+            str(args.grasslte),
+            "--out",
+            str(patched_dir / "vela_app.bin"),
+        ]
+        if args.no_externalize_breath:
+            egmi_cmd.append("--uncompress-hot-ui")
+        else:
+            ext_dir = args.export_external_dir or (args.output.parent / "external_res")
+            egmi_cmd.extend([
+                "--externalize-res", "breath.res",
+                "--export-external-dir", str(ext_dir),
+                "--uncompress-widgets",
+            ])
+        subprocess.run(egmi_cmd, check=True)
 
         repack_hybrid_ota(args.private_zip, patched_dir, args.output)
 

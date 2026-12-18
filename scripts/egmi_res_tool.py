@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import struct
 import sys
 import zipfile
@@ -53,6 +54,25 @@ LV_IMAGE_COMPRESS_RLE = 1
 O65M_STOCK_APP_MAX_SIZE = 97_461_248  # 0x5CF2800 (stock vela_app.bin)
 HOT_UI_UNCOMPRESS_RES = ("launcher.res", "notifications.res", "home.res")
 HOT_UI_MAX_DIM = 96
+
+# HyperOS 4-style full widget & hot-UI zero-CPU-decompression set (requires ~16.4 MB
+# RomFS headroom, e.g. via `--externalize-res breath.res` which frees 19.66 MB).
+WIDGET_UNCOMPRESS_FULL_RES = (
+    "notifications.res",
+    "home.res",
+    "launcher.res",
+    "weather.res",
+    "control_center.res",
+    "heartrate.res",
+    "sleep.res",
+    "calendar.res",
+    "sport_widgets.res",
+    "media.res",
+    "common.res",
+)
+WIDGET_UNCOMPRESS_PARTIAL_RES = (
+    ("activities.res", 320),
+)
 
 # Exact 1-to-1 mapping: o65m launcher.res filename -> grasslte vela_app.bin dir
 LAUNCHER_RES_ICON_MAP: Dict[str, str] = {
@@ -424,6 +444,64 @@ def uncompress_hot_ui_res(
             o_root.set_file(res_name, build_egmi_res(app_hash, entries), executable=rf.executable)
     return converted, byte_delta
 
+
+def externalize_res_files(
+    o_root: RomfsDir,
+    res_names: List[str],
+    export_dir: Optional[Path] = None,
+) -> Tuple[int, int, List[Dict[str, object]]]:
+    """Remove specified `.res` files from `o_root` to reclaim RomFS headroom,
+    optionally exporting them alongside a `manifest.json` (size + SHA-256) for
+    on-demand download to `/data/res/` via Canopus.
+    """
+    removed = 0
+    saved_bytes = 0
+    manifest: List[Dict[str, object]] = []
+    if export_dir is not None:
+        export_dir.mkdir(parents=True, exist_ok=True)
+    for res_name in res_names:
+        rf = o_root.get_file(res_name)
+        if rf is None:
+            print(f"[APP_RES] Warning: --externalize-res target {res_name!r} not found, skipping")
+            continue
+        raw = rf.data
+        app_hash = struct.unpack_from("<I", raw, 4)[0] if len(raw) >= 16 and raw[:4] == EGMI_MAGIC else 0
+        sha256 = hashlib.sha256(raw).hexdigest()
+        if export_dir is not None:
+            (export_dir / res_name).write_bytes(raw)
+        o_root.remove_entry(res_name)
+        removed += 1
+        saved_bytes += len(raw)
+        manifest.append(
+            {
+                "name": res_name,
+                "app": Path(res_name).stem,
+                "size": len(raw),
+                "sha256": sha256,
+                "app_hash": f"0x{app_hash:08x}",
+            }
+        )
+    if export_dir is not None and manifest:
+        (export_dir / "manifest.json").write_text(
+            json.dumps({"version": 1, "target": "miwear.watch.o65m", "resources": manifest}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    return removed, saved_bytes, manifest
+
+
+def uncompress_widget_ui_res(o_root: RomfsDir) -> Tuple[int, int]:
+    """Convert all RLE-I8 images in widget & hot-UI `.res` packs (plus <=320px
+    cards/rings in `activities.res`) to uncompressed cf=10 flags=0x0000.
+    """
+    total_cnt, total_delta = uncompress_hot_ui_res(
+        o_root, res_names=WIDGET_UNCOMPRESS_FULL_RES, max_dim=65535
+    )
+    for res_name, dim in WIDGET_UNCOMPRESS_PARTIAL_RES:
+        cnt, delta = uncompress_hot_ui_res(o_root, res_names=(res_name,), max_dim=dim)
+        total_cnt += cnt
+        total_delta += delta
+    return total_cnt, total_delta
+
 def cmd_patch_icons(args: argparse.Namespace) -> int:
     from PIL import Image, ImageDraw
 
@@ -474,9 +552,18 @@ def cmd_patch_icons(args: argparse.Namespace) -> int:
         o_root.set_file(res_name, build_egmi_res(app_hash, entries), executable=rf.executable)
         replaced_app_res += 1
 
+    ext_cnt = 0
+    ext_saved = 0
+    if args.externalize_res:
+        ext_cnt, ext_saved, _ = externalize_res_files(
+            o_root, args.externalize_res, export_dir=args.export_external_dir
+        )
+
     uncomp_cnt = 0
     uncomp_delta = 0
-    if args.uncompress_hot_ui:
+    if args.uncompress_widgets:
+        uncomp_cnt, uncomp_delta = uncompress_widget_ui_res(o_root)
+    elif args.uncompress_hot_ui:
         uncomp_cnt, uncomp_delta = uncompress_hot_ui_res(o_root)
 
     rebuilt = build_romfs(vol_name, o_root, data_align=DATA_ALIGN, pad_align=IMAGE_PAD_ALIGN)
@@ -497,7 +584,8 @@ def cmd_patch_icons(args: argparse.Namespace) -> int:
     print(
         f"[APP_RES] Built {args.out} ({len(rebuilt):,} B / ceiling {O65M_STOCK_APP_MAX_SIZE:,} B, "
         f"delta={delta:+,} B, vol={v_vol!r}, launcher.res={replaced_launcher_res}, "
-        f"<app>.res={replaced_app_res}, uncomp_hot_ui={uncomp_cnt} ({uncomp_delta:+,} B), sha256={sha})"
+        f"<app>.res={replaced_app_res}, externalized={ext_cnt} (-{ext_saved:,} B), "
+        f"uncomp_ui={uncomp_cnt} ({uncomp_delta:+,} B), sha256={sha})"
     )
 
     # Render side-by-side Stock o65m vs Patched HyperOS 4 preview
@@ -547,7 +635,24 @@ def main() -> int:
     p_pat.add_argument(
         "--uncompress-hot-ui",
         action="store_true",
-        help="Convert <=160px RLE-I8 icons in launcher/notifications/home .res to uncompressed cf=10 flags=0 (HyperOS 4 zero-CPU-decompression optimization)",
+        help="Convert <=96px RLE-I8 icons in launcher/notifications/home .res to uncompressed cf=10 flags=0",
+    )
+    p_pat.add_argument(
+        "--uncompress-widgets",
+        action="store_true",
+        help="Convert all RLE-I8 widget & hot-UI .res packs (plus <=320px activities.res) to uncompressed cf=10 flags=0 (HyperOS 4 zero-CPU-decompression)",
+    )
+    p_pat.add_argument(
+        "--externalize-res",
+        action="append",
+        default=[],
+        metavar="RES_NAME",
+        help="Remove a cold .res file (e.g. breath.res) from vela_app.bin to free RomFS space for widget uncompression",
+    )
+    p_pat.add_argument(
+        "--export-external-dir",
+        type=Path,
+        help="Export externalized .res files + manifest.json (SHA-256) to this directory for GitHub/Cloudflare hosting",
     )
     p_pat.set_defaults(func=cmd_patch_icons)
 
