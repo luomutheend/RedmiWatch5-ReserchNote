@@ -1,5 +1,5 @@
 /**
- * vp_client.js — QuickApp JS SDK for Canopus video_player v2.0.0 (o65m)
+ * vp_client.js — QuickApp JS SDK for Canopus video_player v2.1.0 (o65m)
  *
  * Usage in Vela QuickApp (.ux):
  *   import VideoCapability from '../common/vp_client.js'
@@ -114,6 +114,12 @@ export default class VideoCapability {
    * @param {number} [opts.volume]   0..100
    * @param {number} [opts.touchPass=0] 1 to pass touches through overlay (only when hud=0)
    * @param {number} [opts.ttlSec=10] Watchdog lease in seconds (0 disables); auto-heartbeats while active
+   * @param {string} [opts.referer]    HTTP Referer header (e.g. "https://www.bilibili.com/")
+   * @param {string} [opts.userAgent]  HTTP User-Agent header override
+   * @param {string} [opts.cookie]     HTTP Cookie header value
+   * @param {string} [opts.headers]    Extra raw HTTP headers (CRLF-separated)
+   * @param {number} [opts.reconnect]  1/0 enable FFmpeg HTTP auto-reconnect (default 1 for http/https)
+   * @param {string} [opts.options]    Advanced raw FFmpeg key=val:key2=val2 options
    */
   play(opts) {
     if (!opts || !opts.path) {
@@ -131,6 +137,12 @@ export default class VideoCapability {
     if (typeof opts.loop !== 'undefined') payload.loop = opts.loop ? 1 : 0
     if (typeof opts.volume === 'number') payload.volume = Math.max(0, Math.min(100, Math.round(opts.volume)))
     if (typeof opts.touchPass !== 'undefined') payload.touch_pass = opts.touchPass ? 1 : 0
+    if (typeof opts.referer === 'string' && opts.referer) payload.referer = opts.referer
+    if (typeof opts.userAgent === 'string' && opts.userAgent) payload.user_agent = opts.userAgent
+    if (typeof opts.cookie === 'string' && opts.cookie) payload.cookie = opts.cookie
+    if (typeof opts.headers === 'string' && opts.headers) payload.headers = opts.headers
+    if (typeof opts.reconnect !== 'undefined') payload.reconnect = opts.reconnect ? 1 : 0
+    if (typeof opts.options === 'string' && opts.options) payload.options = opts.options
 
     const ttl = typeof opts.ttlSec === 'number' ? Math.max(0, Math.round(opts.ttlSec)) : 10
     payload.ttl_sec = ttl
