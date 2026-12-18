@@ -532,8 +532,8 @@ pub fn build_u_sh(
     }
 
     // Global 3-strike bootloop circuit breaker (NuttX NSH <= 2 nested ifs):
-    // 2 consecutive crashes/watchdogs before t=90s trip Safe Mode on boot #3,
-    // disabling ALL third-party components so the watch boots stock-clean and never bricks.
+    // 4 consecutive crashes/watchdogs before t=90s trip Safe Mode on boot #5,
+    // giving Canopus's own 3-strike Safe Mode priority before disabling Supervisor.
     lines.extend_from_slice(&[
         "if [ -f /tmp/.u_safe_mode ]; then",
         "  rm /tmp/.u_safe_mode",
@@ -541,9 +541,15 @@ pub fn build_u_sh(
         "if [ -f /tmp/.u_hrv_ran ]; then",
         "  rm /tmp/.u_hrv_ran",
         "fi",
-        "if [ -f /data/.boot_s2 ]; then",
+        "if [ -f /data/.boot_s4 ]; then",
         "  echo 1 > /tmp/.u_safe_mode",
-        "  echo \"bootloop detected: all third-party mods disabled for this boot\" > /data/safe_mode.log",
+        "  echo \"bootloop detected (5 strikes): all third-party mods disabled for this boot\" > /data/safe_mode.log",
+        "fi",
+        "if [ -f /data/.boot_s3 ]; then",
+        "  echo 1 > /data/.boot_s4",
+        "fi",
+        "if [ -f /data/.boot_s2 ]; then",
+        "  echo 1 > /data/.boot_s3",
         "fi",
         "if [ -f /data/.boot_s1 ]; then",
         "  echo 1 > /data/.boot_s2",
@@ -713,6 +719,12 @@ pub fn build_u_sh(
         "fi",
         "if [ -f /data/.boot_s2 ]; then",
         "  rm /data/.boot_s2",
+        "fi",
+        "if [ -f /data/.boot_s3 ]; then",
+        "  rm /data/.boot_s3",
+        "fi",
+        "if [ -f /data/.boot_s4 ]; then",
+        "  rm /data/.boot_s4",
         "fi",
     ]);
 
@@ -1143,7 +1155,7 @@ mod tests {
         assert!(canopus_clean.contains("mkdir /data/quickapp/files/com.hrv.o65m"));
         assert!(canopus_clean.contains(".hrv_loading"));
         assert!(canopus_clean.contains("/tmp/.u_safe_mode"));
-        assert!(canopus_clean.contains("/data/.boot_s2"));
+        assert!(canopus_clean.contains("/data/.boot_s4"));
         assert!(canopus_clean.contains("/quickapp/canopus_store_bridge.wasm"));
         assert!(canopus_clean.contains("mkdir /data/canopus/inbox"));
         assert!(canopus_clean.contains("sleep 15\n"));

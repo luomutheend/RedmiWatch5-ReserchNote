@@ -1,0 +1,17 @@
+schema = 1
+
+[module]
+id = "rec_export"
+version = "1.0.0"
+version_code = 1
+kind = "target"
+language = "c"
+lifecycle = "removable"
+canopus_abi = "2"
+description = "Export stock voice recordings (/data/app/recorder/*.opus) over CanopusConnect BLE L2 for REDMI Watch 5 eSIM (o65m 3.110.078)"
+
+[build]
+sources = ["rec_export.c"]
+
+[targets]
+include = ["redmi-watch-5-esim-3.110.078"]

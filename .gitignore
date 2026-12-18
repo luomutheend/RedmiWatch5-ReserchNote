@@ -45,3 +45,8 @@ ride_dataset_tool.py
 ride_data/
 *.rcd
 cycling_model.h
+
+out_canopus/
+canopus/plugins/*/dist/
+canopus/plugins/*/wit/
+canopus/plugins/*/icon.png

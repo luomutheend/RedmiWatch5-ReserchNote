@@ -59,6 +59,12 @@ MODULE_DISPLAY_META: dict[str, dict[str, object]] = {
         "requires_uiboost": False,
         "order": 50,
     },
+    "rec_export": {
+        "title": "录音机导出服务",
+        "description": "通过 CanopusConnect（BLE L2 0x43）导出原厂录音机 /data/app/recorder/*.opus 录音文件至手机端 AstroBox / OronBox 插件。",
+        "requires_uiboost": False,
+        "order": 60,
+    },
 }
 
 
