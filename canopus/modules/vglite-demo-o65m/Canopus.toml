@@ -12,6 +12,29 @@ description = "Vivante VG-Lite 2.5D hardware vector GPU verification & live anim
 
 [build]
 sources = ["vglite_demo.c"]
+# Verified o65m 3.110.078 Thumb-2 firmware symbols not yet in target symbols/:
+#   LVGL v9: lv_obj_invalidate (0x609b07f1), lv_image_create (0x60aa214d), lv_image_set_src (0x60aa2655)
+#   VG-Lite: draw (0x60faade1), draw_grad (0x60fac8a1), allocate (0x60fae939), free (0x60faec45),
+#            query_feature (0x60faf0a5), finish (0x60faf0c5), clear (0x60faf7b9),
+#            init_grad (0x60fb07f5), set_grad (0x60fb0825), update_grad (0x60fb0895),
+#            clear_grad (0x60fb0a45), get_grad_matrix (0x60fb0ab5)
+allowed_constants = [
+  "0x609b07f1",
+  "0x60aa214d",
+  "0x60aa2655",
+  "0x60faade1",
+  "0x60fac8a1",
+  "0x60fae939",
+  "0x60faec45",
+  "0x60faf0a5",
+  "0x60faf0c5",
+  "0x60faf7b9",
+  "0x60fb07f5",
+  "0x60fb0825",
+  "0x60fb0895",
+  "0x60fb0a45",
+  "0x60fb0ab5",
+]
 
 [targets]
 include = ["redmi-watch-5-esim-3.110.078"]
