@@ -51,6 +51,8 @@ LV_IMAGE_FLAGS_COMPRESSED = 0x0008
 LV_IMAGE_COMPRESS_RLE = 1
 
 O65M_STOCK_APP_MAX_SIZE = 97_461_248  # 0x5CF2800 (stock vela_app.bin)
+HOT_UI_UNCOMPRESS_RES = ("launcher.res", "notifications.res", "home.res")
+HOT_UI_MAX_DIM = 96
 
 # Exact 1-to-1 mapping: o65m launcher.res filename -> grasslte vela_app.bin dir
 LAUNCHER_RES_ICON_MAP: Dict[str, str] = {
@@ -379,6 +381,49 @@ def cmd_unpack(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def uncompress_hot_ui_res(
+    o_root: RomfsDir,
+    res_names: Tuple[str, ...] = HOT_UI_UNCOMPRESS_RES,
+    max_dim: int = HOT_UI_MAX_DIM,
+) -> Tuple[int, int]:
+    """Convert <=max_dim RLE-compressed cf=10 icons in hot UI .res files to
+    HyperOS 4-style uncompressed cf=10 flags=0x0000 for zero-CPU-decompression rendering.
+    Returns (converted_count, byte_delta).
+    """
+    converted = 0
+    byte_delta = 0
+    for res_name in res_names:
+        rf = o_root.get_file(res_name)
+        if rf is None:
+            continue
+        app_hash, entries = parse_egmi_res(rf.data)
+        changed = False
+        for img_hash, payload in list(entries.items()):
+            if len(payload) < 24 or payload[0] != LVGL_V9_MAGIC:
+                continue
+            _, cf, flags, w, ht, stride, _ = struct.unpack_from("<BBHHHHH", payload, 0)
+            if cf == LV_COLOR_FORMAT_I8 and flags == LV_IMAGE_FLAGS_COMPRESSED and w <= max_dim and ht <= max_dim:
+                method_word, comp_sz, decomp_sz = struct.unpack_from("<III", payload, 12)
+                if (method_word & 0xF) != LV_IMAGE_COMPRESS_RLE:
+                    continue
+                body = lv_rle_decompress(payload[24 : 24 + comp_sz], blk_size=1)
+                raw_len = 1024 + stride * ht
+                if len(body) < raw_len:
+                    continue
+                raw_hdr = struct.pack("<BBHHHHH", LVGL_V9_MAGIC, LV_COLOR_FORMAT_I8, 0, w, ht, stride, 0)
+                new_payload = raw_hdr + body[:raw_len]
+                # Verify round-trip decode
+                rw, rh, _, rflags = decode_lvgl_v9_i8_any(new_payload)
+                assert (rw, rh, rflags) == (w, ht, 0)
+                byte_delta += len(new_payload) - len(payload)
+                entries[img_hash] = new_payload
+                converted += 1
+                changed = True
+        if changed:
+            o_root.set_file(res_name, build_egmi_res(app_hash, entries), executable=rf.executable)
+    return converted, byte_delta
+
 def cmd_patch_icons(args: argparse.Namespace) -> int:
     from PIL import Image, ImageDraw
 
@@ -429,6 +474,11 @@ def cmd_patch_icons(args: argparse.Namespace) -> int:
         o_root.set_file(res_name, build_egmi_res(app_hash, entries), executable=rf.executable)
         replaced_app_res += 1
 
+    uncomp_cnt = 0
+    uncomp_delta = 0
+    if args.uncompress_hot_ui:
+        uncomp_cnt, uncomp_delta = uncompress_hot_ui_res(o_root)
+
     rebuilt = build_romfs(vol_name, o_root, data_align=DATA_ALIGN, pad_align=IMAGE_PAD_ALIGN)
     if len(rebuilt) > O65M_STOCK_APP_MAX_SIZE:
         raise ValueError(
@@ -447,7 +497,7 @@ def cmd_patch_icons(args: argparse.Namespace) -> int:
     print(
         f"[APP_RES] Built {args.out} ({len(rebuilt):,} B / ceiling {O65M_STOCK_APP_MAX_SIZE:,} B, "
         f"delta={delta:+,} B, vol={v_vol!r}, launcher.res={replaced_launcher_res}, "
-        f"<app>.res={replaced_app_res}, sha256={sha})"
+        f"<app>.res={replaced_app_res}, uncomp_hot_ui={uncomp_cnt} ({uncomp_delta:+,} B), sha256={sha})"
     )
 
     # Render side-by-side Stock o65m vs Patched HyperOS 4 preview
@@ -494,6 +544,11 @@ def main() -> int:
     p_pat.add_argument("--grasslte", type=Path, required=True, help="grasslte bins/ dir or mcu_res_ota.zip")
     p_pat.add_argument("--out", type=Path, required=True, help="Output patched vela_app.bin path")
     p_pat.add_argument("--preview", type=Path, help="Optional side-by-side comparison PNG path")
+    p_pat.add_argument(
+        "--uncompress-hot-ui",
+        action="store_true",
+        help="Convert <=160px RLE-I8 icons in launcher/notifications/home .res to uncompressed cf=10 flags=0 (HyperOS 4 zero-CPU-decompression optimization)",
+    )
     p_pat.set_defaults(func=cmd_patch_icons)
 
     args = parser.parse_args()

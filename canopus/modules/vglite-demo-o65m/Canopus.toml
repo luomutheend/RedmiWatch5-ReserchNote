@@ -1,0 +1,17 @@
+schema = 1
+
+[module]
+id = "vglite_demo"
+version = "1.0.0"
+version_code = 1
+kind = "target"
+language = "c"
+lifecycle = "removable"
+canopus_abi = "2"
+description = "Vivante VG-Lite 2.5D hardware vector GPU verification & live animation demo for REDMI Watch 5 eSIM (o65m 3.110.078)"
+
+[build]
+sources = ["vglite_demo.c"]
+
+[targets]
+include = ["redmi-watch-5-esim-3.110.078"]

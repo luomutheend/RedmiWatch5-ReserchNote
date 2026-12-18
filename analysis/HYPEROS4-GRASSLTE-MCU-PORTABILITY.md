@@ -171,3 +171,17 @@ python3 scripts/port_hyperos4_assets.py \
 3. **字体栈**：`scripts/port_hyperos4_assets.py --patch-font`（升级 `MiSans v4.009` + 2 个新增字体，净省 `8.49 MB`）
 4. **系统图标**：`scripts/egmi_res_tool.py patch-icons`（`launcher.res` 30 个 + 21 个 `<app>.res` 原地替换，净省 `286 KB`）
 5. **充电动画**：`scripts/port_hyperos4_assets.py --patch-charging`（57 帧 `480x480 -> 464x464` 重采样替换，净省 `3.32 MiB`）
+
+---
+
+## 8. 性能优化借用与 Canopus 注入 Rive 引擎可行性
+
+### 8.1 高频 UI 图标零解压直读（`--uncompress-hot-ui`，已实现）
+- **实测对比**：`o65m` `vela_app.bin` 中 **91.1%**（3,713 / 4,074）图像为软件 RLE 压缩（`cf=10 flags=0x0008`）；而 HyperOS 4 (`grasslte`) 将 **74.4%**（5,378 / 7,225）高频 UI 图像改为无压缩直读 I8（`cf=10 flags=0x0000`），避免滑桌面/切通知时的软件 `lv_rle_decompress()` CPU 与 PSRAM 抖动。
+- **`o65m` 实现**：`scripts/egmi_res_tool.py patch-icons --uncompress-hot-ui` 可在原分区上限内将 `launcher.res`、`notifications.res`、`home.res` 全部 **66 个 `<=96px` 高频图标**转为 `cf=10 flags=0x0000`（实测 `vela_app.bin = 97,438,720 B`，仍比原厂小 `22,528 B`）。
+
+### 8.2 通过 Canopus 注入 Rive 运行时的可行性评估
+- **硬件底子超预期**：扫描 `o65m` `vela_ap.bin` 发现 XRING T1 固件**已内置完整的 Vivante `VG-Lite` 硬件 2.5D 矢量 GPU 驱动**（96 处 `lv_draw_vg_lite_*` 符号），支持硬件贝塞尔路径填充与渐变，但未编入 `thorvg` / `lv_draw_vector` / `rlottie` / Rive 运行时。
+- **两条路线对比**：
+  - **替换系统原生界面动画**：不划算——`o65m` 原生 App 无 `.riv` 加载逻辑，仅注入运行时不会生效。
+  - **为 Canopus 生态构建独立 `rive_player` 模块**：技术上可行，可将开源 `rive-cpp` 对接到 `o65m` 现有的 `VG-Lite` 硬件渲染 API（无需携带数百 KB 软件光栅化器），但需静态链接精简 C++17 运行时（约 `150~300 KB`）并从 `vela_ap.bin` 导出 `vg_lite_*` 底层符号；适合未来开发自定义矢量动画表盘或高动效 Canopus 原生应用。
