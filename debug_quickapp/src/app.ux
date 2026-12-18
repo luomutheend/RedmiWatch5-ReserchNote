@@ -1,0 +1,10 @@
+<script>
+export default {
+  onCreate() {
+    console.info('Debug Bridge v1.0.0 onCreate')
+  },
+  onDestroy() {
+    console.info('Debug Bridge onDestroy')
+  },
+}
+</script>

@@ -40,6 +40,7 @@ extern int read(int fd, void *buf, uint32_t count);           /* (i*i)i */
 extern int write(int fd, const void *buf, uint32_t count);    /* (i*i)i */
 extern int close(int fd);                                     /* (i)i   */
 extern int unlink(const char *pathname);                      /* ($)i   */
+extern int mkdir(const char *pathname, int mode);             /* ($i)i  */
 extern int poll(void *fds, uint32_t nfds, int timeout_ms);    /* (*ii)i */
 extern int usleep(uint32_t usec);                             /* (i)i   */
 
@@ -89,6 +90,8 @@ struct screen_ev_s {
 #define CMD_PATH          STORE_ROOT "/install_cmd.txt"
 #define STATUS_PATH       STORE_ROOT "/store_status.json"
 #define STAGE_DIR         STORE_ROOT "/stage/"
+#define CANOPUS_DIR       "/data/canopus"
+#define INBOX_PATH        "/data/canopus/inbox"
 #define INBOX_DIR         "/data/canopus/inbox/"
 #define TARGET_ID         "redmi-watch-5-esim-3.110.078"
 #define TAR_ELF_PATH      "artifacts/" TARGET_ID "/module.elf"
@@ -186,6 +189,17 @@ static uint32_t get_u32le(const uint8_t *p) {
            ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) |
            ((uint32_t)p[3] << 24);
+}
+
+static void ensure_store_dirs(void) {
+    mkdir("/data/quickapp", 0755);
+    mkdir("/data/quickapp/files", 0755);
+    mkdir(STORE_ROOT, 0755);
+}
+
+static void ensure_inbox_dirs(void) {
+    mkdir(CANOPUS_DIR, 0755);
+    mkdir(INBOX_PATH, 0755);
 }
 
 static int file_exists(const char *path) {
@@ -321,6 +335,10 @@ static void write_status_json(const char *last_id, const char *last_ver,
 
     uint32_t mode = 0666u;
     int fd = open(STATUS_PATH, O_WRONLY | O_CREAT | O_TRUNC, &mode);
+    if (fd < 0) {
+        ensure_store_dirs();
+        fd = open(STATUS_PATH, O_WRONLY | O_CREAT | O_TRUNC, &mode);
+    }
     if (fd >= 0) {
         write(fd, g_json_buf, p);
         close(fd);
@@ -598,6 +616,7 @@ static void process_install_cmd(void) {
     log_str(filename);
     log_str("\n");
 
+    ensure_inbox_dirs();
     int ext_rc = extract_canopus_pkg(src_path, ko_path, cmi_path);
     if (ext_rc < 0) {
         log_str("store_bridge: unpack failed rc=");
@@ -672,7 +691,9 @@ int main(void) {
         return 0;
     }
 
-    log_str("store_bridge: v1.0.2 ready (uORB poll event-driven)\n");
+    ensure_store_dirs();
+    ensure_inbox_dirs();
+    log_str("store_bridge: v1.0.3 ready (uORB poll event-driven)\n");
     write_status_json("", "", 1, 0, "ready");
 
     int fd_screen = open(SCREEN_TOPIC, O_RDONLY | O_NONBLOCK, NULL);

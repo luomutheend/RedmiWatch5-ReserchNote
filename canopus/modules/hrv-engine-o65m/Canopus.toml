@@ -1,0 +1,17 @@
+schema = 1
+
+[module]
+id = "hrv_engine"
+version = "2.1.1"
+version_code = 5
+kind = "target"
+language = "c"
+lifecycle = "removable"
+canopus_abi = "2"
+description = "Multi-sensor HRV & Readiness engine (Dual-PPG, Skin Temp delta, RSA Resp Rate, Accel+Gyro, Baro) for REDMI Watch 5 eSIM (o65m 3.110.078)"
+
+[build]
+sources = ["hrv_engine.c"]
+
+[targets]
+include = ["redmi-watch-5-esim-3.110.078"]

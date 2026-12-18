@@ -30,3 +30,23 @@ release_assets/
 
 # Rust o65m-pack build artifacts
 tools/o65m-pack/target/
+
+target/
+**/target/
+canopus/modules/*/build/
+canopus/modules/*/dist/
+iptv_quickapp/node_modules/
+iptv_quickapp/build/
+iptv_quickapp/dist/
+iptv_quickapp/sign/
+iptv_quickapp/package-lock.json
+canopus/modules/ride-collector-o65m/
+ride_dataset_tool.py
+ride_data/
+*.rcd
+cycling_model.h
+
+out_canopus/
+canopus/plugins/*/dist/
+canopus/plugins/*/wit/
+canopus/plugins/*/icon.png

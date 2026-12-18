@@ -1,15 +1,15 @@
-# video_player v2.0.1 — 快应用硬解视频播放能力（o65m 3.110.078）
+# video_player v2.1.0 — 快应用硬解视频播放能力（o65m 3.110.078）
 
 `video_player.ko` 是面向小米 Vela 快应用的**原生硬件视频播放服务**（Hantro x170 VPU + VG-Lite 2D GPU + `/dev/audio/pcm0p` 音画同步 + 动态 MPU Non-Cacheable VPU 堆）。快应用无需修改固件、无需 `.wasm` 桥接，通过 `@system.file` 即可零拷贝调起全屏或指定区域 `(x, y, w, h)` 的本地文件或网络码流硬解播放。
 
 ## 工作机制
 - `video_player.ko` 激活后以 150 ms 间隔监听当前调用方目录的 `vp_cmd.json`（每 450 ms 自动发现 `/data/quickapp/files/<包名>/vp_cmd.json` 及全局 `/data/canopus/vp_cmd.json`）。
 - 收到指令后立即消费（`unlink`）执行，并以原子方式（`vp_status.tmp` → `rename`）把状态写回调用方同目录的 `vp_status.json`。
-- 自动解析快应用沙箱路径与网络流 URL（最长支持 384 字节）：
+- 自动解析快应用沙箱路径与网络流 URL（最长支持 **1024 字节**，完整容纳 B 站等 CDN 签名长链接；全静态 `.bss` 缓冲，不占 LVGL 定时器栈）：
   - `internal://files/xxx.mp4` → `/data/quickapp/files/<包名>/xxx.mp4`
   - `internal://cache/xxx.mp4` → `/data/quickapp/cache/<包名>/xxx.mp4`
   - `/data/...` 本地绝对路径（禁止 `..`）
-  - `http://` / `https://` / `rtsp://` / `rtmp://` 网络流直传（自动跳过本地文件大小探测与 MP4 时长解析，适用于 HLS `.m3u8` / 重编码 IPTV 码流）。
+  - `http://` / `https://` / `rtsp://` / `rtmp://` 网络流直传（自动跳过本地文件大小探测与 MP4 时长解析；v2.1.0 通过固件原生 `lvx_video_set_src_opt` 注入 `Referer` / `User-Agent` / `Cookie` / `headers` 与 HTTP 断线重连，适用于 B 站 MP4 流、HLS `.m3u8`、IPTV 等防盗链网络流）。
 - **全屏触控穿透（`hud: 0, touch_pass: 1`）**：同时清除外层 `overlay` 与内部 `lvx_video` 控件的 `CLICKABLE` / `SCROLLABLE` 标志，所有滑动与点击事件直接透传给底层的快应用页面（如全屏手势换台、亮度、音量控制）。
 
 ## IPC 指令协议（`vp_cmd.json`）
@@ -17,7 +17,7 @@
 | `cmd` | 参数 | 说明 |
 | --- | --- | --- |
 | `ping` | `seq` | 服务探活与刷新 `ttl_sec` 心跳租约，立即返回 `vp_status.json` |
-| `play` | `seq`, `path`, 可选 `x`, `y`, `w`, `h`, `hud`, `loop`, `volume`, `touch_pass`, `ttl_sec` | 启动本地文件或网络流硬解播放（默认全屏 `0,0,432,514`；全屏默认开 HUD，嵌入式默认关 HUD；播放中再次 `play` 自动优雅切流） |
+| `play` | `seq`, `path`, 可选 `x`, `y`, `w`, `h`, `hud`, `loop`, `volume`, `touch_pass`, `ttl_sec`, `referer`, `user_agent`, `cookie`, `headers`, `reconnect`, `options` | 启动本地文件或网络流硬解播放（默认全屏 `0,0,432,514`；`http/https` 默认开启 `reconnect=1` 与 5s `rw_timeout`；路径或选项超限时返回 `err=-13`/`-14` 而非静默截断） |
 | `pause` / `resume` | `seq` | 暂停 / 恢复播放 |
 | `seek` | `seq`, `sec`（绝对秒）或 `delta`（相对秒） | 跳转进度（本地文件 / 点播流） |
 | `volume` | `seq`, `value`（0..100） | 调节 `VolMedia2` 音量 |
@@ -28,7 +28,7 @@
 
 ## 状态回传（`vp_status.json`）
 ```json
-{"service":"video_player","version":"2.0.1","seq":1,"state":"playing","pos":12,"dur":60,"vol":80,"loop":0,"x":0,"y":0,"w":432,"h":514,"err":0,"msg":"ok"}
+{"service":"video_player","version":"2.1.0","seq":1,"state":"playing","pos":12,"dur":60,"vol":80,"loop":0,"x":0,"y":0,"w":432,"h":514,"err":0,"msg":"ok"}
 ```
 `state` 取值：`idle` | `loading` | `playing` | `paused` | `eof` | `exiting` | `error`（直播网络流的 `dur` 为 `0`）。
 
@@ -66,4 +66,18 @@ this.vp.startPolling(st => { /* 更新快应用状态与进度 */ })
 onBackPress() { this.vp.destroy(); return false }
 onHide() { this.vp.destroy() }
 onDestroy() { this.vp.destroy() }
+```
+
+## B 站 / 防盗链 HTTPS 流接入示例（v2.1.0）
+`o65m` 固件仅内置 **H.264 硬解（`h264_mcvdec`）+ AAC（`libfdk_aac`）** 且 `Video0` 为单输入管线，因此 B 站 `playurl` 推荐使用 **`fnval=1` 单文件 MP4**（默认 `qn=16` 360P，高画质 `qn=32` 480P）：
+
+```js
+this.vp.play({
+  path: bilibiliDurlMp4Url, // 最长 1023 字节
+  referer: 'https://www.bilibili.com/',
+  userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+  // cookie: 'SESSDATA=...', // 可选
+  x: 0, y: 0, w: 432, h: 514,
+  hud: 0, touchPass: 1, volume: 75, ttlSec: 20
+})
 ```

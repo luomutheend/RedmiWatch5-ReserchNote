@@ -1,0 +1,23 @@
+schema = 1
+
+[module]
+id = "ext_res"
+version = "1.0.2"
+version_code = 3
+kind = "target"
+language = "c"
+lifecycle = "removable"
+canopus_abi = "2"
+description = "External EGMI resource loader for REDMI Watch 5 eSIM (o65m 3.110.078): downloads externalized breath.res from Cloudflare Pages to /data/res/ and hot-mounts LVGL S: drive without reboot"
+
+[build]
+sources = ["ext_res.c"]
+# Verified o65m 3.110.078 firmware addresses:
+#   0x61ba5650 = IMG_FS lv_fs_drv_t ('S' drive) (0x61ba5600 = compiler base-folded page offset)
+#   0x607cf9fd = NuttX task_create (symtab)
+#   0x607cfc81 = NuttX waitpid (symtab)
+#   0x60769255 = NuttX builtin curl_main (builtin table)
+allowed_constants = ["0x61ba5650", "0x61ba5600", "0x607cf9fd", "0x607cfc81", "0x60769255"]
+
+[targets]
+include = ["redmi-watch-5-esim-3.110.078"]

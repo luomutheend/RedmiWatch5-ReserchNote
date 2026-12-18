@@ -74,11 +74,21 @@ struct PatchApArgs {
     #[arg(long)]
     ui_snappy: bool,
     #[arg(long)]
+    ui_poll_8ms: bool,
+    #[arg(long)]
+    ft_cache_255k: bool,
+    #[arg(long)]
+    disable_tileview_opa: bool,
+    #[arg(long)]
     ios_quickapp_keep: bool,
     #[arg(long)]
     qapp_bg_timers: bool,
     #[arg(long)]
     disable_onetrack: bool,
+    #[arg(long)]
+    disable_telemetry: bool,
+    #[arg(long)]
+    disable_ril_trace: bool,
     #[arg(long)]
     disable_modem: bool,
     #[arg(long)]
@@ -228,6 +238,15 @@ fn resolve_ap_options(a: &PatchApArgs) -> Result<ApPatchOptions> {
     if a.ui_snappy {
         opts.ui_snappy = true;
     }
+    if a.ui_poll_8ms {
+        opts.ui_poll_8ms = true;
+    }
+    if a.ft_cache_255k {
+        opts.ft_cache_255k = true;
+    }
+    if a.disable_tileview_opa {
+        opts.disable_tileview_opa = true;
+    }
     if a.ios_quickapp_keep {
         opts.ios_quickapp_keep = true;
     }
@@ -236,6 +255,12 @@ fn resolve_ap_options(a: &PatchApArgs) -> Result<ApPatchOptions> {
     }
     if a.disable_onetrack {
         opts.disable_onetrack = true;
+    }
+    if a.disable_telemetry {
+        opts.disable_telemetry = true;
+    }
+    if a.disable_ril_trace {
+        opts.disable_ril_trace = true;
     }
     if a.disable_modem {
         opts.disable_modem = true;
@@ -539,6 +564,7 @@ enum ApKind {
     CanopusCleanNoHr,
     CanopusGnssCleanNoHr,
     CanopusGnssPrivate,
+    CanopusGnssDangerous,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -547,6 +573,8 @@ enum RomfsKind {
     DebloatUiBoostNoHrv,
     DebloatUiBoostWithHrv,
     DebloatUiBoostCanopusWithHrv,
+    StockUiBoostCanopusWithHrv,
+    DebloatUiBoostCanopusNoHrv,
     DebloatCanopusCleanNoHrv,
 }
 
@@ -581,10 +609,12 @@ fn ap_opts_for(kind: ApKind) -> ApPatchOptions {
         }
         ApKind::CanopusCleanNoHr => {
             o.disable_hr_broadcast();
+            o.disable_ril_trace = false; // keep eSIM RIL tracing untouched on clean builds
             o.enable_canopus = true;
         }
         ApKind::CanopusGnssCleanNoHr => {
             o.disable_hr_broadcast();
+            o.disable_ril_trace = false; // keep eSIM RIL tracing untouched on clean builds
             o.enable_canopus = true;
             o.fix_gnss_altitude = true;
             o.fix_gnss_epo = true;
@@ -594,6 +624,20 @@ fn ap_opts_for(kind: ApKind) -> ApPatchOptions {
             o.enable_canopus = true;
             o.fix_gnss_altitude = true;
             o.fix_gnss_epo = true;
+        }
+        ApKind::CanopusGnssDangerous => {
+            // Experimental aggressive test build (author self-test only):
+            // enables 8ms touch poll, 255KB FreeType cache, tileview opa skip,
+            // telemetry/power_log/log_uploader removal, and OFONO_RIL_TRACE=0.
+            o.enable_boot_hook = true;
+            o.enable_canopus = true;
+            o.fix_gnss_altitude = true;
+            o.fix_gnss_epo = true;
+            o.ui_poll_8ms = true;
+            o.ft_cache_255k = true;
+            o.disable_tileview_opa = true;
+            o.disable_telemetry = true;
+            o.disable_ril_trace = true;
         }
     }
     o
@@ -630,12 +674,15 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
         ApKind::CanopusCleanNoHr,
         ApKind::CanopusGnssCleanNoHr,
         ApKind::CanopusGnssPrivate,
+        ApKind::CanopusGnssDangerous,
     ];
 
     let romfs_kinds = [
         RomfsKind::DebloatUiBoostNoHrv,
         RomfsKind::DebloatUiBoostWithHrv,
         RomfsKind::DebloatUiBoostCanopusWithHrv,
+        RomfsKind::StockUiBoostCanopusWithHrv,
+        RomfsKind::DebloatUiBoostCanopusNoHrv,
         RomfsKind::DebloatCanopusCleanNoHrv,
     ];
 
@@ -692,6 +739,27 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
                             canopus_store_bridge_wasm_path: args.store_bridge.clone(),
                             ..Default::default()
                         },
+                        RomfsKind::StockUiBoostCanopusWithHrv => RomfsTransformOptions {
+                            debloat: false,
+                            inject_paths: vec![args.rpk.clone()],
+                            ui_boost_wasm_path: Some(args.ui_boost.clone()),
+                            hrv_daemon_wasm_path: args.hrv_daemon.clone(),
+                            canopus_supervisor_path: Some(args.canopus_supervisor.clone()),
+                            canopus_icon_path: Some(args.canopus_icon.clone()),
+                            canopus_init_wasm_path: Some(args.canopus_init.clone()),
+                            canopus_store_bridge_wasm_path: args.store_bridge.clone(),
+                            ..Default::default()
+                        },
+                        RomfsKind::DebloatUiBoostCanopusNoHrv => RomfsTransformOptions {
+                            debloat: true,
+                            ui_boost_wasm_path: Some(args.ui_boost.clone()),
+                            hrv_daemon_wasm_path: None,
+                            canopus_supervisor_path: Some(args.canopus_supervisor.clone()),
+                            canopus_icon_path: Some(args.canopus_icon.clone()),
+                            canopus_init_wasm_path: Some(args.canopus_init.clone()),
+                            canopus_store_bridge_wasm_path: args.store_bridge.clone(),
+                            ..Default::default()
+                        },
                         RomfsKind::DebloatCanopusCleanNoHrv => RomfsTransformOptions {
                             debloat: true,
                             hrv_daemon_wasm_path: None,
@@ -716,11 +784,11 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
     let romfs_entries = romfs_entries_res?;
 
     println!(
-        "Patched & pre-compressed 7 unique AP + 1 Sensor + 4 ROMFS blobs in {:.2}s",
+        "Patched & pre-compressed 8 unique AP + 1 Sensor + 6 ROMFS blobs in {:.2}s",
         t_patch.elapsed().as_secs_f64()
     );
 
-    // 3. Assemble & verify all 8 OTA .zip variants in parallel using zero-copy raw_copy_file
+    // 3. Assemble & verify all 10 OTA .zip variants in parallel using zero-copy raw_copy_file
     let t_pack = Instant::now();
     let variants = [
         VariantSpec {
@@ -754,6 +822,18 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
             romfs_kind: RomfsKind::DebloatUiBoostCanopusWithHrv,
         },
         VariantSpec {
+            filename: "3.110.078_o65m_hrv_canopus_gnss_mod.zip",
+            ap_kind: ApKind::CanopusGnssNoHr,
+            patch_sensor: true,
+            romfs_kind: RomfsKind::StockUiBoostCanopusWithHrv,
+        },
+        VariantSpec {
+            filename: "3.110.078_o65m_debloat_canopus_gnss_mod.zip",
+            ap_kind: ApKind::CanopusGnssNoHr,
+            patch_sensor: true,
+            romfs_kind: RomfsKind::DebloatUiBoostCanopusNoHrv,
+        },
+        VariantSpec {
             filename: "3.110.078_o65m_debloat_canopus_clean_mod.zip",
             ap_kind: ApKind::CanopusCleanNoHr,
             patch_sensor: false,
@@ -768,6 +848,12 @@ fn cmd_build_all(args: BuildAllArgs) -> Result<()> {
         VariantSpec {
             filename: "3.110.078_o65m_hrv_debloat_canopus_gnss_mod-private.zip",
             ap_kind: ApKind::CanopusGnssPrivate,
+            patch_sensor: true,
+            romfs_kind: RomfsKind::DebloatUiBoostCanopusWithHrv,
+        },
+        VariantSpec {
+            filename: "3.110.078_o65m_hrv_debloat_canopus_gnss_mod-dangerous-base.zip",
+            ap_kind: ApKind::CanopusGnssDangerous,
             patch_sensor: true,
             romfs_kind: RomfsKind::DebloatUiBoostCanopusWithHrv,
         },

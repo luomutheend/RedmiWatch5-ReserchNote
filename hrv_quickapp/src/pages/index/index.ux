@@ -69,10 +69,11 @@ import vibrator from '@system.vibrator'
 
 const DURATION_SEC = 60
 const POLL_MS = 1000
-const SCHED_CYCLE = [1, 5, 15, 30, 0]
+const SCHED_CYCLE = [1, 2, 3, 15, 30, 0]
 const SCHED_CMD = {
   1: 'mode:smart',
-  5: 'mode:5',
+  2: 'mode:high',
+  3: 'mode:eco',
   15: 'mode:15',
   30: 'mode:30',
   0: 'mode:off',
@@ -80,7 +81,9 @@ const SCHED_CMD = {
 const CH_CYCLE = [12, 1, 2]
 
 function formatModeLabel(mode, isSleeping) {
-  if (mode === 1) return isSleeping ? '睡8分' : '醒20分'
+  if (mode === 1) return isSleeping ? '标准·睡20分' : '标准·醒30分'
+  if (mode === 2) return isSleeping ? '激进·睡10分' : '激进·醒20分'
+  if (mode === 3) return isSleeping ? '温和·睡30分' : '温和·醒60分'
   if (mode === 0) return '已关闭'
   return `每${mode}分`
 }
@@ -102,7 +105,7 @@ export default {
     pnn50Text: '--',
     progressWidth: '0%',
     hintText: '读取原生引擎状态…',
-    modeLabel: '醒20分',
+    modeLabel: '标准·醒30分',
     diagText: '等待 hrv_live.json…',
   },
 
@@ -237,6 +240,11 @@ export default {
         this.statusClass = 'status-idle'
         this.progressWidth = '0%'
         this.hintText = '请检查佩戴状态或稍后重试'
+      } else if (st === 'skip_charging' || live.chg === 1) {
+        this.statusText = '充电中 · 已暂停'
+        this.statusClass = 'status-idle'
+        this.progressWidth = '0%'
+        this.hintText = '检测到充电中，HRV 采样自动关闭'
       } else if (st === 'skip_off_wrist') {
         this.statusText = '离腕已跳过定时'
         this.statusClass = 'status-bg'
@@ -255,7 +263,7 @@ export default {
       } else {
         this.statusText = mode === 0
           ? '待机 · 仅手动'
-          : (mode === 1 ? `智能(${slp ? '睡眠8分' : '清醒20分'})` : `定时(每${mode}分)`)
+          : (mode === 1 || mode === 2 || mode === 3 ? `智能(${formatModeLabel(mode, slp)})` : `定时(每${mode}分)`)
         this.statusClass = mode === 0 ? 'status-idle' : 'status-bg'
         this.progressWidth = '0%'
         this.hintText = wrist

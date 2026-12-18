@@ -391,9 +391,15 @@ def _build_u_sh(
             "if [ -f /tmp/.u_hrv_ran ]; then",
             "  rm /tmp/.u_hrv_ran",
             "fi",
-            "if [ -f /data/.boot_s2 ]; then",
+            "if [ -f /data/.boot_s4 ]; then",
             "  echo 1 > /tmp/.u_safe_mode",
-            '  echo "bootloop detected: all third-party mods disabled for this boot" > /data/safe_mode.log',
+            '  echo "bootloop detected (5 strikes): all third-party mods disabled for this boot" > /data/safe_mode.log',
+            "fi",
+            "if [ -f /data/.boot_s3 ]; then",
+            "  echo 1 > /data/.boot_s4",
+            "fi",
+            "if [ -f /data/.boot_s2 ]; then",
+            "  echo 1 > /data/.boot_s3",
             "fi",
             "if [ -f /data/.boot_s1 ]; then",
             "  echo 1 > /data/.boot_s2",
@@ -419,6 +425,9 @@ def _build_u_sh(
             [
                 "if [ ! -d /data/canopus ]; then",
                 "  mkdir /data/canopus",
+                "fi",
+                "if [ ! -d /data/canopus/inbox ]; then",
+                "  mkdir /data/canopus/inbox",
                 "fi",
             ]
         )
@@ -565,6 +574,12 @@ def _build_u_sh(
             "fi",
             "if [ -f /data/.boot_s2 ]; then",
             "  rm /data/.boot_s2",
+            "fi",
+            "if [ -f /data/.boot_s3 ]; then",
+            "  rm /data/.boot_s3",
+            "fi",
+            "if [ -f /data/.boot_s4 ]; then",
+            "  rm /data/.boot_s4",
             "fi",
         ]
     )

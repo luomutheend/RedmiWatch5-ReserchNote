@@ -103,16 +103,41 @@ _Static_assert(sizeof(struct nuttx_pollfd) == 24, "NuttX pollfd must be 24 bytes
 #define SLEEP_FLAG_DEV  "/dev/uorb/app_data_sleep_stage_flag0"
 #define HR_DEV          "/dev/uorb/algo_heartrate5"
 #define SCREEN_DEV      "/dev/uorb/screen_status0"
+#define BATTERY_DEV     "/dev/uorb/battery_state0"
 #define VIGOR_DIR       "/data/fitness/view/vigor/"
 
-/* Wall-clock piggyback & walking pre-capture backoff (verified on o65m FW 3.110.078) */
-#define WALLCLOCK_SLOT_SEC     600LL   /* official topic_data_hr0 10-min grid (:00/:10/...) */
-#define WALK_PRESNAP_LEAD_SEC  60LL    /* 1-min step snapshot before awake capture */
-#define WALK_STEP_DELTA_THRESH 50u     /* >50 steps/min indicates active walking */
-#define WALK_ACC_STD_THRESH    0.35f   /* m/s^2 arm-swing std threshold (1 s BMI270) */
-#define WALK_ACC_STD_STRONG    1.20f   /* m/s^2 brisk walk / running override */
-#define WALK_ACC_HYST          0.15f   /* hysteresis band for rhythmic mean-crossing */
-#define WALK_ACC_MIN_CROSS     3       /* >=3 crossings/s (~1.5+ Hz rhythmic arm swing; ignores single wrist flick) */
+/* Wall-clock piggyback & multi-layer accuracy gating (verified on o65m FW 3.110.078) */
+#define WALLCLOCK_SLOT_SEC        600LL   /* official DailyHR 10-min grid (:00/:10/:20/:30/:40/:50) */
+#define SMART_AWAKE_MIN_GAP_SEC   1680LL  /* mode 1 (standard): 30-min awake on 10-min grid */
+#define SMART_SLEEP_MIN_GAP_SEC   1080LL  /* mode 1 (standard): 20-min sleep on 10-min grid */
+#define HIGH_AWAKE_MIN_GAP_SEC    1080LL  /* mode 2 (aggressive): 20-min awake on 10-min grid */
+#define HIGH_SLEEP_MIN_GAP_SEC    480LL   /* mode 2 (aggressive): 10-min sleep on 10-min grid */
+#define ECO_AWAKE_MIN_GAP_SEC     3480LL  /* mode 3 (gentle/eco): 60-min awake on 10-min grid */
+#define ECO_SLEEP_MIN_GAP_SEC     1680LL  /* mode 3 (gentle/eco): 30-min sleep on 10-min grid */
+#define WALK_PRESNAP_LEAD_SEC     60LL    /* 1-min step snapshot before awake capture */
+#define WALK_STEP_DELTA_THRESH    50u     /* >50 steps/min indicates active walking */
+#define RECOVER_STEP_DELTA_THRESH 80u     /* >80 steps in <=3 min (standard/high recovery) */
+#define ECO_RECOVER_STEP_THRESH   50u     /* >50 steps in <=3 min (eco strict recovery) */
+#define WALK_ACC_STD_THRESH       0.35f   /* m/s^2 arm-swing std threshold (1 s BMI270) */
+#define WALK_ACC_STD_STRONG       1.20f   /* m/s^2 brisk walk / running override */
+#define STATIC_ACC_STD_THRESH     0.25f   /* m/s^2 standard daytime static threshold */
+#define HIGH_ACC_STD_THRESH       0.30f   /* m/s^2 aggressive daytime static threshold */
+#define ECO_ACC_STD_THRESH        0.20f   /* m/s^2 eco strict daytime static threshold */
+#define SLEEP_TURN_ACC_STD_THRESH 0.40f   /* m/s^2 nighttime bed-rollover arousal threshold */
+#define WALK_ACC_HYST             0.15f   /* hysteresis band for rhythmic mean-crossing */
+#define WALK_ACC_MIN_CROSS        3       /* >=3 crossings/s (~1.5+ Hz rhythmic arm swing) */
+
+/* In-capture fail-fast & nighttime adaptive early-stop (auto captures only) */
+#define FAILFAST_MIN_SEC          12      /* abort early at 12-20 s if motion ruins PPG */
+#define FAILFAST_MAX_SEC          20
+#define FAILFAST_MIN_BEATS        6
+#define FAILFAST_MAX_MOT_REJ      4u
+#define FAILFAST_ACC_PEAK         0.65f
+#define SLEEP_EARLY_STOP_SEC      45      /* finish clean sleep capture at 45 s (r > 0.97 vs 60 s) */
+#define SLEEP_EARLY_MIN_BEATS     35
+#define SLEEP_EARLY_MIN_PAIRS     30
+#define SLEEP_EARLY_MAX_MOT       2u
+#define SLEEP_EARLY_MAX_OUT       4u
 
 /* Verified NuttX socket constants (vela_ap.bin psock_setsockopt @ 0x60B559FA) */
 #define AF_INET       2
@@ -683,6 +708,7 @@ struct daemon_ctx_s {
     int fd_sleep_flag;
     int fd_hr;
     int fd_screen;
+    int fd_battery;
     int fd_ppg1;
     int fd_ppg2;
     int fd_acc;
@@ -694,6 +720,7 @@ struct daemon_ctx_s {
     int sleep_flag;
     uint32_t sys_hr_bpm;
     int screen_on;
+    int is_charging;
 
     float temp_c;
     int has_temp;
@@ -749,9 +776,11 @@ static int poll_event_topics(struct daemon_ctx_s *c) {
     struct algo_u64_u32_s ev;
     uint8_t obuf[16];
     uint8_t sbuf[24];
+    uint8_t bbuf[32];
     uint8_t sflag;
     int prev_wrist = c->is_wrist;
     int prev_sleep = c->is_sleeping;
+    int prev_chg   = c->is_charging;
 
     if (c->fd_offbody >= 0) {
         for (int n = 0; n < 32 && read(c->fd_offbody, obuf, sizeof(obuf)) == (int)sizeof(obuf); n++) {
@@ -794,9 +823,18 @@ static int poll_event_topics(struct daemon_ctx_s *c) {
         }
     }
 
+    if (c->fd_battery >= 0) {
+        for (int n = 0; n < 32 && read(c->fd_battery, bbuf, sizeof(bbuf)) == (int)sizeof(bbuf); n++) {
+            uint32_t online = (uint32_t)bbuf[12] | ((uint32_t)bbuf[13] << 8) |
+                              ((uint32_t)bbuf[14] << 16) | ((uint32_t)bbuf[15] << 24);
+            c->is_charging = (online != 0u) ? 1 : 0;
+        }
+    }
+
     int changed = 0;
     if (c->is_wrist != prev_wrist) changed |= 1;
     if (c->is_sleeping != prev_sleep) changed |= 2;
+    if (c->is_charging != prev_chg) changed |= 4;
     return changed;
 }
 
@@ -812,17 +850,30 @@ static int64_t align_next_slot(int64_t now, int64_t slot_sec, int64_t min_gap_se
     return next;
 }
 
-/* Schedule next automatic capture aligned to wall-clock marks:
- * - Smart mode: 10-min official HR grid (:00/:10/:20/:30/:40/:50),
- *   every 10 min asleep, every 20 min awake, and next 10-min mark on walking backoff.
+/* Schedule next automatic capture aligned to official DailyHR wall-clock grid:
+ * - Smart mode: every 30 min awake (:00/:30), every 20 min asleep (:00/:20/:40),
+ *   and next 10-min mark (:00/:10/...) on motion/walking/recovery backoff.
  * - Fixed modes: aligned to mode interval (backoff retries on next 10-min mark). */
+static int is_smart_mode(int mode) {
+    return (mode == 1 || mode == 2 || mode == 3);
+}
+
 static int64_t schedule_next_auto(const struct daemon_ctx_s *c, int64_t now, int is_backoff) {
     if (c->sched_mode == 0) return 0;
-    if (c->sched_mode == 1) {
-        if (is_backoff || c->is_sleeping) {
+    if (is_smart_mode(c->sched_mode)) {
+        if (is_backoff) {
             return align_next_slot(now, WALLCLOCK_SLOT_SEC, 480LL);
         }
-        return align_next_slot(now, WALLCLOCK_SLOT_SEC, 1080LL);
+        if (c->sched_mode == 2) {
+            return align_next_slot(now, WALLCLOCK_SLOT_SEC,
+                                   c->is_sleeping ? HIGH_SLEEP_MIN_GAP_SEC : HIGH_AWAKE_MIN_GAP_SEC);
+        }
+        if (c->sched_mode == 3) {
+            return align_next_slot(now, WALLCLOCK_SLOT_SEC,
+                                   c->is_sleeping ? ECO_SLEEP_MIN_GAP_SEC : ECO_AWAKE_MIN_GAP_SEC);
+        }
+        return align_next_slot(now, WALLCLOCK_SLOT_SEC,
+                               c->is_sleeping ? SMART_SLEEP_MIN_GAP_SEC : SMART_AWAKE_MIN_GAP_SEC);
     }
     int64_t slot = (int64_t)c->sched_mode * 60LL;
     if (is_backoff) {
@@ -938,7 +989,10 @@ static int analyze_walking_accel(const float *mags, int n, float *std_out, int *
             sd >= WALK_ACC_STD_STRONG) ? 1 : 0;
 }
 
-static int probe_accel_walking_1s(void) {
+/* Probe 1.0 s of 25 Hz BMI270 accel; returns 1 if walking rhythm detected,
+ * and outputs 1 s magnitude std via std_out (keeps PPG LEDs completely OFF). */
+static int probe_accel_1s(float *std_out) {
+    if (std_out) *std_out = 0.0f;
     int fd = open(ACC_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     if (fd < 0) return 0;
 
@@ -961,52 +1015,82 @@ static int probe_accel_walking_1s(void) {
         }
     }
     close(fd);
-    return analyze_walking_accel(mags, n, NULL, NULL);
+    return analyze_walking_accel(mags, n, std_out, NULL);
 }
 
-/* Pre-capture walking backoff: returns 1 if BOTH recent step delta > 50/min
- * AND 1 s BMI270 accel shows rhythmic walking arm-swing (keeps PPG LEDs OFF). */
-static int should_backoff_walking(struct daemon_ctx_s *c, int64_t now) {
-    if (c->is_sleeping) return 0;
+/* Pre-capture accuracy gate (keeps PPG LEDs OFF on motion/walking/recovery):
+ *   0 = clean, proceed to capture
+ *   1 = skip_walk    (active walking / rhythmic arm-swing)
+ *   2 = skip_recover (post-walk recovery cooldown: >80 steps in <=3 min)
+ *   3 = skip_motion  (daytime wrist not stationary or nighttime bed rollover) */
+static int check_pre_capture_gate(struct daemon_ctx_s *c, int64_t now) {
+    float acc_sd = 0.0f;
 
-    uint32_t cur_steps = 0u, cur_vts = 0u;
-    if (!read_daily_steps(now, &cur_steps, &cur_vts)) {
+    if (c->is_sleeping) {
+        /* Nighttime: skip only on active bed-rollover / arousal motion */
+        (void)probe_accel_1s(&acc_sd);
+        if (acc_sd >= SLEEP_TURN_ACC_STD_THRESH) {
+            return 3;
+        }
         return 0;
     }
 
-    uint32_t ref_steps = cur_steps;
-    uint32_t ref_vts = cur_vts;
-    int has_ref = 0;
-    if (c->presnap_wall_sec > 0 && now - c->presnap_wall_sec <= 360LL &&
-        cur_steps >= c->presnap_steps) {
-        ref_steps = c->presnap_steps;
-        ref_vts = c->presnap_vigor_ts;
-        has_ref = 1;
-    } else if (c->last_vigor_ts > 0 && cur_steps >= c->last_steps) {
-        ref_steps = c->last_steps;
-        ref_vts = c->last_vigor_ts;
-        has_ref = 1;
-    }
-
-    uint32_t dstep = has_ref ? (cur_steps - ref_steps) : 0u;
-    uint32_t dt_v = (has_ref && cur_vts > ref_vts) ? (cur_vts - ref_vts) : 0u;
-
-    c->last_steps = cur_steps;
-    c->last_vigor_ts = cur_vts;
-    c->last_dstep = dstep;
-
+    uint32_t cur_steps = 0u, cur_vts = 0u;
+    int have_steps = read_daily_steps(now, &cur_steps, &cur_vts);
     int walking_steps = 0;
-    if (has_ref && dstep > WALK_STEP_DELTA_THRESH) {
-        if (dt_v <= 360u) {
-            walking_steps = 1;
-        } else if ((uint64_t)dstep * 60ULL > (uint64_t)WALK_STEP_DELTA_THRESH * (uint64_t)dt_v) {
-            walking_steps = 1;
+    int recover_steps = 0;
+
+    if (have_steps) {
+        uint32_t ref_steps = cur_steps;
+        uint32_t ref_vts = cur_vts;
+        int has_ref = 0;
+        if (c->presnap_wall_sec > 0 && now - c->presnap_wall_sec <= 360LL &&
+            cur_steps >= c->presnap_steps) {
+            ref_steps = c->presnap_steps;
+            ref_vts = c->presnap_vigor_ts;
+            has_ref = 1;
+        } else if (c->last_vigor_ts > 0 && cur_steps >= c->last_steps) {
+            ref_steps = c->last_steps;
+            ref_vts = c->last_vigor_ts;
+            has_ref = 1;
+        }
+
+        uint32_t dstep = has_ref ? (cur_steps - ref_steps) : 0u;
+        uint32_t dt_v = (has_ref && cur_vts > ref_vts) ? (cur_vts - ref_vts) : 0u;
+
+        c->last_steps = cur_steps;
+        c->last_vigor_ts = cur_vts;
+        c->last_dstep = dstep;
+
+        uint32_t rec_thresh = (c->sched_mode == 3) ? ECO_RECOVER_STEP_THRESH : RECOVER_STEP_DELTA_THRESH;
+        if (has_ref && dstep > rec_thresh && dt_v <= 180u) {
+            recover_steps = 1;
+        }
+        if (has_ref && dstep > WALK_STEP_DELTA_THRESH) {
+            if (dt_v <= 360u) {
+                walking_steps = 1;
+            } else if ((uint64_t)dstep * 60ULL > (uint64_t)WALK_STEP_DELTA_THRESH * (uint64_t)dt_v) {
+                walking_steps = 1;
+            }
         }
     }
-    if (!walking_steps) {
-        return 0; /* short-circuit: zero extra accel wakeups when stationary */
+
+    /* Post-exercise/walk sympathetic recovery cooldown: zero accel probe needed */
+    if (recover_steps) {
+        return 2;
     }
-    return probe_accel_walking_1s();
+
+    /* Unconditional daytime 1 s static BMI270 pre-check (tier-calibrated threshold) */
+    float static_thresh = (c->sched_mode == 2) ? HIGH_ACC_STD_THRESH :
+                          (c->sched_mode == 3) ? ECO_ACC_STD_THRESH  : STATIC_ACC_STD_THRESH;
+    int is_walk_acc = probe_accel_1s(&acc_sd);
+    if (is_walk_acc || (walking_steps && acc_sd >= static_thresh)) {
+        return 1;
+    }
+    if (acc_sd >= static_thresh) {
+        return 3;
+    }
+    return 0;
 }
 
 static void write_live_json(struct daemon_ctx_s *c, int64_t now, const char *status) {
@@ -1023,6 +1107,7 @@ static void write_live_json(struct daemon_ctx_s *c, int64_t now, const char *sta
     sb_str(&b, ",\"sec\":"); sb_i32(&b, elapsed);
     sb_str(&b, ",\"ch\":"); sb_i32(&b, c->ch_mode);
     sb_str(&b, ",\"wrist\":"); sb_i32(&b, c->is_wrist);
+    sb_str(&b, ",\"chg\":"); sb_i32(&b, c->is_charging);
     sb_str(&b, ",\"slp\":"); sb_i32(&b, c->is_sleeping);
     sb_str(&b, ",\"slp_s\":"); sb_i32(&b, c->sleep_stage);
     sb_str(&b, ",\"slp_f\":"); sb_i32(&b, c->sleep_flag);
@@ -1320,7 +1405,7 @@ static void try_sync_history(struct daemon_ctx_s *c, int64_t now) {
     write_live_json(c, now, "idle");
 }
 
-static void stop_capture(struct daemon_ctx_s *c, int64_t now, int save_res, const char *status) {
+static void stop_capture(struct daemon_ctx_s *c, int64_t now, int save_res, const char *status, int is_backoff) {
     if (c->fd_ppg1 >= 0) { close(c->fd_ppg1); c->fd_ppg1 = -1; }
     if (c->fd_ppg2 >= 0) { close(c->fd_ppg2); c->fd_ppg2 = -1; }
     if (c->fd_acc  >= 0) { close(c->fd_acc);  c->fd_acc  = -1; }
@@ -1332,7 +1417,7 @@ static void stop_capture(struct daemon_ctx_s *c, int64_t now, int save_res, cons
         save_history_record(c, now);
     }
     c->presnap_done = 0;
-    c->next_auto_sec = schedule_next_auto(c, now, 0);
+    c->next_auto_sec = schedule_next_auto(c, now, is_backoff);
     write_live_json(c, now, status);
 }
 
@@ -1340,15 +1425,23 @@ static void start_capture(struct daemon_ctx_s *c, int64_t now, int is_manual) {
     if (c->running) return;
     if (!is_manual) {
         c->presnap_done = 0;
+        if (c->is_charging) {
+            c->next_auto_sec = schedule_next_auto(c, now, 0);
+            write_live_json(c, now, "skip_charging");
+            return;
+        }
         if (!c->is_wrist) {
             c->next_auto_sec = schedule_next_auto(c, now, 0);
             write_live_json(c, now, "skip_off_wrist");
             return;
         }
-        if (should_backoff_walking(c, now)) {
+        int gate = check_pre_capture_gate(c, now);
+        if (gate != 0) {
+            const char *st = (gate == 1) ? "skip_walk" :
+                             (gate == 2) ? "skip_recover" : "skip_motion";
             c->backoff_count++;
             c->next_auto_sec = schedule_next_auto(c, now, 1);
-            write_live_json(c, now, "skip_walk");
+            write_live_json(c, now, st);
             return;
         }
     }
@@ -1391,7 +1484,7 @@ static void check_commands(struct daemon_ctx_s *c, int64_t now) {
     if (str_eq_prefix(cmd, "start")) {
         start_capture(c, now, 1);
     } else if (str_eq_prefix(cmd, "stop")) {
-        if (c->running) stop_capture(c, now, 0, "stopped");
+        if (c->running) stop_capture(c, now, 0, "stopped", 0);
     } else if (str_eq_prefix(cmd, "ch:12")) {
         c->ch_mode = 12;
         write_live_json(c, now, c->running ? "manual_run" : "idle");
@@ -1403,6 +1496,16 @@ static void check_commands(struct daemon_ctx_s *c, int64_t now) {
         write_live_json(c, now, c->running ? "manual_run" : "idle");
     } else if (str_eq_prefix(cmd, "mode:smart")) {
         c->sched_mode = 1;
+        c->presnap_done = 0;
+        c->next_auto_sec = align_next_slot(now, WALLCLOCK_SLOT_SEC, 60LL);
+        write_live_json(c, now, "idle");
+    } else if (str_eq_prefix(cmd, "mode:high")) {
+        c->sched_mode = 2;
+        c->presnap_done = 0;
+        c->next_auto_sec = align_next_slot(now, WALLCLOCK_SLOT_SEC, 60LL);
+        write_live_json(c, now, "idle");
+    } else if (str_eq_prefix(cmd, "mode:eco")) {
+        c->sched_mode = 3;
         c->presnap_done = 0;
         c->next_auto_sec = align_next_slot(now, WALLCLOCK_SLOT_SEC, 60LL);
         write_live_json(c, now, "idle");
@@ -1453,16 +1556,17 @@ static void check_commands(struct daemon_ctx_s *c, int64_t now) {
 }
 
 static void idle_wait_events(const struct daemon_ctx_s *c, int64_t now) {
-    struct nuttx_pollfd pfds[5];
+    struct nuttx_pollfd pfds[6];
     uint32_t nfds = 0u;
-    int fds[5];
+    int fds[6];
     fds[0] = c->fd_screen;
     fds[1] = c->fd_sleep;
     fds[2] = c->fd_wear_state;
     fds[3] = c->fd_offbody;
     fds[4] = c->fd_sleep_flag;
+    fds[5] = c->fd_battery;
 
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         if (fds[i] >= 0) {
             pfds[nfds].fd = fds[i];
             pfds[nfds].events = NUTTX_POLLIN;
@@ -1479,7 +1583,7 @@ static void idle_wait_events(const struct daemon_ctx_s *c, int64_t now) {
      * waking in <1 ms on wrist-raise (screen_status0), sleep transition (algo_sleep0),
      * or wear change — eliminating 10 s periodic AP wakeups. */
     int64_t wake_target = c->next_auto_sec;
-    if (wake_target > 0 && !c->presnap_done && !c->is_sleeping && c->is_wrist) {
+    if (wake_target > 0 && !c->presnap_done && !c->is_sleeping && c->is_wrist && !c->is_charging) {
         int64_t presnap_at = wake_target - WALK_PRESNAP_LEAD_SEC;
         if (presnap_at > now) {
             wake_target = presnap_at;
@@ -1540,6 +1644,7 @@ int main(void) {
     ctx.fd_sleep_flag = open(SLEEP_FLAG_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     ctx.fd_hr         = -1; /* opened on-demand during 60s capture only to keep Sensor Hub asleep */
     ctx.fd_screen     = open(SCREEN_DEV,     O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
+    ctx.fd_battery    = open(BATTERY_DEV,    O_RDONLY | O_NONBLOCK | O_CLOEXEC, NULL);
     ctx.fd_ppg1       = -1;
     ctx.fd_ppg2       = -1;
     ctx.fd_acc        = -1;
@@ -1547,7 +1652,7 @@ int main(void) {
 
     ctx.is_wrist = 1;
     ctx.ch_mode = 12;    /* default: coherent dual ppgd1 + ppgd2 fusion */
-    ctx.sched_mode = 1;  /* default: smart (10m sleep / 20m awake, 10-min wall-clock aligned) */
+    ctx.sched_mode = 1;  /* default: smart (20m sleep / 30m awake, 10-min DailyHR grid aligned) */
     load_sync_config(&ctx);
     ctx.sync_pending = 1; /* check unsynced backlog once after boot */
     poll_event_topics(&ctx); /* hydrate cached native wrist/sleep state on startup */
@@ -1563,24 +1668,30 @@ int main(void) {
 
     while (1) {
         if (file_exists(KILL_PATH)) {
-            if (ctx.running) stop_capture(&ctx, time(NULL), 0, "killed");
+            if (ctx.running) stop_capture(&ctx, time(NULL), 0, "killed", 0);
             break;
         }
 
         now = time(NULL);
         int ev_changed = poll_event_topics(&ctx);
         if (ev_changed) {
-            if (ctx.running && !ctx.is_manual && !ctx.is_wrist) {
-                stop_capture(&ctx, now, 0, "skip_off_wrist");
+            if (ctx.running && !ctx.is_manual && ctx.is_charging) {
+                stop_capture(&ctx, now, 0, "skip_charging", 0);
+            } else if (ctx.running && !ctx.is_manual && !ctx.is_wrist) {
+                stop_capture(&ctx, now, 0, "skip_off_wrist", 0);
             } else {
-                if (!ctx.running && ctx.sched_mode == 1 && ctx.is_sleeping) {
-                    int64_t sleep_due = align_next_slot(now, WALLCLOCK_SLOT_SEC, 60LL);
-                    if (ctx.next_auto_sec == 0 || ctx.next_auto_sec > sleep_due) {
-                        ctx.next_auto_sec = sleep_due;
+                if (!ctx.running && is_smart_mode(ctx.sched_mode) && !ctx.is_charging) {
+                    if ((ev_changed & 2) && ctx.is_sleeping) {
+                        int64_t sleep_due = align_next_slot(now, WALLCLOCK_SLOT_SEC, 60LL);
+                        if (ctx.next_auto_sec == 0 || ctx.next_auto_sec > sleep_due) {
+                            ctx.next_auto_sec = sleep_due;
+                        }
+                    } else if (ev_changed & 4) {
+                        ctx.next_auto_sec = align_next_slot(now, WALLCLOCK_SLOT_SEC, 60LL);
                     }
                 }
                 if (!ctx.running) {
-                    write_live_json(&ctx, now, "idle");
+                    write_live_json(&ctx, now, ctx.is_charging ? "skip_charging" : "idle");
                 }
             }
         }
@@ -1687,8 +1798,27 @@ int main(void) {
                 write_live_json(&ctx, now, ctx.is_manual ? "manual_run" : "auto_run");
                 ctx.last_live_sec = now;
             }
-            if (now - ctx.start_sec >= DURATION_SEC) {
-                stop_capture(&ctx, now, 1, "done");
+            int64_t elapsed_sec = now - ctx.start_sec;
+            if (!ctx.is_manual && elapsed_sec >= FAILFAST_MIN_SEC && elapsed_sec <= FAILFAST_MAX_SEC) {
+                int bad_motion = (ctx.dsp.motion_rejected >= FAILFAST_MAX_MOT_REJ) ||
+                                 (ctx.dsp.acc_max >= FAILFAST_ACC_PEAK);
+                int bad_signal = (ctx.dsp.total_samples >= 200u && ctx.dsp.rr_count < 4);
+                if (ctx.dsp.rr_count < FAILFAST_MIN_BEATS && (bad_motion || bad_signal)) {
+                    ctx.backoff_count++;
+                    stop_capture(&ctx, now, 0, "abort_motion", 1);
+                }
+            }
+            if (ctx.running && !ctx.is_manual && (ctx.is_sleeping || ctx.sched_mode == 2) &&
+                elapsed_sec >= SLEEP_EARLY_STOP_SEC) {
+                if (ctx.dsp.rr_count >= SLEEP_EARLY_MIN_BEATS &&
+                    ctx.dsp.valid_pairs >= SLEEP_EARLY_MIN_PAIRS &&
+                    ctx.dsp.motion_rejected <= SLEEP_EARLY_MAX_MOT &&
+                    ctx.dsp.outlier_rejected <= SLEEP_EARLY_MAX_OUT) {
+                    stop_capture(&ctx, now, 1, "done_fast", 0);
+                }
+            }
+            if (ctx.running && elapsed_sec >= DURATION_SEC) {
+                stop_capture(&ctx, now, 1, "done", 0);
             }
             usleep(200000);
         } else {
@@ -1697,7 +1827,7 @@ int main(void) {
                 try_sync_history(&ctx, now);
             }
             if (ctx.next_auto_sec > 0 && !ctx.presnap_done && !ctx.is_sleeping &&
-                ctx.is_wrist && now >= ctx.next_auto_sec - WALK_PRESNAP_LEAD_SEC &&
+                ctx.is_wrist && !ctx.is_charging && now >= ctx.next_auto_sec - WALK_PRESNAP_LEAD_SEC &&
                 now < ctx.next_auto_sec) {
                 take_step_presnap(&ctx, now);
             }
@@ -1719,5 +1849,6 @@ int main(void) {
     if (ctx.fd_sleep_flag >= 0) close(ctx.fd_sleep_flag);
     if (ctx.fd_hr >= 0)      close(ctx.fd_hr);
     if (ctx.fd_screen >= 0)  close(ctx.fd_screen);
+    if (ctx.fd_battery >= 0) close(ctx.fd_battery);
     return 0;
 }

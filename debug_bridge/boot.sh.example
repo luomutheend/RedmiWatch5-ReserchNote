@@ -1,15 +1,15 @@
-# Production boot.sh — place at /data/quickapp/files/com.hrv.o65m/boot.sh
+# Production boot.sh — place at /data/quickapp/files/com.dbg.o65m/boot.sh
 # Requires firmware patched with `--enable-boot-hook`.
 #
 # Note: NuttX NSH does not support `2>&1` redirection.
 # Wait for uORB, display, and filesystem services to settle after cold boot.
-echo "boot.sh start" > /data/quickapp/files/com.hrv.o65m/boot.log
+echo "boot.sh start" > /data/quickapp/files/com.dbg.o65m/boot.log
 sleep 15
 
 # 1. Native 333.3 MHz dynamic UI DVFS booster (kill-switch: /data/no_uiboost)
-if [ -f /data/quickapp/files/com.hrv.o65m/ui_boost.wasm ]; then
+if [ -f /data/quickapp/files/com.dbg.o65m/ui_boost.wasm ]; then
   if [ ! -f /data/no_uiboost ]; then
-    iwasm --interp --heap-size=16384 /data/quickapp/files/com.hrv.o65m/ui_boost.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+    iwasm --interp --heap-size=16384 /data/quickapp/files/com.dbg.o65m/ui_boost.wasm >> /data/quickapp/files/com.dbg.o65m/boot.log &
   fi
 fi
 
@@ -29,15 +29,15 @@ if [ -f /tmp/.b_hrv_go ]; then
   fi
 fi
 if [ -f /tmp/.b_hrv_go ]; then
-  iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+  iwasm --interp --heap-size=65536 /data/quickapp/files/com.hrv.o65m/hrv_daemon.wasm >> /data/quickapp/files/com.dbg.o65m/boot.log &
   rm /tmp/.b_hrv_go
 fi
 
 # 3. Optional Reverse-TCP debug agent (only start if debug_target.txt exists)
 # Tip: when testing experimental binaries, add `mv boot.sh boot.sh.ran` at top!
-if [ -f /data/quickapp/files/com.hrv.o65m/debug_agent.wasm ]; then
-  if [ -f /data/quickapp/files/com.hrv.o65m/debug_target.txt ]; then
-    iwasm --interp --heap-size=16384 /data/quickapp/files/com.hrv.o65m/debug_agent.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+if [ -f /data/quickapp/files/com.dbg.o65m/debug_agent.wasm ]; then
+  if [ -f /data/quickapp/files/com.dbg.o65m/debug_target.txt ]; then
+    iwasm --interp --heap-size=16384 /data/quickapp/files/com.dbg.o65m/debug_agent.wasm >> /data/quickapp/files/com.dbg.o65m/boot.log &
   fi
 fi
 
@@ -61,15 +61,15 @@ if [ -f /tmp/.b_canopus_go ]; then
 fi
 if [ -f /tmp/.b_canopus_go ]; then
   if [ -f /data/canopus/.loading ]; then
-    echo "canopus: previous boot crashed during load, skipping" >> /data/quickapp/files/com.hrv.o65m/boot.log
+    echo "canopus: previous boot crashed during load, skipping" >> /data/quickapp/files/com.dbg.o65m/boot.log
     rm /tmp/.b_canopus_go
   fi
 fi
 if [ -f /tmp/.b_canopus_go ]; then
   echo 1 > /data/canopus/.loading
-  insmod /data/canopus/supervisor.elf canopus_supervisor >> /data/quickapp/files/com.hrv.o65m/boot.log
+  insmod /data/canopus/supervisor.elf canopus_supervisor >> /data/quickapp/files/com.dbg.o65m/boot.log
   if [ -f /data/canopus/cpc_boot_init.wasm ]; then
-    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log
+    iwasm --interp --heap-size=16384 /data/canopus/cpc_boot_init.wasm >> /data/quickapp/files/com.dbg.o65m/boot.log
   fi
   rm /data/canopus/.loading
   rm /tmp/.b_canopus_go
@@ -92,7 +92,7 @@ if [ -f /tmp/.b_store_go ]; then
   fi
 fi
 if [ -f /tmp/.b_store_go ]; then
-  iwasm --interp --heap-size=16384 /data/canopus/canopus_store_bridge.wasm >> /data/quickapp/files/com.hrv.o65m/boot.log &
+  iwasm --interp --heap-size=16384 /data/canopus/canopus_store_bridge.wasm >> /data/quickapp/files/com.dbg.o65m/boot.log &
   rm /tmp/.b_store_go
 fi
 

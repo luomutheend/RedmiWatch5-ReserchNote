@@ -311,7 +311,10 @@ static void load_target(char *host_buf, int host_sz, int *port_out) {
     host_buf[i] = '\0';
     *port_out = 9999;
 
-    int fd = open("/data/quickapp/files/com.hrv.o65m/debug_target.txt", O_RDONLY, NULL);
+    int fd = open("/data/quickapp/files/com.dbg.o65m/debug_target.txt", O_RDONLY, NULL);
+    if (fd < 0) {
+        fd = open("/data/quickapp/files/com.hrv.o65m/debug_target.txt", O_RDONLY, NULL);
+    }
     if (fd < 0) return;
     char buf[64];
     int n = read(fd, buf, sizeof(buf) - 1);

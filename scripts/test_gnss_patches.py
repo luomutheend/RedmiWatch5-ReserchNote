@@ -34,6 +34,22 @@ class TestGnssPatches(unittest.TestCase):
         self.assertEqual(p.GNSS_ALT_LOCK_EXPECT, bytes.fromhex("69 d5 95 ed 06 0a"))
         self.assertEqual(p.GNSS_ALT_LOCK_NEW, bytes.fromhex("00 bf"))
 
+        self.assertEqual(p.GNSS_ALT_ZERO_OFF, 0x60D699E2 - p.BASE_ADDR)
+        self.assertEqual(p.GNSS_ALT_ZERO_EXPECT, bytes.fromhex("c0 f2 c4 80"))
+        self.assertEqual(p.GNSS_ALT_ZERO_NEW, bytes.fromhex("00 bf 00 bf"))
+
+        self.assertEqual(p.GNSS_SPD_ZERO_OFF, 0x60D69A56 - p.BASE_ADDR)
+        self.assertEqual(p.GNSS_SPD_ZERO_EXPECT, bytes.fromhex("c0 f2 8a 80"))
+        self.assertEqual(p.GNSS_SPD_ZERO_NEW, bytes.fromhex("00 bf 00 bf"))
+
+        self.assertEqual(p.GNSS_HACC_ZERO_OFF, 0x60D69A78 - p.BASE_ADDR)
+        self.assertEqual(p.GNSS_HACC_ZERO_EXPECT, bytes.fromhex("79 db"))
+        self.assertEqual(p.GNSS_HACC_ZERO_NEW, bytes.fromhex("00 bf"))
+
+        self.assertEqual(p.GNSS_VACC_ZERO_OFF, 0x60D69A94 - p.BASE_ADDR)
+        self.assertEqual(p.GNSS_VACC_ZERO_EXPECT, bytes.fromhex("6b db"))
+        self.assertEqual(p.GNSS_VACC_ZERO_NEW, bytes.fromhex("00 bf"))
+
         self.assertEqual(p.GNSS_EPO_FALLBACK_OFF, 0x0001D402 - p.SENSOR_BASE_ADDR)
         self.assertEqual(p.GNSS_EPO_FALLBACK_EXPECT, bytes.fromhex("22 d8 4f f4 7c 63"))
         self.assertEqual(p.GNSS_EPO_FALLBACK_NEW, bytes.fromhex("4e d8"))
@@ -51,9 +67,22 @@ class TestGnssPatches(unittest.TestCase):
         patched, notes = p.apply_patches(stock, args)
 
         self.assertEqual(len(patched), len(stock))
-        self.assertEqual(len(notes), 1)
+        self.assertEqual(len(notes), 5)
         diffs = [i for i in range(len(stock)) if stock[i] != patched[i]]
-        self.assertEqual(diffs, [0x7A9AE0, 0x7A9AE1])
+        self.assertEqual(
+            diffs,
+            [
+                0x7A99E2, 0x7A99E3, 0x7A99E4, 0x7A99E5,
+                0x7A9A56, 0x7A9A57, 0x7A9A58, 0x7A9A59,
+                0x7A9A78, 0x7A9A79,
+                0x7A9A94, 0x7A9A95,
+                0x7A9AE0, 0x7A9AE1,
+            ],
+        )
+        self.assertEqual(patched[0x7A99E2:0x7A99E6], bytes.fromhex("00 bf 00 bf"))
+        self.assertEqual(patched[0x7A9A56:0x7A9A5A], bytes.fromhex("00 bf 00 bf"))
+        self.assertEqual(patched[0x7A9A78:0x7A9A7A], bytes.fromhex("00 bf"))
+        self.assertEqual(patched[0x7A9A94:0x7A9A96], bytes.fromhex("00 bf"))
         self.assertEqual(patched[0x7A9AE0:0x7A9AE2], bytes.fromhex("00 bf"))
 
     @unittest.skipUnless(

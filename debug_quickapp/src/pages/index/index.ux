@@ -1,0 +1,443 @@
+<template>
+  <div class="root">
+    <div class="header">
+      <text class="page-title">调试桥</text>
+      <text class="badge">com.dbg.o65m</text>
+    </div>
+
+    <div class="panel">
+      <div class="card">
+        <text class="host-label">宿主机地址（下发 {{ stagePort }} / TCP {{ tcpPort }}）</text>
+        <text class="host-val">192.168.{{ oct3 }}.{{ oct4 }}</text>
+        <div class="oct-row">
+          <div class="oct-switch" onclick="toggleOctet">
+            <text class="oct-switch-text">{{ editOct === 3 ? '改第3段' : '改第4段' }}</text>
+          </div>
+          <div class="step-btn" onclick="stepOctet(-10)"><text class="step-text">-10</text></div>
+          <div class="step-btn" onclick="stepOctet(-1)"><text class="step-text">-1</text></div>
+          <div class="step-btn" onclick="stepOctet(1)"><text class="step-text">+1</text></div>
+          <div class="step-btn" onclick="stepOctet(10)"><text class="step-text">+10</text></div>
+        </div>
+      </div>
+
+      <text class="status-text">{{ statusMsg }}</text>
+
+      <div class="btn-col">
+        <div class="install-btn {{ isBusy ? 'btn-disabled' : '' }}" onclick="installDebugBridge">
+          <text class="install-text">{{ isBusy ? '处理中…' : '安装 / 更新调试桥' }}</text>
+        </div>
+        <div class="sub-btn-row">
+          <div class="sub-btn {{ isBusy ? 'btn-disabled' : '' }}" onclick="checkBootLog">
+            <text class="sub-text">刷新日志</text>
+          </div>
+          <div class="sub-btn-warn {{ isBusy ? 'btn-disabled' : '' }}" onclick="disableDebugBridge">
+            <text class="sub-text-warn">停用调试桥</text>
+          </div>
+        </div>
+      </div>
+
+      <text class="hint-text">{{ bottomHint }}</text>
+    </div>
+  </div>
+</template>
+
+<script>
+import storage from '@system.storage'
+import file from '@system.file'
+import fetch from '@system.fetch'
+import vibrator from '@system.vibrator'
+import {
+  DEFAULT_OCT3,
+  DEFAULT_OCT4,
+  DEBUG_STAGE_PORT,
+  DEBUG_TCP_PORT,
+  formatStageUrl,
+  formatDefaultTarget,
+  validateDebugBundle,
+} from '../../common/debug_core.js'
+
+const HOST_KEY = 'dbg_bridge_host_v1'
+
+function fetchJson(url) {
+  return new Promise((resolve, reject) => {
+    try {
+      fetch.fetch({
+        url,
+        method: 'GET',
+        responseType: 'text',
+        success: (res) => {
+          const code = res && res.code !== undefined ? res.code : 0
+          if (code >= 200 && code < 300) {
+            try {
+              const obj = typeof res.data === 'string' ? JSON.parse(res.data) : res.data
+              resolve(obj)
+            } catch (e) {
+              reject(new Error('调试包 JSON 解析失败'))
+            }
+          } else {
+            reject(new Error(`HTTP ${code}`))
+          }
+        },
+        fail: (data, code) => {
+          const detail = data ? String(data).slice(0, 40) : '请确认 debug_server.py 已运行'
+          reject(new Error(`网络错误(${code}): ${detail}`))
+        },
+      })
+    } catch (e) {
+      reject(e)
+    }
+  })
+}
+
+function writeTextFileAsync(uri, text) {
+  return new Promise((resolve, reject) => {
+    try {
+      file.writeText({
+        uri,
+        text,
+        success: () => resolve(),
+        fail: (data, code) => reject(new Error(`写入文本失败(${code})`)),
+      })
+    } catch (e) {
+      reject(e)
+    }
+  })
+}
+
+function writeBufferFileAsync(uri, buffer) {
+  return new Promise((resolve, reject) => {
+    const doWrite = () => {
+      try {
+        file.writeArrayBuffer({
+          uri,
+          buffer,
+          success: () => resolve(),
+          fail: (data, code) => reject(new Error(`写入二进制失败(${code})`)),
+        })
+      } catch (e) {
+        reject(e)
+      }
+    }
+    try {
+      file.delete({
+        uri,
+        complete: () => doWrite(),
+      })
+    } catch (e) {
+      doWrite()
+    }
+  })
+}
+
+function deleteFileAsync(uri) {
+  return new Promise((resolve) => {
+    try {
+      file.delete({
+        uri,
+        complete: () => resolve(),
+      })
+    } catch (e) {
+      resolve()
+    }
+  })
+}
+
+export default {
+  private: {
+    stagePort: DEBUG_STAGE_PORT,
+    tcpPort: DEBUG_TCP_PORT,
+    oct3: DEFAULT_OCT3,
+    oct4: DEFAULT_OCT4,
+    editOct: 4,
+    isBusy: false,
+    statusMsg: '准备就绪',
+    bottomHint: '电脑端需运行 debug_bridge/debug_server.py',
+  },
+
+  onInit() {
+    this.loadSavedHost()
+  },
+
+  onShow() {
+    this.checkBootLog()
+  },
+
+  loadSavedHost() {
+    storage.get({
+      key: HOST_KEY,
+      success: (val) => {
+        if (!val) return
+        try {
+          const obj = JSON.parse(val)
+          if (obj && Number.isInteger(obj.oct3) && obj.oct3 >= 0 && obj.oct3 <= 255) {
+            this.oct3 = obj.oct3
+          }
+          if (obj && Number.isInteger(obj.oct4) && obj.oct4 >= 1 && obj.oct4 <= 254) {
+            this.oct4 = obj.oct4
+          }
+        } catch (e) {}
+      },
+    })
+  },
+
+  saveHost() {
+    try {
+      storage.set({
+        key: HOST_KEY,
+        value: JSON.stringify({ oct3: this.oct3, oct4: this.oct4 }),
+      })
+    } catch (e) {}
+  },
+
+  toggleOctet() {
+    this.editOct = this.editOct === 4 ? 3 : 4
+  },
+
+  stepOctet(delta) {
+    if (this.isBusy) return
+    if (this.editOct === 3) {
+      let next = (this.oct3 + delta) % 256
+      if (next < 0) next += 256
+      this.oct3 = next
+    } else {
+      let next = this.oct4 + delta
+      if (next < 1) next = 254 + next
+      if (next > 254) next = ((next - 1) % 254) + 1
+      this.oct4 = next
+    }
+    this.saveHost()
+  },
+
+  checkBootLog() {
+    try {
+      file.readText({
+        uri: 'internal://files/boot.log',
+        success: (res) => {
+          const txt = res && res.text ? String(res.text).trim() : ''
+          if (txt) {
+            const lines = txt.split('\n').filter((l) => l.trim().length > 0)
+            const tail = lines.length ? lines[lines.length - 1] : txt
+            this.bottomHint = `boot.log: ${tail.slice(0, 42)}`
+          } else {
+            this.bottomHint = 'boot.log 为空'
+          }
+        },
+        fail: () => {
+          this.bottomHint = '电脑端需运行 debug_bridge/debug_server.py'
+        },
+      })
+    } catch (e) {}
+  },
+
+  async installDebugBridge() {
+    if (this.isBusy) return
+    this.isBusy = true
+    const stageUrl = formatStageUrl(this.oct3, this.oct4, DEBUG_STAGE_PORT)
+    try {
+      this.statusMsg = '正在拉取调试桥包…'
+      const bundle = await fetchJson(stageUrl)
+      const check = validateDebugBundle(bundle)
+      if (!check.ok) {
+        throw new Error(check.error)
+      }
+      const target = bundle.target || formatDefaultTarget(this.oct3, this.oct4, DEBUG_TCP_PORT)
+      this.statusMsg = '写入 boot.sh & target…'
+      await writeTextFileAsync('internal://files/boot.sh', bundle.bootSh)
+      await writeTextFileAsync('internal://files/debug_target.txt', target)
+      this.statusMsg = '写入 debug_agent.wasm…'
+      await writeBufferFileAsync('internal://files/debug_agent.wasm', check.bytes)
+      this.statusMsg = `调试桥已写入(${check.bytes.length}B)，请重启手表！`
+      this.bottomHint = `重启后将连向 ${target}`
+      try {
+        vibrator.vibrate({ mode: 'short' })
+      } catch (e) {}
+    } catch (e) {
+      this.statusMsg = e && e.message ? e.message : '拉取调试桥失败'
+    } finally {
+      this.isBusy = false
+    }
+  },
+
+  async disableDebugBridge() {
+    if (this.isBusy) return
+    this.isBusy = true
+    try {
+      await deleteFileAsync('internal://files/boot.sh')
+      await deleteFileAsync('internal://files/debug_target.txt')
+      this.statusMsg = '已移除 boot.sh 与目标配置，下次重启不启动'
+    } finally {
+      this.isBusy = false
+    }
+  },
+}
+</script>
+
+<style>
+.root {
+  width: 100%;
+  height: 100%;
+  background-color: #000000;
+  flex-direction: column;
+  padding: 24px 20px 18px 20px;
+}
+
+.header {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.page-title {
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.badge {
+  color: #5eead4;
+  background-color: #0d2b2e;
+  font-size: 16px;
+  padding: 4px 10px;
+  border-radius: 12px;
+}
+
+.panel {
+  width: 100%;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card {
+  width: 100%;
+  background-color: #11181e;
+  border-radius: 22px;
+  padding: 14px 14px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.host-label {
+  color: #8c9ba5;
+  font-size: 17px;
+}
+
+.host-val {
+  color: #ffffff;
+  font-size: 30px;
+  font-weight: bold;
+  margin-top: 4px;
+  margin-bottom: 10px;
+}
+
+.oct-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.oct-switch {
+  background-color: #1c2832;
+  border-radius: 16px;
+  padding: 8px 12px;
+}
+
+.oct-switch-text {
+  color: #5eead4;
+  font-size: 17px;
+}
+
+.step-btn {
+  background-color: #1e2a34;
+  border-radius: 16px;
+  width: 58px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+}
+
+.step-text {
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: bold;
+}
+
+.status-text {
+  color: #f0b44c;
+  font-size: 18px;
+  text-align: center;
+  lines: 2;
+}
+
+.btn-col {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.install-btn {
+  width: 100%;
+  height: 58px;
+  background-color: #0f766e;
+  border-radius: 29px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.install-text {
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: bold;
+}
+
+.sub-btn-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sub-btn {
+  width: 186px;
+  height: 42px;
+  background-color: #1a242c;
+  border-radius: 21px;
+  align-items: center;
+  justify-content: center;
+}
+
+.sub-btn-warn {
+  width: 186px;
+  height: 42px;
+  background-color: #2b1a1c;
+  border-radius: 21px;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-disabled {
+  background-color: #1c242b;
+}
+
+.sub-text {
+  color: #cbd5e1;
+  font-size: 18px;
+}
+
+.sub-text-warn {
+  color: #fca5a5;
+  font-size: 18px;
+}
+
+.hint-text {
+  color: #7c8d99;
+  font-size: 15px;
+  text-align: center;
+  lines: 2;
+}
+</style>

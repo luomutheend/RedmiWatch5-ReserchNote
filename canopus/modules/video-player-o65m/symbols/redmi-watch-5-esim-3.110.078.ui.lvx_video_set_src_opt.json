@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "symbol_id": "redmi-watch-5-esim-3.110.078.lvx_video_set_src_opt",
+  "target_id": "redmi-watch-5-esim-3.110.078",
+  "name": "lvx_video_set_src_opt",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "entry_address": "0x60aae854",
+  "callable_address": "0x60aae855",
+  "prototype": "void *(void *, const char *, const char *)",
+  "calling_convention": "arm-aapcs",
+  "proof": {
+    "static": "recovered",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-UI-O65M-002"
+    ]
+  },
+  "policy": "restricted",
+  "status": "STATIC_RECOVERED",
+  "provenance": {
+    "firmware_sha256": "5854008a0df5e2d2a04e0dc1187403bcbf56c7b0254d6c5d589cbb311457f400",
+    "evidence_ids": [
+      "EVID-UI-O65M-002"
+    ],
+    "source": "Direct disassembly of unpacked o65m 3.110.078 vela_ap.bin (base 0x605C0000); passes r2 (FFmpeg AVDictionary options string) directly to adapter->set_src -> media_player_prepare -> movie_async set_options."
+  },
+  "approval_state": "PENDING",
+  "notes": "LVGL v9 / lvx_video_adapter symbol lvx_video_set_src_opt(vid, url, options)."
+}

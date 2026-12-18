@@ -22,7 +22,7 @@
 #include "canopus_ui.h"
 
 #define VP_MODULE_ID      "video_player"
-#define VP_MODULE_VERSION "2.0.0"
+#define VP_MODULE_VERSION "2.1.0"
 
 #ifndef CANOPUS_TARGET_ID
 #define CANOPUS_TARGET_ID "redmi-watch-5-esim-3.110.078"
@@ -140,6 +140,9 @@
 #ifndef FW_LVX_VIDEO_SET_SRC
 #define FW_LVX_VIDEO_SET_SRC           0x60aae83du
 #endif
+#ifndef FW_LVX_VIDEO_SET_SRC_OPT
+#define FW_LVX_VIDEO_SET_SRC_OPT       0x60aae855u
+#endif
 #ifndef FW_LVX_VIDEO_START
 #define FW_LVX_VIDEO_START             0x60aae869u
 #endif
@@ -203,6 +206,7 @@ typedef void (*fn_lvx_style_apply_t)(void *, const void *, uint32_t, uint32_t);
 
 typedef void *(*fn_lvx_video_create_t)(void *);
 typedef void *(*fn_lvx_video_set_src_t)(void *, const char *);
+typedef void *(*fn_lvx_video_set_src_opt_t)(void *, const char *, const char *);
 typedef int (*fn_lvx_video_op_t)(void *);
 typedef int (*fn_lvx_video_i32_t)(void *, int32_t);
 typedef int (*fn_lvx_video_u32_t)(void *, uint32_t);
@@ -260,6 +264,12 @@ typedef int (*fn_media_graph_send_cmd_t)(const char *, const char *, const char 
 #define VP_IPC_POLL_MS        150u
 #define VP_IPC_SCAN_DIV       3u     /* Scan /data/quickapp/files every ~450ms */
 
+/* Static .bss buffer capacities (kept off LVGL timer stack to prevent overflow) */
+#define VP_PATH_MAX           1024u  /* Fits Bilibili/CDN signed URLs (550-900 B) */
+#define VP_OPT_MAX            1024u  /* Escaped FFmpeg AVDictionary options string */
+#define VP_HDR_MAX            512u   /* Single HTTP header/cookie/UA/referer scratch */
+#define VP_IPC_MAX            2560u  /* Full vp_cmd.json payload buffer */
+
 /* Canopus UI event IDs */
 enum {
     EV_TOGGLE_IPC  = 100,
@@ -309,6 +319,8 @@ static struct {
     const struct canopus_context_v1 *ctx;
     struct canopus_ui_context_v1 *ui_ctx;
     int ui_open;
+    void *ui_cooldown_timer;
+    uint32_t ui_ev_cooldown;
 
     /* Service config & defaults */
     uint32_t ipc_enabled;
@@ -335,7 +347,8 @@ static struct {
     uint32_t    local_dur_sec;
 
     /* Active playback config & media state */
-    char     active_path_buf[384];
+    char     active_path_buf[VP_PATH_MAX];
+    char     active_opt_buf[VP_OPT_MAX];
     uint32_t active_dur_sec;
     int32_t  rect_x;
     int32_t  rect_y;
@@ -370,7 +383,8 @@ static struct {
     uint32_t hud_visible;
     uint32_t exiting;
     uint32_t has_pending_play;
-    char     pending_path[384];
+    char     pending_path[VP_PATH_MAX];
+    char     pending_opt[VP_OPT_MAX];
     struct vp_play_cfg pending_cfg;
 
     /* Wakelock handle */
@@ -378,8 +392,17 @@ static struct {
     uint32_t wakelock_held;
 } g_vp;
 
-static char s_ipc_buf[1024];
+static char s_ipc_buf[VP_IPC_MAX];
 static char s_status_buf[768];
+static char s_raw_path[VP_PATH_MAX];
+static char s_full_path[VP_PATH_MAX];
+static char s_next_path[VP_PATH_MAX];
+static char s_next_opt[VP_OPT_MAX];
+static char s_tmp_opt[VP_OPT_MAX];
+static char s_hdr_scratch[VP_HDR_MAX];
+static char s_hdr_merge[VP_HDR_MAX];
+static char s_status_tmp_path[160];
+static char s_status_dst_path[160];
 
 /* --------------------------------------------------------------------------
  * Freestanding helpers (zero libc, zero float, zero 64-bit div)
@@ -673,7 +696,7 @@ static void scan_local_test_file(void)
 static int32_t render_ui(const struct canopus_context_v1 *ctx, struct canopus_ui_context_v1 *ui);
 static int vp_is_network_url(const char *s);
 
-static int32_t open_video_overlay(const char *path, const struct vp_play_cfg *cfg);
+static int32_t open_video_overlay(const char *path, const char *options, const struct vp_play_cfg *cfg);
 static void vp_ipc_write_status(void);
 static void vp_restore_mpu_cacheable(void);
 static void on_async_exit_timer(void *t);
@@ -1036,7 +1059,6 @@ static void set_hud_visible(uint32_t show)
 static void on_async_exit_timer(void *t)
 {
     uint32_t run_pending = g_vp.has_pending_play;
-    char next_path[192];
     struct vp_play_cfg next_cfg;
 
     CALL_FW(fn_lv_timer_del_t, FW_LV_TIMER_DEL)(t);
@@ -1044,14 +1066,15 @@ static void on_async_exit_timer(void *t)
         g_async_exit_timer = 0;
     }
     if (run_pending) {
-        (void)vp_append_str(next_path, 0u, sizeof(next_path), g_vp.pending_path);
+        (void)vp_append_str(s_next_path, 0u, sizeof(s_next_path), g_vp.pending_path);
+        (void)vp_append_str(s_next_opt, 0u, sizeof(s_next_opt), g_vp.pending_opt);
         next_cfg = g_vp.pending_cfg;
         g_vp.has_pending_play = 0u;
     }
     close_video_overlay();
 
     if (run_pending) {
-        int32_t rc = open_video_overlay(next_path, &next_cfg);
+        int32_t rc = open_video_overlay(s_next_path, s_next_opt, &next_cfg);
         if (rc != 0) {
             vp_set_msg(rc, "open_failed");
         } else {
@@ -1436,7 +1459,7 @@ static void vp_diag_tick_cb(void *timer)
     vp_ipc_write_status();
 }
 
-static int32_t open_video_overlay(const char *path, const struct vp_play_cfg *cfg)
+static int32_t open_video_overlay(const char *path, const char *options, const struct vp_play_cfg *cfg)
 {
     void *top_layer;
     void *overlay;
@@ -1470,7 +1493,12 @@ static int32_t open_video_overlay(const char *path, const struct vp_play_cfg *cf
     g_vp.ipc_ttl_sec = (cfg->ttl_sec <= 300u) ? cfg->ttl_sec : 300u;
     g_vp.ipc_idle_ticks = 0u;
 
-    (void)vp_append_str(g_vp.active_path_buf, 0u, sizeof(g_vp.active_path_buf), path);
+    if (path != g_vp.active_path_buf) {
+        (void)vp_append_str(g_vp.active_path_buf, 0u, sizeof(g_vp.active_path_buf), path);
+    }
+    if (options != g_vp.active_opt_buf) {
+        (void)vp_append_str(g_vp.active_opt_buf, 0u, sizeof(g_vp.active_opt_buf), options ? options : "");
+    }
     g_vp.active_dur_sec = vp_is_network_url(g_vp.active_path_buf)
                               ? 0u
                               : vp_probe_mp4_duration(g_vp.active_path_buf);
@@ -1508,7 +1536,12 @@ static int32_t open_video_overlay(const char *path, const struct vp_play_cfg *cf
     g_vp.video_obj = vid;
 
     vp_apply_route_a_patch();
-    src_ctx = CALL_FW(fn_lvx_video_set_src_t, FW_LVX_VIDEO_SET_SRC)(vid, g_vp.active_path_buf);
+    if (g_vp.active_opt_buf[0] != '\0') {
+        src_ctx = CALL_FW(fn_lvx_video_set_src_opt_t, FW_LVX_VIDEO_SET_SRC_OPT)(
+            vid, g_vp.active_path_buf, g_vp.active_opt_buf);
+    } else {
+        src_ctx = CALL_FW(fn_lvx_video_set_src_t, FW_LVX_VIDEO_SET_SRC)(vid, g_vp.active_path_buf);
+    }
     if (!src_ctx) {
         close_video_overlay();
         return -7;
@@ -1684,24 +1717,41 @@ static const char *vp_json_find_value(const char *json, const char *key)
     return 0;
 }
 
-static int vp_json_get_str(const char *json, const char *key, char *out, uint32_t cap)
+static int vp_json_get_str_ex(const char *json, const char *key,
+                              char *out, uint32_t cap, int *truncated)
 {
     const char *p = vp_json_find_value(json, key);
     uint32_t pos = 0u;
+    int trunc = 0;
+    if (truncated) *truncated = 0;
     if (!p || *p != '"' || !out || cap == 0u) return 0;
     p++;
     while (*p != '\0' && *p != '"') {
+        char c;
         if (*p == '\\' && p[1] != '\0') {
             p++;
-            if (pos + 1u < cap) out[pos++] = *p;
+            if (*p == 'r')      c = '\r';
+            else if (*p == 'n') c = '\n';
+            else if (*p == 't') c = '\t';
+            else                c = *p;
             p++;
         } else {
-            if (pos + 1u < cap) out[pos++] = *p;
-            p++;
+            c = *p++;
+        }
+        if (pos + 1u < cap) {
+            out[pos++] = c;
+        } else {
+            trunc = 1;
         }
     }
     out[pos] = '\0';
+    if (truncated) *truncated = trunc;
     return (*p == '"') ? 1 : 0;
+}
+
+static int vp_json_get_str(const char *json, const char *key, char *out, uint32_t cap)
+{
+    return vp_json_get_str_ex(json, key, out, cap, 0);
 }
 
 static int vp_json_get_i32(const char *json, const char *key, int32_t *out)
@@ -1731,6 +1781,141 @@ static int vp_is_network_url(const char *s)
            vp_starts_with(s, "https://") ||
            vp_starts_with(s, "rtsp://") ||
            vp_starts_with(s, "rtmp://");
+}
+
+/* Append key=val pair into an FFmpeg av_dict_parse_string("=", ":") buffer.
+ * Escapes \, ', :, =, space, \t, \r, \n so av_get_token preserves URLs
+ * (https://...) and trailing CRLF in HTTP headers verbatim. Atomic: rolls
+ * back to saved offset if the pair would overflow cap. */
+static uint32_t vp_append_avopt_kv(char *dst, uint32_t pos, uint32_t cap,
+                                   const char *key, const char *val, int *overflow)
+{
+    uint32_t saved = pos;
+    uint32_t i = 0u;
+    if (!dst || cap == 0u || !key || !val || val[0] == '\0') return pos;
+    if (pos > 0u) {
+        if (pos + 1u >= cap) goto fail;
+        dst[pos++] = ':';
+    }
+    while (key[i] != '\0') {
+        if (pos + 1u >= cap) goto fail;
+        dst[pos++] = key[i++];
+    }
+    if (pos + 1u >= cap) goto fail;
+    dst[pos++] = '=';
+    for (i = 0u; val[i] != '\0'; i++) {
+        char c = val[i];
+        int need_esc = (c == '\\' || c == '\'' || c == ':' || c == '=' ||
+                        c == ' '  || c == '\t' || c == '\r' || c == '\n');
+        if (need_esc) {
+            if (pos + 2u >= cap) goto fail;
+            dst[pos++] = '\\';
+            dst[pos++] = c;
+        } else {
+            if (pos + 1u >= cap) goto fail;
+            dst[pos++] = c;
+        }
+    }
+    dst[pos] = '\0';
+    return pos;
+fail:
+    dst[saved < cap ? saved : (cap - 1u)] = '\0';
+    if (overflow) *overflow = 1;
+    return saved;
+}
+
+static int vp_is_http_url(const char *s)
+{
+    if (!s) return 0;
+    return vp_starts_with(s, "http://") || vp_starts_with(s, "https://");
+}
+
+/* Build FFmpeg movie_async set_options string into s_tmp_opt (.bss).
+ * Returns 0 on success, -14 if any option field or combined string overflows. */
+static int32_t vp_build_av_options(const char *json, const char *url,
+                                   char *out, uint32_t cap)
+{
+    uint32_t pos = 0u;
+    uint32_t hpos = 0u;
+    int trunc = 0;
+    int overflow = 0;
+    int32_t reconnect_en = vp_is_http_url(url) ? 1 : 0;
+    int32_t v;
+
+    if (!out || cap == 0u) return -14;
+    out[0] = '\0';
+    if (!vp_is_network_url(url)) return 0;
+
+    if (vp_json_get_i32(json, "reconnect", &v)) {
+        reconnect_en = (v != 0) ? 1 : 0;
+    }
+    if (reconnect_en && vp_is_http_url(url)) {
+        pos = vp_append_avopt_kv(out, pos, cap, "reconnect", "1", &overflow);
+        pos = vp_append_avopt_kv(out, pos, cap, "reconnect_streamed", "1", &overflow);
+        pos = vp_append_avopt_kv(out, pos, cap, "reconnect_delay_max", "3", &overflow);
+        pos = vp_append_avopt_kv(out, pos, cap, "rw_timeout", "5000000", &overflow);
+        pos = vp_append_avopt_kv(out, pos, cap, "recv_buffer_size", "32768", &overflow);
+    }
+
+    if (vp_json_get_str_ex(json, "referer", s_hdr_scratch, sizeof(s_hdr_scratch), &trunc)) {
+        if (trunc) return -14;
+        if (s_hdr_scratch[0] != '\0') {
+            pos = vp_append_avopt_kv(out, pos, cap, "referer", s_hdr_scratch, &overflow);
+        }
+    }
+    if (vp_json_get_str_ex(json, "user_agent", s_hdr_scratch, sizeof(s_hdr_scratch), &trunc)) {
+        if (trunc) return -14;
+        if (s_hdr_scratch[0] != '\0') {
+            pos = vp_append_avopt_kv(out, pos, cap, "user_agent", s_hdr_scratch, &overflow);
+        }
+    }
+
+    s_hdr_merge[0] = '\0';
+    if (vp_json_get_str_ex(json, "headers", s_hdr_scratch, sizeof(s_hdr_scratch), &trunc)) {
+        if (trunc) return -14;
+        if (s_hdr_scratch[0] != '\0') {
+            uint32_t slen = vp_strlen(s_hdr_scratch);
+            if (hpos + slen + 3u >= sizeof(s_hdr_merge)) return -14;
+            hpos = vp_append_str(s_hdr_merge, hpos, sizeof(s_hdr_merge), s_hdr_scratch);
+            if (hpos < 2u || s_hdr_merge[hpos - 2u] != '\r' || s_hdr_merge[hpos - 1u] != '\n') {
+                if (hpos >= 1u && s_hdr_merge[hpos - 1u] == '\n') hpos--;
+                hpos = vp_append_str(s_hdr_merge, hpos, sizeof(s_hdr_merge), "\r\n");
+            }
+        }
+    }
+    if (vp_json_get_str_ex(json, "cookie", s_hdr_scratch, sizeof(s_hdr_scratch), &trunc)) {
+        if (trunc) return -14;
+        if (s_hdr_scratch[0] != '\0') {
+            uint32_t slen = vp_strlen(s_hdr_scratch);
+            int has_prefix = vp_starts_with(s_hdr_scratch, "Cookie:") ||
+                             vp_starts_with(s_hdr_scratch, "cookie:");
+            uint32_t need = slen + (has_prefix ? 3u : 11u);
+            if (hpos + need >= sizeof(s_hdr_merge)) return -14;
+            if (!has_prefix) {
+                hpos = vp_append_str(s_hdr_merge, hpos, sizeof(s_hdr_merge), "Cookie: ");
+            }
+            hpos = vp_append_str(s_hdr_merge, hpos, sizeof(s_hdr_merge), s_hdr_scratch);
+            if (hpos < 2u || s_hdr_merge[hpos - 2u] != '\r' || s_hdr_merge[hpos - 1u] != '\n') {
+                hpos = vp_append_str(s_hdr_merge, hpos, sizeof(s_hdr_merge), "\r\n");
+            }
+        }
+    }
+    if (hpos > 0u) {
+        pos = vp_append_avopt_kv(out, pos, cap, "headers", s_hdr_merge, &overflow);
+    }
+
+    if (vp_json_get_str_ex(json, "options", s_hdr_scratch, sizeof(s_hdr_scratch), &trunc)) {
+        if (trunc) return -14;
+        if (s_hdr_scratch[0] != '\0') {
+            uint32_t slen = vp_strlen(s_hdr_scratch);
+            uint32_t need = slen + ((pos > 0u) ? 2u : 1u);
+            if (pos + need > cap) return -14;
+            if (pos > 0u) out[pos++] = ':';
+            pos = vp_append_str(out, pos, cap, s_hdr_scratch);
+        }
+    }
+
+    return overflow ? -14 : 0;
 }
 
 static int vp_has_dotdot(const char *s)
@@ -1792,8 +1977,6 @@ static const char *vp_state_str(void)
 
 static void vp_ipc_write_status(void)
 {
-    char tmp_path[160];
-    char dst_path[160];
     uint32_t pos = 0u;
     int fd;
 
@@ -1828,20 +2011,20 @@ static void vp_ipc_write_status(void)
 
     {
         uint32_t tp = 0u;
-        tp = vp_append_str(tmp_path, tp, sizeof(tmp_path), g_vp.ipc_dir);
-        (void)vp_append_str(tmp_path, tp, sizeof(tmp_path), "/" VP_STATUS_TMP_NAME);
+        tp = vp_append_str(s_status_tmp_path, tp, sizeof(s_status_tmp_path), g_vp.ipc_dir);
+        (void)vp_append_str(s_status_tmp_path, tp, sizeof(s_status_tmp_path), "/" VP_STATUS_TMP_NAME);
     }
     {
         uint32_t dp = 0u;
-        dp = vp_append_str(dst_path, dp, sizeof(dst_path), g_vp.ipc_dir);
-        (void)vp_append_str(dst_path, dp, sizeof(dst_path), "/" VP_STATUS_FILENAME);
+        dp = vp_append_str(s_status_dst_path, dp, sizeof(s_status_dst_path), g_vp.ipc_dir);
+        (void)vp_append_str(s_status_dst_path, dp, sizeof(s_status_dst_path), "/" VP_STATUS_FILENAME);
     }
 
-    fd = CALL_FW(fn_open_t, FW_NUTTX_OPEN)(tmp_path, VP_O_WRONLY | VP_O_CREAT | VP_O_TRUNC, 0666);
+    fd = CALL_FW(fn_open_t, FW_NUTTX_OPEN)(s_status_tmp_path, VP_O_WRONLY | VP_O_CREAT | VP_O_TRUNC, 0666);
     if (fd >= 0) {
         (void)CALL_FW(fn_write_t, FW_NUTTX_WRITE)(fd, s_status_buf, pos);
         CALL_FW(fn_close_t, FW_NUTTX_CLOSE)(fd);
-        (void)CALL_FW(fn_rename_t, FW_NUTTX_RENAME)(tmp_path, dst_path);
+        (void)CALL_FW(fn_rename_t, FW_NUTTX_RENAME)(s_status_tmp_path, s_status_dst_path);
     }
 }
 
@@ -1874,23 +2057,32 @@ static void vp_ipc_dispatch(const char *json, const char *dir_path,
     }
 
     if (vp_streq(cmd, "play")) {
-        char raw_path[384];
-        char full_path[384];
         struct vp_play_cfg cfg;
         int32_t v;
+        int path_trunc = 0;
 
-        if (!vp_json_get_str(json, "path", raw_path, sizeof(raw_path))) {
+        if (!vp_json_get_str_ex(json, "path", s_raw_path, sizeof(s_raw_path), &path_trunc)) {
             vp_set_msg(-10, "missing_path");
             vp_ipc_write_status();
             return;
         }
-        if (!vp_resolve_path(raw_path, pkg_name, is_global, full_path, sizeof(full_path))) {
+        if (path_trunc) {
+            vp_set_msg(-13, "path_too_long");
+            vp_ipc_write_status();
+            return;
+        }
+        if (!vp_resolve_path(s_raw_path, pkg_name, is_global, s_full_path, sizeof(s_full_path))) {
             vp_set_msg(-11, "invalid_path");
             vp_ipc_write_status();
             return;
         }
-        if (!vp_is_network_url(full_path) && probe_file_size(full_path) < 64) {
+        if (!vp_is_network_url(s_full_path) && probe_file_size(s_full_path) < 64) {
             vp_set_msg(-12, "file_not_found");
+            vp_ipc_write_status();
+            return;
+        }
+        if (vp_build_av_options(json, s_full_path, s_tmp_opt, sizeof(s_tmp_opt)) != 0) {
+            vp_set_msg(-14, "opt_too_long");
             vp_ipc_write_status();
             return;
         }
@@ -1923,7 +2115,8 @@ static void vp_ipc_dispatch(const char *json, const char *dir_path,
 
         /* If an overlay is already active or exiting, defer open until graceful stop finishes */
         if (g_vp.overlay || g_vp.exiting) {
-            (void)vp_append_str(g_vp.pending_path, 0u, sizeof(g_vp.pending_path), full_path);
+            (void)vp_append_str(g_vp.pending_path, 0u, sizeof(g_vp.pending_path), s_full_path);
+            (void)vp_append_str(g_vp.pending_opt, 0u, sizeof(g_vp.pending_opt), s_tmp_opt);
             g_vp.pending_cfg = cfg;
             g_vp.has_pending_play = 1u;
             vp_set_msg(0, "switching");
@@ -1933,7 +2126,7 @@ static void vp_ipc_dispatch(const char *json, const char *dir_path,
         }
 
         {
-            int32_t rc = open_video_overlay(full_path, &cfg);
+            int32_t rc = open_video_overlay(s_full_path, s_tmp_opt, &cfg);
             if (rc != 0) vp_set_msg(rc, "open_failed");
             else vp_set_msg(0, "ok");
         }
@@ -2303,12 +2496,48 @@ static int32_t ui_on_open(const struct canopus_context_v1 *ctx,
     return render_ui(ctx, ui);
 }
 
+static void vp_cancel_ui_cooldown(void)
+{
+    if (g_vp.ui_cooldown_timer) {
+        CALL_FW(fn_lv_timer_del_t, FW_LV_TIMER_DEL)(g_vp.ui_cooldown_timer);
+        g_vp.ui_cooldown_timer = 0;
+    }
+    g_vp.ui_ev_cooldown = 0u;
+}
+
+static void on_ui_cooldown_timer(void *t)
+{
+    if (t) CALL_FW(fn_lv_timer_del_t, FW_LV_TIMER_DEL)(t);
+    if (g_vp.ui_cooldown_timer == t) {
+        g_vp.ui_cooldown_timer = 0;
+    }
+    g_vp.ui_ev_cooldown = 0u;
+}
+
+static void vp_arm_ui_cooldown(void)
+{
+    vp_cancel_ui_cooldown();
+    g_vp.ui_cooldown_timer = CALL_FW(fn_lv_timer_create_t, FW_LV_TIMER_CREATE)(
+        on_ui_cooldown_timer, 250u, 0);
+    if (g_vp.ui_cooldown_timer) {
+        g_vp.ui_ev_cooldown = 1u;
+    }
+}
+
 static int32_t ui_on_event(const struct canopus_context_v1 *ctx,
                            struct canopus_ui_context_v1 *ui,
                            const struct canopus_ui_event_v1 *event, void *user_data)
 {
     (void)user_data;
     if (!event) return CANOPUS_UI_ERR_ARGUMENT;
+    if (event->type != CANOPUS_UI_EVENT_ACTIVATE &&
+        event->type != CANOPUS_UI_EVENT_VALUE_CHANGED) {
+        return CANOPUS_UI_OK;
+    }
+    if (g_vp.ui_ev_cooldown) {
+        return CANOPUS_UI_OK;
+    }
+    vp_arm_ui_cooldown();
 
     if (event->event_id == EV_TOGGLE_IPC) {
         g_vp.ipc_enabled = g_vp.ipc_enabled ? 0u : 1u;
@@ -2332,7 +2561,7 @@ static int32_t ui_on_event(const struct canopus_context_v1 *ctx,
             cfg.volume_pct = g_vp.volume_pct;
             cfg.touch_pass = 0u;
             cfg.ttl_sec = 0u;
-            (void)open_video_overlay(g_vp.local_path, &cfg);
+            (void)open_video_overlay(g_vp.local_path, 0, &cfg);
         }
         return render_ui(ctx, ui);
     }
@@ -2373,7 +2602,8 @@ static int32_t ui_on_back(const struct canopus_context_v1 *ctx,
 
 static void ui_on_close(const struct canopus_context_v1 *ctx, void *user_data)
 {
-    (void)ctx;
+        vp_cancel_ui_cooldown();
+(void)ctx;
     (void)user_data;
     /* Do NOT close QuickApp-owned playback just because Manager UI closed;
      * only close if no QuickApp caller owns it. */
@@ -2427,6 +2657,7 @@ static int32_t vp_activate(const struct canopus_context_v1 *ctx)
 
 static int32_t vp_deactivate(const struct canopus_context_v1 *ctx)
 {
+    vp_cancel_ui_cooldown();
     vp_ipc_stop_timer();
     g_vp.has_pending_play = 0u;
     close_video_overlay();
