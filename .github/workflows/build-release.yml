@@ -383,6 +383,34 @@ jobs:
               -out sign/release/certificate.pem
           fi
 
+      - name: Sync HRV QuickApp version from release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: hrv_quickapp
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, re
+          tag = os.environ.get("TAG_NAME", "")
+          m = re.match(r"^v(\d+)\.(\d+)\.(\d+)", tag)
+          if not m:
+              print(f"Skipping version sync for non-semver tag: {tag}")
+              raise SystemExit(0)
+          major, minor, patch = map(int, m.groups())
+          ver_name = f"{major}.{minor}.{patch}"
+          ver_code = major * 10000 + minor * 100 + patch
+          path = "src/manifest.json"
+          with open(path, "r", encoding="utf-8") as f:
+              data = json.load(f)
+          old_name, old_code = data.get("versionName"), data.get("versionCode")
+          data["versionName"] = ver_name
+          data["versionCode"] = ver_code
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          print(f"Synced {path}: {old_name} ({old_code}) -> {ver_name} ({ver_code})")
+          PYEOF
+
       - name: Build release RPK
         working-directory: hrv_quickapp
         run: |

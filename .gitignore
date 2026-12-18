@@ -40,3 +40,8 @@ iptv_quickapp/build/
 iptv_quickapp/dist/
 iptv_quickapp/sign/
 iptv_quickapp/package-lock.json
+canopus/modules/ride-collector-o65m/
+ride_dataset_tool.py
+ride_data/
+*.rcd
+cycling_model.h
